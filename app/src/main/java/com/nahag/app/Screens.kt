@@ -1188,7 +1188,10 @@ fun DailyScreen(
     }
     var typed by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
-    LaunchedEffect(history.size, heard, state) { scroll.animateScrollTo(scroll.maxValue) }
+    // גוללים לשיחה רק כשיש שיחה (בפתיחה – רואים את הכרטיסים)
+    LaunchedEffect(history.size, heard, state) {
+        if (history.isNotEmpty() || state != VoiceState.IDLE) scroll.animateScrollTo(scroll.maxValue)
+    }
 
     Box(
         Modifier
@@ -1225,33 +1228,22 @@ fun DailyScreen(
             }
             Spacer(Modifier.height(10.dp))
 
-            // מידע קצר: וואטסאפ + מה מתנגן
-            Row(Modifier.fillMaxWidth()) {
-                InfoPill(
-                    "💬",
-                    when {
-                        !hasAccess -> "אשר גישה"
-                        Live.unread > 0 -> "${Live.unread} הודעות"
-                        else -> "אין הודעות"
-                    },
-                    ChatAccent,
-                    Modifier.weight(1f),
-                ) {
-                    val m = Live.messages.firstOrNull()
-                    when {
-                        !hasAccess -> a.onGrantAccess()
-                        m != null -> a.onReadMessage(m)
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                val t = Live.track
-                InfoPill(
-                    if (t?.playing == true) "⏸" else "🎵",
-                    t?.title?.ifBlank { null } ?: "מוזיקה",
-                    MusicAccent,
-                    Modifier.weight(1.3f),
-                ) { a.onMedia(if (t?.playing == true) Music.Action.PAUSE else Music.Action.PLAY) }
-            }
+            // כל האמצע נגלל – הכרטיסים לא מועכים את השיחה
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scroll),
+            ) {
+            DailyMessagesCard(hasAccess, a)
+            Spacer(Modifier.height(10.dp))
+            val t = Live.track
+            InfoPill(
+                if (t?.playing == true) "⏸" else "🎵",
+                t?.title?.ifBlank { null } ?: "מוזיקה",
+                MusicAccent,
+                Modifier.fillMaxWidth(),
+            ) { a.onMedia(if (t?.playing == true) Music.Action.PAUSE else Music.Action.PLAY) }
             Spacer(Modifier.height(10.dp))
             TodayCard(hasCalendar, a)
             Spacer(Modifier.height(10.dp))
@@ -1262,13 +1254,12 @@ fun DailyScreen(
             // השיחה
             Column(
                 Modifier
-                    .weight(1f)
                     .fillMaxWidth()
+                    .heightIn(min = 120.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(Glass)
                     .border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
-                    .padding(14.dp)
-                    .verticalScroll(scroll),
+                    .padding(14.dp),
             ) {
                 if (history.isEmpty() && heard.isBlank() && error == null) {
                     Spacer(Modifier.height(8.dp))
@@ -1309,11 +1300,12 @@ fun DailyScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(8.dp))
 
             // כדור קולי + מצב
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                VoiceOrb(state, 120.dp, a.onMainButton)
+                VoiceOrb(state, 92.dp, a.onMainButton)
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -2081,6 +2073,80 @@ fun ListsScreen(initial: ListKind, onBack: () -> Unit) {
 private val BranchAccent = Color(0xFFFF7A59)
 
 /** כרטיס קטן בעוזר היומי. מוצג רק כשפניות סניף מותקנת ומחוברת. */
+/** עוזר יומי: הודעות + מה פספסתי + כפתורי מועדפים */
+@Composable
+private fun DailyMessagesCard(hasAccess: Boolean, a: DashActions) {
+    val ctx = LocalContext.current
+    val favs = remember { Favorites.all(ctx) }
+    val latest = Live.messages.firstOrNull()
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(ChatAccent.copy(alpha = 0.14f), Glass)))
+            .border(1.dp, ChatAccent.copy(alpha = 0.4f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("💬 הודעות", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ChatAccent)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                when {
+                    !hasAccess -> "צריך לאשר גישה להתראות"
+                    Live.unread == 0 -> "אין חדשות"
+                    else -> "${Live.unread} שלא נקראו · ${latest?.sender.orEmpty()}"
+                },
+                fontSize = 14.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            when {
+                !hasAccess -> SmallPill("אשר", ChatAccent, a.onGrantAccess)
+                latest != null -> SmallPill("מה פספסתי", ChatAccent) { a.onAsk("מה פספסתי") }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (favs.isEmpty()) {
+            Text(
+                "⭐ הוסף מועדפים (אמא, אשתי…) – ושלח להם בלחיצה",
+                fontSize = 14.sp, color = SubText,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = a.onOpenSettings).padding(vertical = 4.dp),
+            )
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                favs.take(4).forEachIndexed { i, f ->
+                    if (i > 0) Spacer(Modifier.width(8.dp))
+                    Text(
+                        "⭐ ${f.label}",
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(ChatAccent.copy(alpha = 0.2f))
+                            .border(1.dp, ChatAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                            .clickable { a.onMessageFavorite(f) }
+                            .padding(vertical = 10.dp, horizontal = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallPill(text: String, accent: Color, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    )
+}
+
 @Composable
 private fun BranchCard(a: DashActions) {
     val ctx = LocalContext.current
@@ -2121,7 +2187,10 @@ private fun BranchCard(a: DashActions) {
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        s.urgent.take(2).forEach { c ->
+        // אותו לקוח עם כמה פניות – שורה אחת עם מספר
+        val groups = s.urgent.groupBy { it.name.trim() }.values.toList()
+        groups.take(2).forEach { g ->
+            val c = g.first()
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (c.cat) { 3 -> "🔴"; 2 -> "🟠"; 1 -> "🟡"; else -> "⚪" } + (if (c.vip) "⭐" else ""),
@@ -2130,6 +2199,11 @@ private fun BranchCard(a: DashActions) {
                 Spacer(Modifier.width(8.dp))
                 Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (g.size > 1) "${g.size} פניות" else c.catLabel.ifBlank { "פנייה" },
+                    fontSize = 13.sp, color = BranchAccent, maxLines = 1,
+                )
                 c.waitingMin?.let {
                     Spacer(Modifier.width(10.dp))
                     Text("ממתין ${Branch.waitText(it)}", fontSize = 13.sp, color = SubText, maxLines = 1)
