@@ -71,6 +71,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
               reply_message (תשובה למי ששלח), reply_on_my_way ("תגיד לדני שאני בדרך" – כולל זמן הגעה מהניווט).
               הודעה חדשה בוואטסאפ למי שלא כתב עכשיו (לפי אנשי הקשר): send_whatsapp. name יכול להיות כינוי של מועדף
               ("אמא", "אשתי") – העבר אותו כמו שנאמר.
+            - שיחות: whatsapp_call ("תתקשר לאמא בוואטסאפ", video=true לשיחת וידאו), phone_call ("תתקשר לאמא" בלי וואטסאפ).
         """.trimIndent()
 
         /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */

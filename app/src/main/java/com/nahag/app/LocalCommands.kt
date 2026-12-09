@@ -20,6 +20,7 @@ object LocalCommands {
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
         "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא, שלח הודעה לאמא שאני מאחר, " +
+        "תתקשר לאמא, תתקשר לאמא בוואטסאפ, שיחת וידאו עם אמא, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
@@ -65,6 +66,7 @@ object LocalCommands {
         // הודעות: "מה פספסתי", "מה כתב דני", "תגיד לדני שאני בדרך"
         dictateTarget(t, context)?.let { return Result("", Action.DICTATE, it) }
         messageCommand(t, context, confirm)?.let { return Result(it) }
+        callCommand(t, context, confirm)?.let { return Result(it) }
 
         // סיכום בוקר ומזג אוויר
         if (t.startsWith("בוקר טוב") || t.contains("סיכום בוקר") || t.contains("סיכום יומי") || t.contains("תדרוך") ||
@@ -303,6 +305,31 @@ object LocalCommands {
         val name = m.groupValues[1].trim()
         if (name.length < 2 || name.substringAfter(" ", "x").startsWith("ש")) return null
         return name
+    }
+
+    // ───── שיחות ─────
+
+    private val WA_WORDS = Regex("\\s+(?:ב|דרך |דרך ה|ב)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)")
+    private val VIDEO_WORDS = Regex("\\s+(?:ב)?(?:שיחת )?(?:וידאו|וידיאו|ווידאו|ווידיאו)(?=\\s|$)")
+
+    /** "תתקשר לאמא" (טלפון) / "תתקשר לאמא בוואטסאפ" / "שיחת וידאו עם דני". null = לא פקודת שיחה. */
+    private suspend fun callCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        val wa = WA_WORDS.containsMatchIn(" $t")
+        val video = VIDEO_WORDS.containsMatchIn(" $t")
+        val clean = " $t".replace(WA_WORDS, "").replace(VIDEO_WORDS, "").trim()
+        var raw = Regex("^(?:תתקשר|תתקשרי|התקשר|התקשרי|תחייג|תחייגי|חייג|חייגי|תצלצל|תצלצלי|צלצל)(?:\\s+(?:אל|עם))?\\s+(.+)$")
+            .find(clean)?.groupValues?.get(1)
+        if (raw == null && video && listOf("שיחת", "תעשה", "תפתח", "תתחיל", "וידאו", "וידיאו").any { t.startsWith(it) }) {
+            raw = Regex("^(?:(?:תעשה|תפתח|תתחיל)\\s+)?(?:עם\\s+)?(.+)$").find(clean)?.groupValues?.get(1)
+        }
+        raw = raw?.trim()?.takeIf { it.length >= 2 } ?: return null
+        // "לאמא" → "אמא"; שם שמתחיל ב-ל (לאה) – מנסים גם כמו שהוא
+        val candidates = listOf(raw.removePrefix("ל"), raw).filter { it.length >= 2 }.distinct()
+        val target = candidates.firstOrNull { WhatsApp.findContact(context, it) != null }
+            ?: return if (!WhatsApp.hasContacts(context)) "כדי להתקשר צריך לאשר גישה לאנשי קשר, או להוסיף מועדפים: הגדרות ← הודעות."
+            else "לא מצאתי את ${candidates.first()} באנשי הקשר."
+        return if (wa || video) run(WhatsAppCallTool, JSONObject().put("name", target).put("video", video), context, confirm)
+        else run(PhoneCallTool, JSONObject().put("name", target), context, confirm)
     }
 
     /** "שאני מאחר" → "אני מאחר", אבל "שלום" נשאר */

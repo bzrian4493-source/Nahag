@@ -2350,9 +2350,14 @@ private fun WhatsAppSendSettings() {
     val ctx = LocalContext.current
     var contacts by remember { mutableStateOf(WhatsApp.hasContacts(ctx)) }
     var auto by remember { mutableStateOf(WhatsApp.autoSendOn(ctx)) }
+    fun callOk() = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    var phone by remember { mutableStateOf(callOk()) }
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contacts = it }
+    val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { phone = it }
     LaunchedEffect(Unit) {
         while (true) {
+            phone = callOk()
             contacts = WhatsApp.hasContacts(ctx)
             auto = WhatsApp.autoSendOn(ctx)
             delay(1500)
@@ -2368,6 +2373,15 @@ private fun WhatsAppSendSettings() {
         Text("✅ גישה לאנשי קשר", fontSize = 14.sp)
     } else {
         OutlinedButton(onClick = { askContacts.launch(android.Manifest.permission.READ_CONTACTS) }) { Text("👤 אשר אנשי קשר") }
+    }
+    Text(
+        "שיחות: \"תתקשר לאמא\" (טלפון), \"תתקשר לאמא בוואטסאפ\", \"שיחת וידאו עם אמא\" – אחרי \"כן\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    if (phone) {
+        Text("✅ חיוג ישיר", fontSize = 14.sp)
+    } else {
+        OutlinedButton(onClick = { askPhone.launch(android.Manifest.permission.CALL_PHONE) }) { Text("📞 אשר חיוג ישיר") }
     }
     if (auto) {
         Text("✅ שליחה אוטומטית פעילה – עוזי לוחץ \"שלח\" לבד", fontSize = 14.sp)

@@ -76,6 +76,10 @@
   עוקפים שעות שקטות (`announce(force)`). הכתבה: "שלח הודעה לאמא" (בלי תוכן) → `LocalCommands.dictateTarget` →
   `Action.DICTATE` → `Assistant.dictateMessage` ("מה לכתוב?" → הקשבה → אישור → send_whatsapp). כפתורי ⭐ ב-`ChatCard`
   כשאין הודעות → `DashActions.onMessageFavorite` → `messageByVoice`. הגדרות: `FavoritesSettings`.
+  **שיחות**: `WhatsApp.call` – קודם שורת אנשי הקשר של וואטסאפ (`vnd.com.whatsapp.voip.call` / `video.call`, DATA1 = `מספר@…`)
+  → ACTION_VIEW ישיר; אחרת פתיחת הצ'אט + `WaSendService` לוחץ "שיחה קולית"/"שיחת וידאו" (Kind VOICE/VIDEO) ואז
+  "התקשר" בחלון האישור (`callConfirmUntil`, 5 שניות). `PhoneCallTool` – ACTION_CALL עם CALL_PHONE, אחרת ACTION_DIAL.
+  כלים: whatsapp_call / phone_call (אישור). פקודות: `LocalCommands.callCommand` ("תתקשר לX [בוואטסאפ]", "שיחת וידאו עם X").
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
   (זמן נסיעה **בלי פקקים**). מיקום = `getLastKnownLocation` (ACCESS_COARSE_LOCATION, בלי GPS ברקע), אחרת כתובת הבית.

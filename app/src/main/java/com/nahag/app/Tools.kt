@@ -93,5 +93,6 @@ object Tools {
         BranchCasesTool, BranchMessageTool, BranchCloseTool, BranchRemindTool,
         WeatherTool, MorningTool,
         MissedMessagesTool, ReadMessageTool, ReplyMessageTool, OnMyWayTool, SendWhatsAppTool,
+        WhatsAppCallTool, PhoneCallTool,
     )
 }
