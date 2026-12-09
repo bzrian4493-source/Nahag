@@ -289,7 +289,7 @@ class Assistant private constructor(private val app: Context) {
                 delay(3000)
                 continue
             }
-            wakeStatus = "👂 מקשיב ל\"היי נהג\""
+            wakeStatus = "😴 ישן – אמור \"היי נהג\""
             val text = try {
                 speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
             } catch (e: SpeechException) {

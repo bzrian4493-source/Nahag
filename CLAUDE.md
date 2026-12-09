@@ -18,7 +18,7 @@
   (IDLE/LISTENING/THINKING/SPEAKING), סבב שיחה + שיחה רציפה (`followUpSeconds`), אישור קולי `confirmByVoice`,
   ניתוב `respond()` (מובנה → AI), לולאת מילת הפעלה במצב נהיגה (`wakeLoop`, זיהוי על המכשיר ב-Android 12+ ואז
   `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
-- `WakeWord.kt` – זיהוי "היי נהג" בטקסט + הבקשה שאחריו.
+- `WakeWord.kt` – זיהוי "היי נהג" בטקסט + הבקשה שאחריו. חובה פנייה (היי/הי/hey/hi) לפני השם – "נהג" לבד לא מעיר.
 - `DriveService.kt` – מצב נהיגה: Foreground Service (microphone; specialUse רק כגיבוי כשאנדרואיד חוסם),
   MediaSession לכפתור Play/Pause (רבע שנייה שקט כדי לקבל את הכפתורים), התראה "לחץ להפעלה" כשאי אפשר לבד.
   `CarBluetoothReceiver` – ACL_CONNECTED/DISCONNECTED של הרכב שנבחר → `carConnected()` (פותח את המסך אם יש
@@ -49,7 +49,7 @@
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
-  `follow_up_sec`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
+  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `media_button`, `giant_button`, `music_app`, `music_autoplay`.
 
 ## כללים קבועים
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.

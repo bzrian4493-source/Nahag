@@ -49,9 +49,9 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_WAKE, true)
         set(v) = sp.edit().putBoolean(KEY_WAKE, v).apply()
 
-    /** שיחה רציפה: כמה שניות להקשיב שוב אחרי תשובה (0 = כבוי) */
+    /** שיחה רציפה: כמה שניות להקשיב שוב אחרי תשובה (0 = כבוי, ברירת מחדל) */
     var followUpSeconds: Int
-        get() = sp.getInt(KEY_FOLLOW, 6)
+        get() = sp.getInt(KEY_FOLLOW, 0)
         set(v) = sp.edit().putInt(KEY_FOLLOW, v).apply()
 
     /** כפתור Play/Pause בהגה מפעיל את נהג (במצב נהיגה, כשלא מתנגנת מוזיקה) */
@@ -90,7 +90,7 @@ class Prefs(context: Context) {
         private const val KEY_AI = "ai_enabled"
         private const val KEY_CARS = "car_devices"
         private const val KEY_WAKE = "wake_word"
-        private const val KEY_FOLLOW = "follow_up_sec"
+        private const val KEY_FOLLOW = "follow_up_v2" // v2: ברירת מחדל כבוי – אחרי תשובה חוזר לישון
         private const val KEY_MEDIA = "media_button"
         private const val KEY_GIANT = "giant_button"
         private const val KEY_MUSIC_APP = "music_app"

@@ -836,8 +836,8 @@ private fun HandsFreeSettings(
 
     SwitchRow("מילת הפעלה \"היי נהג\"", wake) { wake = it; prefs.wakeWord = it; onChanged() }
     Text(
-        "פועלת במצב נהיגה. חינם. בלי אינטרנט – צריך עברית אופליין (הוראות למעלה). " +
-            "אפשר גם בבת אחת: \"היי נהג, מה השעה\".",
+        "פועלת במצב נהיגה. נהג ישן ומתעורר רק כשאומרים \"היי נהג\" – כל דיבור אחר (רדיו, נוסעים) לא מעיר אותו. " +
+            "אפשר גם בבת אחת: \"היי נהג, מה השעה\". רוצה שקט מלא? כבה, והפעל בכפתור בהגה או במסך.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(12.dp))
@@ -854,7 +854,11 @@ private fun HandsFreeSettings(
         valueRange = 0f..12f,
         steps = 11,
     )
-    Text("אמור \"תודה\" או \"זהו\" כדי לסיים.", fontSize = 14.sp, color = Color.LightGray)
+    Text(
+        "כבוי (מומלץ) = אחרי כל תשובה נהג חוזר לישון עד \"היי נהג\". " +
+            "דלוק = ממשיך להקשיב כמה שניות לשאלה נוספת. אמור \"תודה\" או \"זהו\" כדי לסיים.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
     Spacer(Modifier.height(12.dp))
 
     SwitchRow("כפתור Play/Pause בהגה מפעיל את נהג", media) { media = it; prefs.mediaButton = it; onChanged() }

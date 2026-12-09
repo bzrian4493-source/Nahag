@@ -4,7 +4,8 @@ package com.nahag.app
 object WakeWord {
 
     private val NAMES = setOf("נהג", "נאהג", "nahag", "nahaag")
-    private val GREETINGS = setOf("היי", "הי", "hey", "hi", "הלו", "אהלן", "שלום", "יו")
+    // רק פנייה מפורשת – "נהג" לבד (למשל "נהג האוטובוס…") או "שלום נהג" לא מעירים
+    private val GREETINGS = setOf("היי", "הי", "הייי", "hey", "hi")
 
     /**
      * null = אין מילת הפעלה.
@@ -19,8 +20,8 @@ object WakeWord {
         for (i in words.indices) {
             val w = words[i]
             val hit = when {
-                // "היי נהג" / "נהג" בתחילת המשפט
-                w in NAMES -> i == 0 || words[i - 1] in GREETINGS
+                // "היי נהג" – חייב פנייה לפני השם
+                w in NAMES -> i > 0 && words[i - 1] in GREETINGS
                 // מחובר: "הינהג", "היינהג"
                 GREETINGS.any { g -> NAMES.any { n -> w == g + n } } -> true
                 else -> false
