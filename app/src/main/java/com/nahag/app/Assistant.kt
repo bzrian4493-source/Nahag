@@ -416,6 +416,7 @@ class Assistant private constructor(private val app: Context) {
             wakeJob?.cancel()
             wakeJob = null
             wakeStatus = ""
+            muteBeep(false)
             job?.cancel()
             job = null
             speaker.stop()
@@ -455,8 +456,10 @@ class Assistant private constructor(private val app: Context) {
                 continue
             }
             wakeStatus = "😴 ישן – אמור \"היי עוזי\""
+            val started = System.currentTimeMillis()
             val text = try {
-                speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
+                muteBeep(prefs.quietWake)
+                speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 12_000).also { failures = 0 }
             } catch (e: SpeechException) {
                 if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
                     // זיהוי על המכשיר לא תומך בעברית כאן – עוברים לזיהוי הרגיל (עדיין אופליין אם מותקן)
@@ -472,11 +475,16 @@ class Assistant private constructor(private val app: Context) {
                 }
                 delay((failures * 2000L).coerceAtMost(15_000L))
                 continue
+            } finally {
+                muteBeep(false)
             }
             if (text == null) {
-                delay(150)
+                // נגמר מהר בלי דיבור (רעש ברכב) – לא להתחיל מחדש כל שנייה
+                quickEmpty = if (System.currentTimeMillis() - started < 3000) quickEmpty + 1 else 0
+                delay(if (quickEmpty > 0) (quickEmpty * 700L).coerceAtMost(4000L) else 150L)
                 continue
             }
+            quickEmpty = 0
             val request = WakeWord.match(text)
             if (request == null) {
                 delay(100)
@@ -486,6 +494,34 @@ class Assistant private constructor(private val app: Context) {
             wakeJob = null // כדי ש-startTurn לא יחכה ללולאה הזו עצמה
             startTurn(firstText = request.ifBlank { null }, beep = request.isBlank())
             return
+        }
+    }
+
+    private var quickEmpty = 0
+    private var beepMuted = false
+    private var musicMuted = false
+
+    /**
+     * משתיק את ה"ביפ" של זיהוי הדיבור בזמן ההמתנה ל"היי עוזי" (מערכת + התראות, ומוזיקה רק אם לא מתנגן כלום).
+     * תמיד מוחזר בסוף כל הקשבה.
+     */
+    private fun muteBeep(on: Boolean) {
+        if (on == beepMuted) return
+        beepMuted = on
+        val dir = if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
+        for (st in listOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)) {
+            try { audio.adjustStreamVolume(st, dir, 0) } catch (e: Exception) { }
+        }
+        if (on) {
+            if (!audio.isMusicActive) {
+                try {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                    musicMuted = true
+                } catch (e: Exception) { }
+            }
+        } else if (musicMuted) {
+            musicMuted = false
+            try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) { }
         }
     }
 

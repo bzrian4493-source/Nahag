@@ -59,6 +59,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_MEDIA, true)
         set(v) = sp.edit().putBoolean(KEY_MEDIA, v).apply()
 
+    /** בלי צליל "ביפ" בזמן ההמתנה ל"היי עוזי" */
+    var quietWake: Boolean
+        get() = sp.getBoolean("quiet_wake", true)
+        set(v) = sp.edit().putBoolean("quiet_wake", v).apply()
+
     /** כל המסך הוא כפתור אחד */
     var giantButton: Boolean
         get() = sp.getBoolean(KEY_GIANT, false)

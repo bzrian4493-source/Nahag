@@ -1827,6 +1827,8 @@ private fun HandsFreeSettings(
     Spacer(Modifier.height(12.dp))
 
     SwitchRow("מילת הפעלה \"היי עוזי\"", wake) { wake = it; prefs.wakeWord = it; onChanged() }
+    var quietWake by remember { mutableStateOf(prefs.quietWake) }
+    if (wake) SwitchRow("בלי צליל ההקשבה (ביפ)", quietWake) { quietWake = it; prefs.quietWake = it }
     Text(
         "פועלת במצב נהיגה. עוזי ישן ומתעורר רק כשאומרים \"היי עוזי\" – כל דיבור אחר (רדיו, נוסעים) לא מעיר אותו. " +
             "אפשר גם בבת אחת: \"היי עוזי, מה השעה\". רוצה שקט מלא? כבה, והפעל בכפתור בהגה או במסך.",

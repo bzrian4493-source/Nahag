@@ -21,6 +21,8 @@
   (IDLE/LISTENING/THINKING/SPEAKING), סבב שיחה + שיחה רציפה (`followUpSeconds`), אישור קולי `confirmByVoice`,
   ניתוב `respond()` (מובנה → AI), לולאת מילת הפעלה במצב נהיגה (`wakeLoop`, זיהוי על המכשיר ב-Android 12+ ואז
   `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
+  בלולאת ההמתנה `muteBeep` (`quiet_wake`, ברירת מחדל כן) משתיק STREAM_SYSTEM/NOTIFICATION, ו-MUSIC רק אם לא מתנגן
+  כלום – ומחזיר ב-finally של כל הקשבה; `quickEmpty` – השהיה הולכת וגדלה כשההקשבה נגמרת מהר בלי דיבור.
 - `WakeWord.kt` – זיהוי "היי עוזי" בטקסט + הבקשה שאחריו. חובה פנייה (היי/הי/hey/hi) לפני השם – "נהג" לבד לא מעיר.
 - `DriveService.kt` – מצב נהיגה: Foreground Service (microphone; specialUse רק כגיבוי כשאנדרואיד חוסם),
   MediaSession לכפתור Play/Pause (רבע שנייה שקט כדי לקבל את הכפתורים), התראה "לחץ להפעלה" כשאי אפשר לבד.
