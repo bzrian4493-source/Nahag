@@ -57,7 +57,7 @@
   תלונה/תקלה/VIP, `branch_announce`/`branch_announce_all`). הקראה = שם + סוג בלבד; תוכן הודעה רק ב-"מה כתב X".
   כלים: branch_cases / branch_case_message / branch_close_case (אישור) / branch_remind_case (אישור).
   פקודות מובנות: `LocalCommands.branchCommand` + "תזכיר לי … לחזור לX" → תזכורת בפניות סניף כשיש פנייה אחת כזו.
-  `BranchCard` בעוזר היומי (מקובץ לפי שם לקוח). העוזר היומי: האמצע נגלל (`DailyMessagesCard` עם ⭐ מועדפים, מוזיקה, היום, רשימות, סניף, שיחה). **אם מחליפים מפתח חתימה באחת האפליקציות – לעדכן את טביעת האצבע בשתיהן.**
+  `BranchCard` בעוזר היומי (מקובץ לפי שם לקוח). העוזר היומי (עיצוב שחור-זהב, `Gold`/`LuxInk`/`Hairline`): כותרת, אמצע נגלל = `GlanceCard` (שורות: הודעות/היום/סניף/רשימות/מוזיקה) + `FavoritesStrip` (עיגולים) + `QuietSuggestions` או שיחה; למטה מיקרופון+הקלדה בשורה אחת וקישור "מצב נהיגה". (`TodayCard`/`ListsRow`/`DailyMessagesCard`/`BranchCard` לא בשימוש כרגע.) `Agenda.events` מסיר כפילויות. **אם מחליפים מפתח חתימה באחת האפליקציות – לעדכן את טביעת האצבע בשתיהן.**
 - `Messages.kt` – הודעות (שלב 5): `Messages.KNOWN` (וואטסאפ/עסקי/SMS/טלגרם/סיגנל/מסנג'ר), הנבחרות ב-`chat_apps`
   (`Hub.chatApps`, ברירת מחדל וואטסאפ). `onIncoming` (מה-listener): בשעות שקטות (`quiet_on`/`quiet_from`/`quiet_to`)
   – בלי חלון ובלי קול; בנהיגה + `msg_announce` → `Assistant.announce` (פעם בדקה לצ'אט), `msg_privacy` = רק שם השולח.

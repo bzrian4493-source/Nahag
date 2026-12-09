@@ -196,7 +196,8 @@ object Agenda {
             }
         } catch (e: SecurityException) {
         }
-        return out
+        // אותו אירוע מכמה יומנים (למשל חגים) – פעם אחת
+        return out.distinctBy { Triple(it.title.trim(), it.begin, it.allDay) }
     }
 
     private fun utcDayToLocal(utc: Long): Long {
