@@ -22,14 +22,40 @@ object HebrewSpeech {
     private const val PREFS = "nahag"
     private const val KEY_AUTO_DOWNLOAD = "hebrew_download_requested"
 
-    /** שירות הזיהוי של Google אם מותקן, אחרת null (= ברירת המחדל של המערכת). */
-    fun googleService(ctx: Context): ComponentName? = try {
+    /** חבילות של Google שיש בהן זיהוי דיבור בעברית, לפי סדר עדיפות */
+    val GOOGLE_PACKAGES = listOf(
+        GOOGLE_APP,                      // אפליקציית Google
+        "com.google.android.tts",        // שירותי דיבור של Google (Speech Services by Google)
+        "com.google.android.as",         // Android System Intelligence
+    )
+    const val SPEECH_SERVICES = "com.google.android.tts"
+
+    /** כל שירותי זיהוי הדיבור שמותקנים בטלפון (חבילה, שם מחלקה). */
+    fun allServices(ctx: Context): List<ComponentName> = try {
         ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-            .map { it.serviceInfo }
-            .firstOrNull { it.packageName == GOOGLE_APP }
-            ?.let { ComponentName(it.packageName, it.name) }
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
     } catch (e: RuntimeException) {
-        null
+        emptyList()
+    }
+
+    /** שירות הזיהוי של Google אם מותקן, אחרת null (= ברירת המחדל של המערכת). */
+    fun googleService(ctx: Context): ComponentName? {
+        val all = allServices(ctx)
+        for (pkg in GOOGLE_PACKAGES) all.firstOrNull { it.packageName == pkg }?.let { return it }
+        return all.firstOrNull { it.packageName.startsWith("com.google.") }
+    }
+
+    /** שמות ידידותיים של השירותים שנמצאו – לאבחון במסך ההגדרות. */
+    fun describeServices(ctx: Context): String {
+        val pm = ctx.packageManager
+        val names = allServices(ctx).map { c ->
+            try {
+                pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString()
+            } catch (e: Exception) {
+                c.packageName
+            }
+        }.distinct()
+        return if (names.isEmpty()) "לא נמצא אף שירות זיהוי דיבור" else names.joinToString(", ")
     }
 
     fun hasGoogle(ctx: Context): Boolean = googleService(ctx) != null
@@ -82,10 +108,10 @@ object HebrewSpeech {
         }
     }
 
-    /** פותח את Play כדי להתקין / לעדכן את אפליקציית Google. */
-    fun openGoogleInStore(ctx: Context) {
-        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$GOOGLE_APP"))
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$GOOGLE_APP"))
+    /** פותח את Play כדי להתקין / לעדכן את שירותי הדיבור של Google. */
+    fun openGoogleInStore(ctx: Context, pkg: String = SPEECH_SERVICES) {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
         try {
             ctx.startActivity(market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {

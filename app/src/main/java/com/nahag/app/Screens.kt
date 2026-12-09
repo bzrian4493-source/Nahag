@@ -513,19 +513,22 @@ private fun KeyAndModel(
 private fun HebrewSpeechSettings() {
     val ctx = LocalContext.current
     val hasGoogle = remember { HebrewSpeech.hasGoogle(ctx) }
+    val found = remember { HebrewSpeech.describeServices(ctx) }
     var msg by remember { mutableStateOf("") }
     Text("🎤 זיהוי דיבור בעברית", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     if (hasGoogle) {
         Text("✓ משתמש בזיהוי של Google (תומך בעברית)", fontSize = 14.sp, color = Color(0xFF81C784))
     } else {
         Text(
-            "⚠️ לא נמצאה אפליקציית Google – בלעדיה אין עברית. התקן / עדכן אותה:",
+            "⚠️ לא נמצא זיהוי דיבור של Google – בלעדיו אין עברית. התקן את \"שירותי דיבור של Google\" " +
+                "(Speech Services by Google), ואז סגור ופתח את נהג:",
             fontSize = 14.sp, color = Color(0xFFFFB74D),
         )
         OutlinedButton(onClick = { HebrewSpeech.openGoogleInStore(ctx) }, modifier = Modifier.fillMaxWidth()) {
-            Text("פתח את Google בחנות Play")
+            Text("התקן שירותי דיבור של Google")
         }
     }
+    Text("נמצא בטלפון: $found", fontSize = 13.sp, color = Color.LightGray)
     Button(
         onClick = {
             msg = if (HebrewSpeech.requestDownload(ctx)) {
