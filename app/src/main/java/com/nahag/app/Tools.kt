@@ -90,5 +90,6 @@ object Tools {
         DateTimeTool, BatteryTool, NavigateTool, MusicTool,
         SetReminderTool, ListRemindersTool, CancelReminderTool, AgendaTool, AddEventTool,
         AddToListTool, GetListTool, RemoveFromListTool, ClearListTool,
+        BranchCasesTool, BranchMessageTool, BranchCloseTool, BranchRemindTool,
     )
 }

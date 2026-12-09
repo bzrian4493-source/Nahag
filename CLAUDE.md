@@ -47,6 +47,14 @@
   פריט שסומן = done, `splitItems` מפצל "חלב ולחם וביצים"), כלים: add_to_list / get_list / remove_from_list /
   clear_list (אישור). פקודות מובנות ב-`LocalCommands.listCommand` (לפני היומן): "תוסיף X לרשימת הקניות", "צריך לקנות X",
   "קניתי X", "מה ברשימה", "תרשום פתק…", "תמחק את הרשימה". מסך `ListsScreen` (קניות/פתקים) נפתח מ-`ListsRow` בעוזר היומי.
+- `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
+  `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
+  בדיקת חתימת BranchInbox (`CERT`); הצד שלה בודק את חתימת נהג. `BranchReceiver` – שידור `com.nahag.app.BRANCH_EVENT`
+  (רק id) → שואלים את הפנייה → בנהיגה `Assistant.announce` ("פנייה חדשה בסניף: תלונה מכהן"; ברירת מחדל רק
+  תלונה/תקלה/VIP, `branch_announce`/`branch_announce_all`). הקראה = שם + סוג בלבד; תוכן הודעה רק ב-"מה כתב X".
+  כלים: branch_cases / branch_case_message / branch_close_case (אישור) / branch_remind_case (אישור).
+  פקודות מובנות: `LocalCommands.branchCommand` + "תזכיר לי … לחזור לX" → תזכורת בפניות סניף כשיש פנייה אחת כזו.
+  `BranchCard` בעוזר היומי. **אם מחליפים מפתח חתימה באחת האפליקציות – לעדכן את טביעת האצבע בשתיהן.**
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).

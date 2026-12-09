@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             },
             onConnectCalendar = ::connectCalendar,
             onOpenLists = { showLists = it },
+            onOpenBranch = { Branch.openApp(this) },
         )
     }
 

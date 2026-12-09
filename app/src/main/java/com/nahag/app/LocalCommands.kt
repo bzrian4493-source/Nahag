@@ -18,6 +18,7 @@ object LocalCommands {
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
+        "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
@@ -46,11 +47,19 @@ object LocalCommands {
         // תזכורות ויומן
         if (isReminderRequest(t)) {
             val p = HebrewTime.parse(t) ?: return null // בלי זמן ברור – ה-AI ינסה
+            branchCallback(p.rest, context)?.let { c ->
+                val input = JSONObject().put("name", c.name)
+                    .put("datetime", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(p.at)))
+                return Result(run(BranchRemindTool, input, context, confirm))
+            }
             val input = JSONObject()
                 .put("text", p.rest.ifBlank { "תזכורת" })
                 .put("datetime", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(p.at)))
             return Result(run(SetReminderTool, input, context, confirm))
         }
+        // פניות סניף
+        branchCommand(t, context, confirm)?.let { return Result(it) }
+
         // פתקים ורשימת קניות (לפני "מה יש לי" של היומן)
         listCommand(raw, context, confirm)?.let { return Result(it) }
         if (t.contains("תזכור") && has(t, "תמחק", "מחק", "תבטל", "תמחקי", "תבטלי"))
@@ -146,6 +155,59 @@ object LocalCommands {
     private fun isReminderRequest(t: String): Boolean =
         listOf("תזכיר לי", "תזכירי לי", "להזכיר לי", "תקבע תזכורת", "תעשה לי תזכורת", "תרשום תזכורת", "תזכורת ל")
             .any { t.startsWith(it) || t.contains(" $it") }
+
+    // ───── פניות סניף ─────
+
+    private val BRANCH_WORDS = listOf("פניות", "פנייה", "פניה", "בסניף", "הסניף", "לקוחות")
+
+    /** "לחזור לכהן" / "להתקשר ללקוח כהן" + יש פנייה פתוחה אחת בשם הזה → תזכורת בפניות סניף */
+    private fun branchCallback(rest: String, context: Context): BranchCase? {
+        val m = Regex("^(?:לחזור|להתקשר|לענות|לטפל|לדבר|לחזור עם תשובה)\\s+(?:אל |עם |ל|ב)?(.+)$").find(rest.trim()) ?: return null
+        var name = m.groupValues[1].trim()
+        for (p in listOf("לקוח ", "הלקוח ", "הלקוחה ", "לקוחה ", "פנייה של ", "הפנייה של ")) name = name.removePrefix(p)
+        name = name.removePrefix("של ").trim()
+        if (name.length < 2 || !Branch.installed(context)) return null
+        return Branch.find(context, name)?.singleOrNull()
+    }
+
+    /** null = לא פקודת פניות סניף */
+    private suspend fun branchCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        val aboutBranch = BRANCH_WORDS.any { t.contains(it) }
+
+        // "מה כתב כהן?" – רק אם יש פנייה כזו (אחרת אולי זה וואטסאפ אישי / AI)
+        Regex("^מה (?:כתב|כתבה|רצה|רצתה|ביקש|ביקשה|שלח|שלחה) (?:הלקוח |הלקוחה |לקוח )?(.+)$").find(t)?.let { m ->
+            val name = m.groupValues[1].removeSuffix(" בסניף").trim()
+            if (!Branch.installed(context)) return null
+            val hits = Branch.find(context, name) ?: return null
+            if (hits.isEmpty()) return null
+            return run(BranchMessageTool, JSONObject().put("name", name), context, confirm)
+        }
+
+        // "תסגור את הפנייה של כהן"
+        if (has(t, "תסגור", "סגור", "תסגרי") && (t.contains("פני") || t.contains("לקוח"))) {
+            var name = t.substringAfter(" ").trim()
+            for (p in listOf("את הפנייה של ", "את הפניה של ", "הפנייה של ", "הפניה של ", "פנייה של ", "פניה של ",
+                "את הפנייה ", "את הפניה ", "של ", "את ", "הלקוח ", "לקוח ", "ללקוח ")) name = name.removePrefix(p)
+            name = name.removeSuffix(" בסניף").trim()
+            if (name.isBlank() || name.startsWith("פני")) return "של איזה לקוח לסגור את הפנייה?"
+            return run(BranchCloseTool, JSONObject().put("name", name), context, confirm)
+        }
+
+        val asks = has(t, "כמה", "מה", "יש", "תקריא", "תגיד", "תעדכן", "איזה", "אילו") || t.startsWith("עדכון")
+        val filter = when {
+            t.contains("תלונות") || t.contains("תלונה") -> "complaint"
+            t.contains("תקלות") || (t.contains("תקלה") && aboutBranch) -> "fault"
+            t.contains("הצעות מחיר") || t.contains("הצעת מחיר") -> "quote"
+            aboutBranch && (t.contains("תזכורות") || t.contains("לחזור")) -> "remind"
+            t.contains("דחוף") || t.contains("דחופ") -> if (aboutBranch || t == "מה הדחוף" || t == "מה דחוף") "summary" else null
+            aboutBranch -> "summary"
+            else -> null
+        } ?: return null
+        if (!asks) return null
+        if (!aboutBranch && filter != "complaint" && filter != "summary") return null
+        if (!Branch.installed(context)) return if (aboutBranch) "אפליקציית פניות סניף לא מותקנת בטלפון." else null
+        return run(BranchCasesTool, JSONObject().put("filter", filter), context, confirm)
+    }
 
     // ───── פתקים ורשימת קניות ─────
 

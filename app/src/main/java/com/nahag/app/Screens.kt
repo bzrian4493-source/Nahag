@@ -172,6 +172,7 @@ class DashActions(
     val onAsk: (String) -> Unit,
     val onConnectCalendar: () -> Unit,
     val onOpenLists: (ListKind) -> Unit = {},
+    val onOpenBranch: () -> Unit = {},
 )
 
 @Composable
@@ -1232,6 +1233,7 @@ fun DailyScreen(
             Spacer(Modifier.height(10.dp))
             ListsRow(a)
             Spacer(Modifier.height(10.dp))
+            BranchCard(a)
 
             // השיחה
             Column(
@@ -1434,6 +1436,8 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
 
         MusicSettings(prefs)
+        Spacer(Modifier.height(24.dp))
+        BranchSettings(prefs)
         Spacer(Modifier.height(24.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -2028,4 +2032,85 @@ fun ListsScreen(initial: ListKind, onBack: () -> Unit) {
             }
         }
     }
+}
+
+
+// ───────────── פניות סניף ─────────────
+
+private val BranchAccent = Color(0xFFFF7A59)
+
+/** כרטיס קטן בעוזר היומי. מוצג רק כשפניות סניף מותקנת ומחוברת. */
+@Composable
+private fun BranchCard(a: DashActions) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Branch.refresh(ctx) }
+            delay(60_000)
+        }
+    }
+    val s = Branch.summary ?: return
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(BranchAccent.copy(alpha = 0.16f), Glass)))
+            .border(1.dp, BranchAccent.copy(alpha = 0.4f), shape)
+            .clickable { a.onAsk("מה הדחוף בסניף") }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🏪 פניות סניף", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BranchAccent)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (s.open == 0) "אין פתוחות 🎉" else "${s.open} פתוחות" +
+                    (if (s.complaints > 0) " · 🔴${s.complaints}" else "") +
+                    (if (s.faults > 0) " · 🟠${s.faults}" else ""),
+                fontSize = 14.sp, color = Color.White, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "פתח",
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(BranchAccent)
+                    .clickable(onClick = a.onOpenBranch)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        s.urgent.take(2).forEach { c ->
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (c.cat) { 3 -> "🔴"; 2 -> "🟠"; 1 -> "🟡"; else -> "⚪" } + (if (c.vip) "⭐" else ""),
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                c.waitingMin?.let {
+                    Spacer(Modifier.width(10.dp))
+                    Text("ממתין ${Branch.waitText(it)}", fontSize = 13.sp, color = SubText, maxLines = 1)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+private fun BranchSettings(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(prefs.branchAnnounce) }
+    var all by remember { mutableStateOf(prefs.branchAnnounceAll) }
+    Text("🏪 פניות סניף", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(
+        if (Branch.installed(ctx)) "מחובר לאפליקציית פניות סניף. אפשר לשאול: \"כמה פניות פתוחות?\", \"מה הדחוף בסניף?\", " +
+            "\"מה כתב כהן?\", \"תסגור את הפנייה של כהן\", \"תזכיר לי מחר בעשר לחזור לכהן\"."
+        else "אפליקציית פניות סניף לא מותקנת.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    SwitchRow("להקריא בנהיגה פנייה חדשה (שם + סוג)", on) { on = it; prefs.branchAnnounce = it }
+    if (on) SwitchRow("כל פנייה – לא רק תלונות, תקלות ולקוחות חשובים", all) { all = it; prefs.branchAnnounceAll = it }
 }

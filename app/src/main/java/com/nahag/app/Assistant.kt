@@ -141,6 +141,19 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שנהג יתפנה, ורק במצב נהיגה. */
+    fun announce(text: String) {
+        scope.launch {
+            val until = System.currentTimeMillis() + 60_000
+            while (state != VoiceState.IDLE && System.currentTimeMillis() < until) kotlinx.coroutines.delay(1000)
+            if (state == VoiceState.IDLE && driveMode) {
+                heard = ""
+                answer = text
+                say(text)
+            }
+        }
+    }
+
     /** מקריא הודעת וואטסאפ */
     fun readMessage(m: ChatMsg) {
         heard = ""

@@ -80,6 +80,16 @@ class Prefs(context: Context) {
         set(v) = put(KEY_MUSIC_APP, v)
 
     /** להפעיל מוזיקה לבד כשמתחברים לרכב */
+    /** פניות סניף: להקריא בנהיגה פנייה חדשה (תלונה / תקלה / לקוח חשוב) */
+    var branchAnnounce: Boolean
+        get() = sp.getBoolean("branch_announce", true)
+        set(v) = sp.edit().putBoolean("branch_announce", v).apply()
+
+    /** פניות סניף: להקריא כל פנייה חדשה, לא רק דחופות */
+    var branchAnnounceAll: Boolean
+        get() = sp.getBoolean("branch_announce_all", false)
+        set(v) = sp.edit().putBoolean("branch_announce_all", v).apply()
+
     var musicAutoplay: Boolean
         get() = sp.getBoolean(KEY_MUSIC_AUTO, false)
         set(v) = sp.edit().putBoolean(KEY_MUSIC_AUTO, v).apply()
