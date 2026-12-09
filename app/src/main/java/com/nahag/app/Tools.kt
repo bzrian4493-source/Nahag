@@ -86,5 +86,5 @@ object NavigateTool : AssistantTool {
 }
 
 object Tools {
-    val ALL: List<AssistantTool> = listOf(DateTimeTool, BatteryTool, NavigateTool)
+    val ALL: List<AssistantTool> = listOf(DateTimeTool, BatteryTool, NavigateTool, MusicTool)
 }

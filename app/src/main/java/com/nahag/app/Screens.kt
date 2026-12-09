@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -240,6 +241,9 @@ fun SettingsScreen(
         HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
         Spacer(Modifier.height(24.dp))
 
+        MusicSettings(prefs)
+        Spacer(Modifier.height(24.dp))
+
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("בינה מלאכותית לשאלות חופשיות", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Switch(checked = aiOn, onCheckedChange = { aiOn = it; prefs.aiEnabled = it })
@@ -401,6 +405,45 @@ private fun HandsFreeSettings(
     Spacer(Modifier.height(12.dp))
 
     SwitchRow("כפתור ענק – כל המסך לוחץ", giant) { giant = it; prefs.giantButton = it; onChanged() }
+}
+
+/** בחירת אפליקציית מוזיקה + הפעלה אוטומטית ברכב */
+@Composable
+private fun MusicSettings(prefs: Prefs) {
+    val context = LocalContext.current
+    var app by remember { mutableStateOf(prefs.musicApp) }
+    var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var auto by remember { mutableStateOf(prefs.musicAutoplay) }
+
+    Text("🎵 מוזיקה", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(
+        if (app.isBlank()) "לא נבחרה אפליקציה" else "האפליקציה שלי: ${Music.label(context, app)}",
+        fontSize = 16.sp,
+    )
+    Row {
+        OutlinedButton(onClick = { apps = Music.musicApps(context) }) { Text("בחר אפליקציית מוזיקה") }
+        if (apps != null) {
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = { apps = Music.allApps(context) }) { Text("הצג הכול") }
+        }
+    }
+    apps?.let { list ->
+        if (list.isEmpty()) Text("לא נמצאו אפליקציות מוזיקה. לחץ 'הצג הכול'.", fontSize = 14.sp, color = ErrorRed)
+        list.forEach { (pkg, name) ->
+            Choice(name, app == pkg) {
+                app = pkg
+                prefs.musicApp = pkg
+                apps = null
+            }
+        }
+    }
+    Text(
+        "אומרים: \"תפעיל מוזיקה\", \"נגן עומר אדם\", \"שיר הבא\", \"שיר קודם\", " +
+            "\"עצור מוזיקה\", \"תגביר\", \"תנמיך\". חינם, בלי להתחבר לחשבון.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(8.dp))
+    SwitchRow("להפעיל מוזיקה כשמתחברים לרכב", auto) { auto = it; prefs.musicAutoplay = it }
 }
 
 @Composable

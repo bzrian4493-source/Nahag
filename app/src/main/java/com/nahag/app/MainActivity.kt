@@ -182,7 +182,10 @@ class MainActivity : ComponentActivity() {
             assistant.error = "לא הצלחתי להפעיל מצב נהיגה"
             return
         }
-        if (greet) assistant.say("מוכן לנסיעה")
+        if (greet) {
+            assistant.say("מוכן לנסיעה")
+            if (prefs.musicAutoplay) assistant.autoPlayMusic()
+        }
     }
 
     /** מבקש מיקרופון (+ התראות באנדרואיד 13+) ואז מריץ את הפעולה */

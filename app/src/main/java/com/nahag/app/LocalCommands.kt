@@ -15,7 +15,8 @@ object LocalCommands {
     data class Result(val reply: String, val action: Action = Action.NONE)
 
     const val HELP = "אני יודע בלי אינטרנט: מה השעה, מה התאריך, כמה סוללה, " +
-        "נווט ל ואז יעד, שיחה חדשה, עצור, ותודה כדי לסיים."
+        "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
+        "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, כמה סוללה, או נווט לתל אביב."
 
@@ -47,6 +48,10 @@ object LocalCommands {
         if (t.contains("סוללה") || t.contains("בטריה") || t.contains("בטרייה"))
             return Result("הסוללה " + run(BatteryTool, JSONObject(), context, confirm))
 
+        musicControl(t)?.let { return Result(Music.run(context, it)) }
+        musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
+        if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))
+
         navDestination(t)?.let { dest ->
             return Result(run(NavigateTool, JSONObject().put("destination", dest), context, confirm))
         }
@@ -62,6 +67,45 @@ object LocalCommands {
         if (tool.needsConfirmation && !confirm(tool.confirmationPrompt(input))) return "בוטל."
         return tool.run(input, context)
     }
+
+    private fun has(t: String, vararg words: String) = words.any { " $t ".contains(" $it ") }
+    private fun mentionsMusic(t: String) = t.contains("מוזיקה") || t.contains("מוסיקה") || t.contains("שיר")
+
+    /** עצירה, דילוג, ווליום */
+    private fun musicControl(t: String): Music.Action? = when {
+        t.contains("שיר הבא") || t.contains("תעביר שיר") || t.contains("העבר שיר") || t.contains("שיר אחר") ||
+            has(t, "תדלג", "דלג") || t in setOf("הבא", "הבא בבקשה", "תעביר") -> Music.Action.NEXT
+        t.contains("שיר קודם") || t.contains("השיר הקודם") || t.contains("תחזיר שיר") || t == "הקודם" ->
+            Music.Action.PREVIOUS
+        has(t, "תגביר", "הגבר", "תגבירי") || t.contains("יותר חזק") || t.contains("תעלה ווליום") ||
+            t.contains("תעלה את הווליום") || t.contains("תעלה את המוזיקה") -> Music.Action.LOUDER
+        has(t, "תנמיך", "הנמך", "תנמיכי") || t.contains("יותר חלש") || t.contains("יותר בשקט") ||
+            t.contains("תוריד ווליום") || t.contains("תוריד את הווליום") || t.contains("תוריד את המוזיקה") ->
+            Music.Action.QUIETER
+        t in setOf("השהה", "תשהה", "פאוז") -> Music.Action.PAUSE
+        mentionsMusic(t) && has(t, "עצור", "תעצור", "תעצרי", "השהה", "תשהה", "כבה", "תכבה", "תפסיק", "די", "תשתיק") ->
+            Music.Action.PAUSE
+        else -> null
+    }
+
+    private val PLAY_VERBS = listOf(
+        "תשים לי", "שים לי", "תנגן לי", "נגן לי", "תשמיע לי", "תשים", "שים", "תנגן", "נגן", "תשמיע", "השמע",
+    )
+
+    /** "נגן עומר אדם" → "עומר אדם". "תשים מוזיקה" → null (הפעלה רגילה). */
+    private fun musicSearch(t: String): String? {
+        val verb = PLAY_VERBS.firstOrNull { t.startsWith("$it ") } ?: return null
+        var rest = t.removePrefix(verb).trim()
+        for (p in listOf("את השיר ", "את ", "שירים של ", "שיר של ", "השיר ", "שיר ")) rest = rest.removePrefix(p)
+        rest = rest.trim()
+        if (rest.length < 2 || rest in setOf("מוזיקה", "מוסיקה", "משהו", "שיר", "שירים", "את המוזיקה", "מוזיקה בבקשה"))
+            return null
+        return rest
+    }
+
+    private fun isMusicPlay(t: String): Boolean =
+        t in setOf("מוזיקה", "מוסיקה", "נגן", "תנגן", "פליי", "תמשיך לנגן") ||
+            (mentionsMusic(t) && has(t, "תפעיל", "הפעל", "תדליק", "תשים", "שים", "נגן", "תנגן", "תמשיך", "המשך", "תחזיר"))
 
     /** "נווט לתל אביב" → "תל אביב". "תנווט ללוד" → "לוד". */
     private fun navDestination(t: String): String? {

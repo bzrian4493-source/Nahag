@@ -64,6 +64,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_GIANT, false)
         set(v) = sp.edit().putBoolean(KEY_GIANT, v).apply()
 
+    /** אפליקציית המוזיקה (שם חבילה), "" = לא נבחרה */
+    var musicApp: String
+        get() = str(KEY_MUSIC_APP, "")
+        set(v) = put(KEY_MUSIC_APP, v)
+
+    /** להפעיל מוזיקה לבד כשמתחברים לרכב */
+    var musicAutoplay: Boolean
+        get() = sp.getBoolean(KEY_MUSIC_AUTO, false)
+        set(v) = sp.edit().putBoolean(KEY_MUSIC_AUTO, v).apply()
+
     /** המפתח של הספק הנבחר */
     val activeKey: String get() = if (provider == CLAUDE) claudeKey else geminiKey
 
@@ -83,6 +93,8 @@ class Prefs(context: Context) {
         private const val KEY_FOLLOW = "follow_up_sec"
         private const val KEY_MEDIA = "media_button"
         private const val KEY_GIANT = "giant_button"
+        private const val KEY_MUSIC_APP = "music_app"
+        private const val KEY_MUSIC_AUTO = "music_autoplay"
 
         const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"

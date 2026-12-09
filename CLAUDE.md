@@ -34,7 +34,11 @@
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
-- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze).
+- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze, מוזיקה).
+- `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
+  (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
+  "נגן X" = `MEDIA_PLAY_FROM_SEARCH`, ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI.
+  לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
 - `Assistant.respond()` – הניתוב: מובנה → AI. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
@@ -43,7 +47,7 @@
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
-  `follow_up_sec`, `media_button`, `giant_button`.
+  `follow_up_sec`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
 
 ## כללים קבועים
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
@@ -65,6 +69,5 @@
 
 ## רעיונות להמשך
 - יעדים קבועים (בית/עבודה) בהגדרה ראשונה → "סע הביתה".
-- שליטה במוזיקה ("תעביר שיר", "תנמיך").
 - "איפה חניתי?" – שמירת מיקום בניתוק הבלוטוס.
 - שאלות על הדרך לפי מיקום ("מה מעניין בעיר הזאת?").

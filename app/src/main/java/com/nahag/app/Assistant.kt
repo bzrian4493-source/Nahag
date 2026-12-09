@@ -129,6 +129,21 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    /** כשמתחברים לרכב: מוזיקה אחרי ה"מוכן לנסיעה" */
+    fun autoPlayMusic() {
+        if (prefs.musicApp.isBlank()) return
+        scope.launch {
+            delay(2500)
+            try {
+                Music.run(app, Music.Action.PLAY)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // לא קריטי
+            }
+        }
+    }
+
     /** מריץ סבב אחד בכל פעם: עוצר את הקודם ואת מילת ההפעלה, ובסוף מחזיר את מילת ההפעלה. */
     private fun launchTurn(block: suspend () -> Unit) {
         val oldTurn = job
