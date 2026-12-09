@@ -1444,7 +1444,7 @@ private fun GlanceRow(emoji: String, label: String, value: String, highlight: Bo
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("‹", fontSize = 20.sp, color = Color(0x55FFFFFF))
+        Text("›", fontSize = 20.sp, color = Color(0x55FFFFFF))
     }
 }
 
