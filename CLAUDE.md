@@ -64,7 +64,8 @@
   `Assistant.announce` לא מדבר בשעות שקטות (גם פניות סניף). `missedSummary` ("מה פספסתי" – מ-`driveStart`),
   `find(name)`, `eta()` – זמן הגעה מהתראת הניווט (שעה HH:mm או "X דק'"). כלים: missed_messages / read_message /
   reply_message (אישור) / reply_on_my_way (אישור). פקודות: `LocalCommands.messageCommand` (אחרי פניות סניף).
-  תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה.
+  תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה, `ChatMsg.group` = קבוצה (לא מוקראת בנהיגה אלא אם
+  מועדף; ב"מה פספסתי" אנשים קודם וקבוצות כמספר). `cleanName` מסיר אימוג'י ו"(N הודעות)"; `Speaker.cleanForSpeech` מסיר אימוג'י.
 - `WhatsApp.kt` – הודעה **חדשה** בוואטסאפ לאיש קשר: `findContact` (READ_CONTACTS, מדויק→מתחיל→מכיל, נייד קודם),
   `normalize` (05x → 9725x), `send` פותח `api.whatsapp.com/send?phone=&text=` בחבילת וואטסאפ. אם `WaSendService`
   (AccessibilityService, `res/xml/wa_send_service.xml`, רק com.whatsapp/w4b) מופעל – לוחץ "שלח" **רק** כש-`pending`
