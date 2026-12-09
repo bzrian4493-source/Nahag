@@ -25,9 +25,16 @@
   SYSTEM_ALERT_WINDOW, אחרת מנסה שירות / התראה) / עצירה.
 - `MainActivity.kt` – מסך בלבד: הרשאות, הגדרות, עדכון, intent של כפתור הקול בהגה (`VOICE_COMMAND`,
   `VOICE_SEARCH_HANDS_FREE`) ו-`ACTION_AUTO_DRIVE`. singleTask, נפתח גם מעל מסך נעילה בהפעלה אוטומטית.
-- `Screens.kt` – Compose: מסך ראשי בסגנון מסך רכב (רקע כהה, שעון, `VoiceOrb` מונפש לפי מצב, בועות שיחה,
-  `QuickGrid` 2×2 – ניווט/מוזיקה/שיר הבא/טלפון → `onQuick(QuickAction)` ב-MainActivity, `BottomDock` לאורך /
-  `SideRail` לרוחב), "כפתור ענק" = כל המסך לוחץ + בלי קיצורים. מסך הגדרות (כולל "ידיים חופשיות"). RTL מאולץ.
+- `Screens.kt` – Compose: מסך ראשי = **דשבורד נהיגה**: `NavCard` (40%, טורקיז) / `ChatCard` (וואטסאפ, אמרלד) /
+  `MusicCard` (מג'נטה, פקדים תמיד LTR) + `VoiceBar` למטה (מיקרופון קטן, מצב נהיגה, הגדרות). לרוחב: ניווט משמאל,
+  וואטסאפ+מוזיקה מימין. `VoiceSheet` עולה מלמטה כשמדברים עם נהג (נשאר 7 שניות אחרי תשובה), `IncomingSheet` –
+  הודעה חדשה: השמע/השב/התעלם (נעלם אחרי 25 שניות). כל הפעולות דרך `DashActions` (MainActivity).
+  "כפתור ענק" = כל המסך לוחץ, בלי כרטיסים. מסך הגדרות (כולל כתובות בית/עבודה, "ידיים חופשיות"). RTL מאולץ.
+- `Hub.kt` – `NahagNotificationListener` (גישה להתראות, המשתמש מאשר פעם אחת; Android 13+ באפליקציה מקובץ צריך
+  "אפשר הגדרות מוגבלות"): וואטסאפ (MessagingStyle → `Live.messages`/`unread`/`incoming`, תשובה דרך RemoteInput של
+  ההתראה – **רק אחרי אישור קולי** ב-`Assistant.replyByVoice`), ניווט מהתראת Google Maps/Waze (כותרת/טקסט/חץ =
+  largeIcon), מוזיקה (MediaSessionManager → `Live.track`, שליטה ב-transportControls; בלי סשן – `Music.run`).
+  `Live` = מצב Compose גלובלי לדשבורד.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
@@ -49,7 +56,7 @@
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
-  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `media_button`, `giant_button`, `music_app`, `music_autoplay`.
+  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
 
 ## כללים קבועים
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
@@ -65,7 +72,7 @@
 3. תזכורות ויומן: "תזכיר לי מחר בשמונה…", "מה יש לי היום?", "תקבע פגישה ביום חמישי בעשר".
 4. ✅ מילת הפעלה "היי נהג" + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
    כיבוי אוטומטי בניתוק, כפתור הקול בהגה (VOICE_COMMAND) + Play/Pause (MediaSession), שיחה רציפה, כפתור ענק.
-5. הקראת הודעות נכנסות ומענה (NotificationListenerService):
+5. 🔶 (חלקי: וואטסאפ בדשבורד – הקראה, מענה קולי, חלון הודעה חדשה) הקראת הודעות נכנסות ומענה:
    סיכום הודעות שהצטברו, תשובה עם זמן הגעה ("אני בדרך" + ETA),
    בחירת אפליקציות להקראה, מצב פרטיות (רק שם השולח), שעות שקטות.
 6. 🏠 עוזר אישי גם ביומיום – שני מצבים: **מצב נהיגה** (מסך רכב, כפתורים גדולים) ו**מצב בית** (מסך רגיל,

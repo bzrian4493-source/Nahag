@@ -129,6 +129,60 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    /** מקריא הודעת וואטסאפ */
+    fun readMessage(m: ChatMsg) {
+        heard = ""
+        answer = "${m.sender}: ${m.text}"
+        say("${m.sender} כתב: ${m.text}")
+    }
+
+    /** תשובה קולית להודעה: מקשיב, מקריא, ושולח רק אחרי "כן" ברור. */
+    fun replyByVoice(m: ChatMsg) {
+        if (!hasMic()) {
+            error = "אין הרשאת מיקרופון"
+            return
+        }
+        if (m.reply == null) {
+            error = "אי אפשר לענות להודעה הזו מכאן – פתח את וואטסאפ"
+            return
+        }
+        launchTurn {
+            heard = ""
+            answer = ""
+            state = VoiceState.SPEAKING
+            speaker.speak("מה לענות ל${m.sender}?", prefs.speechRate)
+            state = VoiceState.LISTENING
+            status = "אמור את התשובה"
+            val said = speech.listen(preferOffline = !isOnline()) { heard = it }?.takeIf { it.isNotBlank() }
+            if (said == null) {
+                error = "לא שמעתי תשובה"
+                return@launchTurn
+            }
+            heard = said
+            if (!confirmByVoice("לשלוח ל${m.sender}: $said")) {
+                answer = "בוטל"
+                return@launchTurn
+            }
+            val ok = Hub.sendReply(app, m, said)
+            answer = if (ok) "נשלח ל${m.sender}" else "לא הצלחתי לשלוח. פתח את וואטסאפ"
+            state = VoiceState.SPEAKING
+            speaker.speak(answer, prefs.speechRate)
+        }
+    }
+
+    /** ניווט ליעד קבוע (בית / עבודה) */
+    fun navigateTo(destination: String) {
+        scope.launch {
+            try {
+                NavigateTool.run(org.json.JSONObject().put("destination", destination), app)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = friendlyError(e)
+            }
+        }
+    }
+
     /** כשמתחברים לרכב: מוזיקה אחרי ה"מוכן לנסיעה" */
     fun autoPlayMusic() {
         if (prefs.musicApp.isBlank()) return

@@ -65,6 +65,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_GIANT, v).apply()
 
     /** אפליקציית המוזיקה (שם חבילה), "" = לא נבחרה */
+    /** כתובת הבית – לכפתור "הביתה" בכרטיס הניווט */
+    var homeAddress: String
+        get() = str("home_address", "")
+        set(v) = put("home_address", v.trim())
+
+    /** כתובת העבודה – לכפתור "לעבודה" */
+    var workAddress: String
+        get() = str("work_address", "")
+        set(v) = put("work_address", v.trim())
+
     var musicApp: String
         get() = str(KEY_MUSIC_APP, "")
         set(v) = put(KEY_MUSIC_APP, v)

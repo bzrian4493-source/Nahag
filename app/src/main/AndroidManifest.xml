@@ -47,6 +47,8 @@
         <package android:name="com.google.android.youtube" />
         <package android:name="com.spotify.music" />
         <package android:name="com.waze" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <application
@@ -84,6 +86,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Driving voice assistant waiting for user tap" />
+        </service>
+
+        <!-- גישה להתראות: הודעות וואטסאפ, הנחיות ניווט, השיר שמתנגן -->
+        <service
+            android:name=".NahagNotificationListener"
+            android:exported="true"
+            android:label="נהג – הודעות, מוזיקה וניווט"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <receiver

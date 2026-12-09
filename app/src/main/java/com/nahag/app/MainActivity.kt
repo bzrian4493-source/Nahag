@@ -34,6 +34,27 @@ class MainActivity : ComponentActivity() {
     private var showSettings by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
     private var giant by mutableStateOf(false)
+    private var hasAccess by mutableStateOf(false)
+
+    private val dashActions by lazy {
+        DashActions(
+            onMainButton = ::onMainButton,
+            onNewConversation = { assistant.newConversation() },
+            onOpenSettings = { assistant.stopAll(); showSettings = true },
+            onToggleDrive = ::toggleDrive,
+            onUpdate = ::startUpdate,
+            onNavHome = { navToSaved(prefs.homeAddress, "הבית") },
+            onNavWork = { navToSaved(prefs.workAddress, "העבודה") },
+            onOpenNav = ::openNavApp,
+            onReadMessage = { assistant.readMessage(it) },
+            onReplyMessage = { m -> withPermissions { assistant.replyByVoice(m) } },
+            onOpenChat = { Hub.openChat(this, it) },
+            onMedia = ::media,
+            onGrantAccess = { Hub.openAccessSettings(this) },
+            onAppInfo = ::showRestrictedHelp,
+            onDismissVoice = { assistant.stopAll(); assistant.error = null },
+        )
+    }
 
     private lateinit var updater: Updater
     private var update by mutableStateOf<UpdateInfo?>(null)
@@ -88,9 +109,6 @@ class MainActivity : ComponentActivity() {
                             heard = assistant.heard,
                             answer = assistant.answer,
                             error = assistant.error ?: assistant.speaker.problem,
-                            onMainButton = ::onMainButton,
-                            onNewConversation = assistant::newConversation,
-                            onOpenSettings = { assistant.stopAll(); showSettings = true },
                             modeLabel = when {
                                 !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
                                 prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
@@ -101,13 +119,12 @@ class MainActivity : ComponentActivity() {
                                 update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
                                 else -> null
                             },
-                            onUpdate = ::startUpdate,
                             driveMode = assistant.driveMode,
                             wakeWordOn = prefs.wakeWord,
                             wakeStatus = assistant.wakeStatus,
-                            onToggleDrive = ::toggleDrive,
                             giant = giant,
-                            onQuick = ::onQuick,
+                            hasAccess = hasAccess || Live.connected,
+                            a = dashActions,
                         )
                     }
                 }
@@ -125,6 +142,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         overlayGranted = Settings.canDrawOverlays(this)
+        hasAccess = Hub.hasAccess(this)
     }
 
     /** הפעלה בלי מגע: התחברות לרכב, או כפתור הקול בהגה */
@@ -168,21 +186,37 @@ class MainActivity : ComponentActivity() {
         assistant.onMainButton()
     }
 
-    private fun onQuick(action: QuickAction) {
-        when (action) {
-            QuickAction.NAVIGATE -> openApp(
-                "com.waze",
-                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=")),
-            )
-            QuickAction.PHONE -> openApp(null, Intent(Intent.ACTION_DIAL))
-            QuickAction.MUSIC -> quickCommand("תפעיל מוזיקה")
-            QuickAction.NEXT_SONG -> quickCommand("שיר הבא")
+    private fun navToSaved(address: String, name: String) {
+        if (address.isBlank()) {
+            assistant.error = "עוד לא שמרת את כתובת $name. הגדרות ← ניווט"
+            showSettings = true
+            return
+        }
+        assistant.navigateTo(address)
+    }
+
+    private fun openNavApp() {
+        val pkg = Live.nav?.pkg ?: "com.waze"
+        openApp(pkg, Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=")))
+    }
+
+    private fun media(action: Music.Action) {
+        if (Hub.media(action)) return
+        lifecycleScope.launch {
+            try {
+                Music.run(this@MainActivity, action)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                assistant.error = "לא הצלחתי לשלוט במוזיקה"
+            }
         }
     }
 
-    private fun quickCommand(text: String) {
-        if (assistant.state != VoiceState.IDLE) assistant.stopAll()
-        withPermissions { assistant.startTurn(firstText = text) }
+    private fun showRestrictedHelp() {
+        assistant.error = "אם 'נהג' אפור ולא נותן לאשר: פרטי האפליקציה ← ⋮ למעלה ← 'אפשר הגדרות מוגבלות', " +
+            "ואז שוב 'אשר גישה'."
+        Hub.openAppInfo(this)
     }
 
     private fun openApp(pkg: String?, fallback: Intent) {

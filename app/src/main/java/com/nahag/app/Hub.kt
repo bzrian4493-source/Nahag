@@ -1,0 +1,350 @@
+package com.nahag.app
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.toBitmap
+
+/** הודעת וואטסאפ אחרונה מצ'אט אחד */
+data class ChatMsg(
+    val key: String,
+    val sender: String,
+    val text: String,
+    val count: Int,
+    val time: Long,
+    val reply: Notification.Action?,
+)
+
+/** מה שאפליקציית הניווט מציגה בהתראה שלה (Google Maps: חץ + מרחק + זמן הגעה) */
+data class NavInfo(
+    val pkg: String,
+    val title: String,
+    val text: String,
+    val sub: String,
+    val arrow: Bitmap?,
+)
+
+/** השיר שמתנגן עכשיו (מכל נגן) */
+data class TrackInfo(
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+    val positionMs: Long,
+    val updatedAt: Long,
+    val speed: Float,
+    val playing: Boolean,
+    val pkg: String,
+    val art: Bitmap?,
+) {
+    /** מיקום נוכחי משוער */
+    fun positionNow(): Long {
+        if (!playing) return positionMs
+        val p = positionMs + ((SystemClock.elapsedRealtime() - updatedAt) * speed).toLong()
+        return if (durationMs > 0) p.coerceIn(0, durationMs) else p
+    }
+}
+
+/** מצב חי לדשבורד – מתעדכן מ-NahagNotificationListener */
+object Live {
+    var connected by mutableStateOf(false)
+    var messages by mutableStateOf<List<ChatMsg>>(emptyList())
+    var unread by mutableStateOf(0)
+
+    /** הודעה חדשה שהגיעה עכשיו – פותחת חלון "השמע / התעלם" */
+    var incoming by mutableStateOf<ChatMsg?>(null)
+    var nav by mutableStateOf<NavInfo?>(null)
+    var track by mutableStateOf<TrackInfo?>(null)
+}
+
+object Hub {
+    val CHAT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
+    val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze")
+
+    fun hasAccess(ctx: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+    fun openAccessSettings(ctx: Context) {
+        val tries = listOf(
+            Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS").putExtra(
+                "android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME",
+                ComponentName(ctx, NahagNotificationListener::class.java).flattenToString(),
+            ),
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+        )
+        for (i in tries) {
+            try {
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    /** פרטי האפליקציה – משם: ⋮ ← "אפשר הגדרות מוגבלות" (Android 13+, אפליקציה שהותקנה מקובץ) */
+    fun openAppInfo(ctx: Context) {
+        try {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+        }
+    }
+
+    /** שליטה בנגן שמתנגן עכשיו. false = אין נגן פעיל (אז משתמשים ב-Music) */
+    fun media(action: Music.Action): Boolean = NahagNotificationListener.instance?.control(action) ?: false
+
+    /** תשובה להודעה דרך כפתור "השב" של ההתראה. נקרא רק אחרי אישור קולי. */
+    fun sendReply(ctx: Context, msg: ChatMsg, text: String): Boolean {
+        val action = msg.reply ?: return false
+        val inputs = action.remoteInputs ?: return false
+        if (inputs.isEmpty()) return false
+        val intent = Intent()
+        val results = Bundle()
+        for (ri in inputs) results.putCharSequence(ri.resultKey, text)
+        RemoteInput.addResultsToIntent(inputs, intent, results)
+        return try {
+            action.actionIntent.send(ctx, 0, intent)
+            true
+        } catch (e: PendingIntent.CanceledException) {
+            false
+        }
+    }
+
+    /** פותח את הצ'אט בוואטסאפ (דרך ההתראה) */
+    fun openChat(ctx: Context, msg: ChatMsg) {
+        val sbn = NahagNotificationListener.instance?.find(msg.key)
+        try {
+            sbn?.notification?.contentIntent?.send()
+                ?: ctx.packageManager.getLaunchIntentForPackage("com.whatsapp")
+                    ?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        } catch (e: Exception) {
+        }
+    }
+}
+
+/**
+ * גישה להתראות (המשתמש מאשר פעם אחת): הודעות וואטסאפ, הנחיות ניווט מ-Google Maps / Waze,
+ * והשיר שמתנגן בכל נגן (MediaSessionManager דורש את ההרשאה הזו).
+ */
+class NahagNotificationListener : NotificationListenerService() {
+
+    private var sessions: MediaSessionManager? = null
+    private var controller: MediaController? = null
+    private var lastIncoming = ""
+
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = updateTrack()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = updateTrack()
+        override fun onSessionDestroyed() {
+            pickController(currentSessions())
+        }
+    }
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
+        pickController(list)
+    }
+
+    override fun onListenerConnected() {
+        instance = this
+        Live.connected = true
+        rescan()
+        sessions = getSystemService(MediaSessionManager::class.java)
+        try {
+            sessions?.addOnActiveSessionsChangedListener(sessionsListener, component())
+        } catch (e: SecurityException) {
+        }
+        pickController(currentSessions())
+    }
+
+    override fun onListenerDisconnected() {
+        try {
+            sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
+        } catch (e: Exception) {
+        }
+        controller?.unregisterCallback(controllerCallback)
+        controller = null
+        if (instance === this) instance = null
+        Live.connected = false
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        rescan()
+        if (sbn.packageName in Hub.CHAT_APPS) {
+            val m = parseChat(sbn) ?: return
+            val sig = m.sender + "|" + m.text
+            if (sig != lastIncoming && System.currentTimeMillis() - m.time < 20_000) {
+                lastIncoming = sig
+                Live.incoming = m
+            }
+        } else if (sbn.packageName in Hub.NAV_APPS || sbn.notification.category == Notification.CATEGORY_TRANSPORT) {
+            // נגן חדש התחיל – בודקים שוב את הסשנים
+            pickController(currentSessions())
+        }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        rescan()
+        val inc = Live.incoming
+        if (inc != null && inc.key == sbn.key) Live.incoming = null
+    }
+
+    fun find(key: String): StatusBarNotification? = all().firstOrNull { it.key == key }
+
+    private fun all(): List<StatusBarNotification> = try {
+        activeNotifications?.toList().orEmpty()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun rescan() {
+        val all = all()
+        val chats = all.filter { it.packageName in Hub.CHAT_APPS }.mapNotNull(::parseChat).sortedByDescending { it.time }
+        Live.messages = chats
+        Live.unread = chats.sumOf { it.count }
+        Live.nav = all.filter { it.packageName in Hub.NAV_APPS && isNavigation(it) }
+            .maxByOrNull { it.postTime }
+            ?.let(::parseNav)
+    }
+
+    private fun parseChat(sbn: StatusBarNotification): ChatMsg? {
+        val n = sbn.notification
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
+        val ex = n.extras
+        var sender = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        var text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        var count = 1
+        val style = try {
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
+        } catch (e: Exception) {
+            null
+        }
+        val msgs = style?.messages.orEmpty()
+        if (msgs.isNotEmpty()) {
+            val last = msgs.last()
+            val person = last.person?.name?.toString()
+            val conv = style?.conversationTitle?.toString()
+            sender = when {
+                person != null && conv != null && conv != person -> "$person ב$conv"
+                else -> person ?: conv ?: sender
+            }
+            text = last.text?.toString().orEmpty()
+            count = msgs.size
+        }
+        if (sender.isBlank() || text.isBlank()) return null
+        val reply = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
+        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply)
+    }
+
+    private fun isNavigation(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        return n.category == Notification.CATEGORY_NAVIGATION || (n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+    }
+
+    private fun parseNav(sbn: StatusBarNotification): NavInfo {
+        val n = sbn.notification
+        val ex = n.extras
+        val arrow = try {
+            n.getLargeIcon()?.loadDrawable(this)?.toBitmap(160, 160)
+        } catch (e: Exception) {
+            null
+        }
+        return NavInfo(
+            pkg = sbn.packageName,
+            title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+            arrow = arrow,
+        )
+    }
+
+    // ---------- מוזיקה ----------
+
+    private fun component() = ComponentName(this, NahagNotificationListener::class.java)
+
+    private fun currentSessions(): List<MediaController> = try {
+        sessions?.getActiveSessions(component()).orEmpty()
+    } catch (e: SecurityException) {
+        emptyList()
+    }
+
+    private fun pickController(list: List<MediaController>?) {
+        val others = list.orEmpty().filter { it.packageName != packageName }
+        val best = others.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: others.firstOrNull()
+        if (best?.sessionToken != controller?.sessionToken) {
+            controller?.unregisterCallback(controllerCallback)
+            controller = best
+            best?.registerCallback(controllerCallback)
+        }
+        updateTrack()
+    }
+
+    private fun updateTrack() {
+        val c = controller
+        if (c == null) {
+            Live.track = null
+            return
+        }
+        val md = c.metadata
+        val st = c.playbackState
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: md?.description?.title?.toString().orEmpty()
+        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: md?.description?.subtitle?.toString().orEmpty()
+        val art = try {
+            md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        } catch (e: Exception) {
+            null
+        }
+        Live.track = TrackInfo(
+            title = title,
+            artist = artist,
+            durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            positionMs = st?.position ?: 0L,
+            updatedAt = st?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(),
+            speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            playing = st?.state == PlaybackState.STATE_PLAYING,
+            pkg = c.packageName,
+            art = art,
+        )
+    }
+
+    fun control(action: Music.Action): Boolean {
+        val c = controller ?: return false
+        val t = c.transportControls
+        when (action) {
+            Music.Action.PLAY -> t.play()
+            Music.Action.PAUSE -> t.pause()
+            Music.Action.NEXT -> t.skipToNext()
+            Music.Action.PREVIOUS -> t.skipToPrevious()
+            else -> return false
+        }
+        return true
+    }
+
+    companion object {
+        @Volatile
+        var instance: NahagNotificationListener? = null
+    }
+}
