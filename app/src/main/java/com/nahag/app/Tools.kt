@@ -1,6 +1,9 @@
 package com.nahag.app
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.BatteryManager
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -53,6 +56,35 @@ object BatteryTool : AssistantTool {
     }
 }
 
+object NavigateTool : AssistantTool {
+    override val name = "navigate"
+    override val description = "פותח ניווט ב-Waze ליעד (כתובת, עיר או שם מקום)."
+    override val inputSchema: JSONObject = JSONObject()
+        .put("type", "object")
+        .put("properties", JSONObject().put("destination", JSONObject().put("type", "string").put("description", "היעד, למשל 'דיזנגוף 50 תל אביב'")))
+        .put("required", org.json.JSONArray().put("destination"))
+    override fun statusText(input: JSONObject) = "פותח ניווט…"
+
+    override suspend fun run(input: JSONObject, context: Context): String {
+        val dest = input.optString("destination").trim()
+        if (dest.isEmpty()) return "לא נאמר יעד"
+        val q = Uri.encode(dest)
+        val waze = Intent(Intent.ACTION_VIEW, Uri.parse("waze://?q=$q&navigate=yes"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(waze)
+            "פותח ניווט ל$dest בוויז"
+        } catch (e: ActivityNotFoundException) {
+            // אין Waze מותקן – פותחים את הקישור (דפדפן / מפות)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=$q&navigate=yes"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            "Waze לא מותקן, פתחתי קישור ניווט ל$dest"
+        }
+    }
+}
+
 object Tools {
-    val ALL: List<AssistantTool> = listOf(DateTimeTool, BatteryTool)
+    val ALL: List<AssistantTool> = listOf(DateTimeTool, BatteryTool, NavigateTool)
 }

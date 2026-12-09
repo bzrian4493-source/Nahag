@@ -30,6 +30,11 @@ class Prefs(context: Context) {
         get() = str(KEY_CLAUDE_MODEL, DEFAULT_CLAUDE_MODEL)
         set(v) = put(KEY_CLAUDE_MODEL, v)
 
+    /** בינה מלאכותית לשאלות חופשיות. כבוי = רק פקודות מובנות (בלי אינטרנט) */
+    var aiEnabled: Boolean
+        get() = sp.getBoolean(KEY_AI, true)
+        set(v) = sp.edit().putBoolean(KEY_AI, v).apply()
+
     var speechRate: Float
         get() = sp.getFloat(KEY_RATE, 1.0f)
         set(v) = sp.edit().putFloat(KEY_RATE, v).apply()
@@ -47,6 +52,7 @@ class Prefs(context: Context) {
         private const val KEY_CLAUDE_KEY = "api_key"
         private const val KEY_CLAUDE_MODEL = "model"
         private const val KEY_RATE = "speech_rate"
+        private const val KEY_AI = "ai_enabled"
 
         const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"

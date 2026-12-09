@@ -1,6 +1,8 @@
 # נהג (Nahag) – עוזר קולי לנהיגה
 
-אפליקציית Android: לוחצים על כפתור גדול → מדברים בעברית → Gemini (חינם, ברירת מחדל) או Claude (בתשלום) עונה בקול.
+אפליקציית Android: לוחצים על כפתור גדול → מדברים בעברית → נהג עונה בקול.
+**שני מצבים שעובדים יחד:** פקודות מובנות (בלי אינטרנט, תמיד נבדקות ראשונות) ← ואם לא זוהתה פקודה –
+בינה מלאכותית (Gemini חינם כברירת מחדל, או Claude בתשלום), רק אם מופעלת בהגדרות ויש אינטרנט.
 המשתמש עובד **מהטלפון בלבד**, רוצה תשובות **בעברית**, קצרות, צעד אחר צעד.
 
 ## בנייה
@@ -21,12 +23,15 @@
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
-- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL`.
+- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze).
+- `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
+  משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
+- `MainActivity.respond()` – הניתוב: מובנה → AI. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
 - `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
   הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
-  `api_key`+`model` (Claude), `speech_rate`.
+  `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`.
 
 ## כללים קבועים
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
@@ -37,7 +42,7 @@
 
 ## מפת דרכים
 1. ✅ שלד: כפתור → דיבור → Gemini/Claude + tools → הקראה.
-2. שיחות / SMS / ניווט Waze (`waze://?q=...`) + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
+2. ✅ ניווט Waze. שיחות / SMS + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
    + מענה אוטומטי "אני נוהג, אחזור אליך" (ניתן לכיבוי).
 3. תזכורות ויומן.
 4. מילת הפעלה + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),

@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -80,6 +81,7 @@ fun MainScreen(
     onMainButton: () -> Unit,
     onNewConversation: () -> Unit,
     onOpenSettings: () -> Unit,
+    modeLabel: String,
     updateBanner: String?,
     onUpdate: () -> Unit,
 ) {
@@ -99,6 +101,8 @@ fun MainScreen(
                 Icon(Icons.Filled.Settings, contentDescription = "הגדרות")
             }
         }
+
+        Text(modeLabel, fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.fillMaxWidth())
 
         if (updateBanner != null) {
             Spacer(Modifier.height(8.dp))
@@ -163,6 +167,7 @@ fun SettingsScreen(
     onUpdate: () -> Unit,
 ) {
     var provider by remember { mutableStateOf(prefs.provider) }
+    var aiOn by remember { mutableStateOf(prefs.aiEnabled) }
     var rate by remember { mutableStateOf(prefs.speechRate) }
 
     Column(
@@ -178,6 +183,23 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
 
+        Text("פקודות מובנות – תמיד פעילות, בלי אינטרנט", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(LocalCommands.HELP, fontSize = 14.sp, color = Color.LightGray)
+        Text(
+            "כדי שזיהוי הדיבור יעבוד גם בלי אינטרנט: הגדרות הטלפון ← Google ← שירותים לחיפוש, " +
+                "Assistant וקול (או 'קול') ← זיהוי דיבור אופליין ← הורד עברית.",
+            fontSize = 14.sp, color = Color.LightGray,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("בינה מלאכותית לשאלות חופשיות", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Switch(checked = aiOn, onCheckedChange = { aiOn = it; prefs.aiEnabled = it })
+        }
+        Text("רק כשאין פקודה מובנית מתאימה, ויש אינטרנט.", fontSize = 14.sp, color = Color.LightGray)
+        Spacer(Modifier.height(8.dp))
+
+        if (aiOn) {
         Text("מי עונה?", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Choice("Gemini – חינם (מומלץ)", provider == Prefs.GEMINI) { provider = Prefs.GEMINI; prefs.provider = Prefs.GEMINI }
         Choice("Claude – בתשלום לפי שימוש", provider == Prefs.CLAUDE) { provider = Prefs.CLAUDE; prefs.provider = Prefs.CLAUDE }
@@ -206,6 +228,7 @@ fun SettingsScreen(
                 initialModel = prefs.claudeModel,
                 onModel = { prefs.claudeModel = it },
             )
+        }
         }
 
         Spacer(Modifier.height(16.dp))

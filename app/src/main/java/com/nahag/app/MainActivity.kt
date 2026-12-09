@@ -2,6 +2,8 @@ package com.nahag.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
         claude = ClaudeEngine(applicationContext, Tools.ALL, { prefs.claudeKey }, { prefs.claudeModel })
 
         updater = Updater(this)
-        if (prefs.activeKey.isBlank()) showSettings = true
+        if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true
         checkForUpdate(silent = true)
 
         setContent {
@@ -93,6 +95,11 @@ class MainActivity : ComponentActivity() {
                             onMainButton = ::onMainButton,
                             onNewConversation = ::newConversation,
                             onOpenSettings = { stopAll(); showSettings = true },
+                            modeLabel = when {
+                                !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
+                                prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
+                                else -> "🧠 פקודות + בינה מלאכותית"
+                            },
                             updateBanner = when {
                                 updating -> updateStatus
                                 update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
@@ -109,11 +116,6 @@ class MainActivity : ComponentActivity() {
     private fun onMainButton() {
         when (state) {
             VoiceState.IDLE -> {
-                if (prefs.activeKey.isBlank()) {
-                    error = "צריך להזין מפתח API במסך ההגדרות"
-                    showSettings = true
-                    return
-                }
                 val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
                 if (granted) startTurn() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -130,7 +132,7 @@ class MainActivity : ComponentActivity() {
             try {
                 state = VoiceState.LISTENING
                 heard = ""
-                val text = speech.listen { heard = it }
+                val text = speech.listen(preferOffline = !isOnline()) { heard = it }
                 if (text.isNullOrBlank()) {
                     error = "לא שמעתי. לחץ ונסה שוב."
                     return@launch
@@ -139,11 +141,7 @@ class MainActivity : ComponentActivity() {
                 answer = ""
                 state = VoiceState.THINKING
                 status = "חושב…"
-                val reply = engine.ask(
-                    userText = text,
-                    confirm = { prompt -> confirmByVoice(prompt) },
-                    onStatus = { status = it },
-                )
+                val reply = respond(text) ?: return@launch
                 answer = reply
                 state = VoiceState.SPEAKING
                 speaker.speak(reply, prefs.speechRate)
@@ -161,6 +159,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * קודם פקודות מובנות (בלי אינטרנט). רק אם לא זוהתה פקודה – בינה מלאכותית, אם מופעלת ויש אינטרנט.
+     * null = אין מה להגיד (למשל "עצור").
+     */
+    private suspend fun respond(text: String): String? {
+        val confirm: suspend (String) -> Boolean = { prompt -> confirmByVoice(prompt) }
+        LocalCommands.handle(text, this, confirm)?.let { r ->
+            when (r.action) {
+                LocalCommands.Action.STOP -> return null
+                LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
+                LocalCommands.Action.NONE -> {}
+            }
+            return r.reply
+        }
+        return when {
+            !prefs.aiEnabled -> LocalCommands.NOT_UNDERSTOOD
+            prefs.activeKey.isBlank() -> "בשביל שאלות חופשיות צריך מפתח בינה מלאכותית בהגדרות. " + LocalCommands.HELP
+            !isOnline() -> "אין אינטרנט, אז רק פקודות מובנות. " + LocalCommands.HELP
+            else -> engine.ask(userText = text, confirm = confirm, onStatus = { status = it })
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     /** שואל בקול "כן או לא?" ומקשיב. ברירת המחדל היא לא – שום דבר לא יוצא בלי "כן" ברור. */
     private suspend fun confirmByVoice(prompt: String): Boolean = withContext(Dispatchers.Main) {
         state = VoiceState.SPEAKING
@@ -168,7 +195,7 @@ class MainActivity : ComponentActivity() {
         state = VoiceState.LISTENING
         heard = ""
         val reply = try {
-            speech.listen { heard = it }
+            speech.listen(preferOffline = !isOnline()) { heard = it }
         } catch (e: SpeechException) {
             null
         }

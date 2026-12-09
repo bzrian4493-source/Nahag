@@ -23,7 +23,7 @@ class SpeechInput(private val context: Context) {
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
     /** מחזיר את הטקסט שנאמר, או null אם לא נשמע כלום. זורק SpeechException בשגיאה אמיתית. */
-    suspend fun listen(onPartial: (String) -> Unit = {}): String? =
+    suspend fun listen(preferOffline: Boolean = false, onPartial: (String) -> Unit = {}): String? =
         suspendCancellableCoroutine { cont ->
             if (!isAvailable()) {
                 cont.resumeWithException(SpeechException("זיהוי דיבור לא זמין במכשיר (צריך את אפליקציית Google)"))
@@ -74,6 +74,8 @@ class SpeechInput(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                // בלי אינטרנט: זיהוי על המכשיר (צריך חבילת עברית אופליין מורדת)
+                if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
             r.startListening(intent)
         }
@@ -90,7 +92,7 @@ class SpeechInput(private val context: Context) {
     private fun errorMessage(code: Int): String? = when (code) {
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-            "אין חיבור לרשת לזיהוי דיבור"
+            "אין אינטרנט, וזיהוי הדיבור בעברית לא מותקן לשימוש בלי אינטרנט. ראה הוראות בהגדרות"
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "אין הרשאת מיקרופון"
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "זיהוי הדיבור עסוק, נסה שוב"
         SpeechRecognizer.ERROR_AUDIO -> "בעיה במיקרופון"
