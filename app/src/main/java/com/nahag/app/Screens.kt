@@ -1235,6 +1235,17 @@ fun DailyScreen(
                 GhostIcon(Icons.Filled.Refresh, "שיחה חדשה", a.onNewConversation)
                 Spacer(Modifier.width(10.dp))
                 GhostIcon(Icons.Filled.Settings, "הגדרות", a.onOpenSettings)
+                Spacer(Modifier.width(10.dp))
+                // מעבר למצב נהיגה – עיגול זהב ליד ההגדרות
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Gold.copy(alpha = 0.14f))
+                        .border(1.dp, Gold.copy(alpha = 0.7f), CircleShape)
+                        .clickable(onClick = a.onToggleDrive),
+                    contentAlignment = Alignment.Center,
+                ) { Text("🚗", fontSize = 18.sp) }
             }
             if (updateBanner != null) {
                 Spacer(Modifier.height(10.dp))
@@ -1306,23 +1317,6 @@ fun DailyScreen(
                     keyboardActions = KeyboardActions(onSend = { send() }),
                     modifier = Modifier.weight(1f),
                 )
-            }
-            Spacer(Modifier.height(10.dp))
-            // מעבר למצב נהיגה – שורה דקה
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.14f), Gold.copy(alpha = 0.03f))))
-                    .border(1.dp, Gold.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
-                    .clickable(onClick = a.onToggleDrive)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("🚗", fontSize = 20.sp)
-                Spacer(Modifier.width(12.dp))
-                Text("עבור למצב נהיגה", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                Text("נפתח לבד ברכב", fontSize = 12.sp, color = LuxMuted)
             }
         }
     }
