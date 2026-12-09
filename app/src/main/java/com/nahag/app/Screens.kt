@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +80,8 @@ fun MainScreen(
     onMainButton: () -> Unit,
     onNewConversation: () -> Unit,
     onOpenSettings: () -> Unit,
+    updateBanner: String?,
+    onUpdate: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -94,6 +97,17 @@ fun MainScreen(
             }
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "הגדרות")
+            }
+        }
+
+        if (updateBanner != null) {
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onUpdate,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(updateBanner, fontSize = 18.sp)
             }
         }
 
@@ -138,7 +152,16 @@ fun MainScreen(
 }
 
 @Composable
-fun SettingsScreen(prefs: Prefs, onTestVoice: (Float) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    prefs: Prefs,
+    onTestVoice: (Float) -> Unit,
+    onBack: () -> Unit,
+    versionName: String,
+    updateStatus: String,
+    updateAvailable: Boolean,
+    onCheckUpdate: () -> Unit,
+    onUpdate: () -> Unit,
+) {
     var provider by remember { mutableStateOf(prefs.provider) }
     var rate by remember { mutableStateOf(prefs.speechRate) }
 
@@ -194,6 +217,18 @@ fun SettingsScreen(prefs: Prefs, onTestVoice: (Float) -> Unit, onBack: () -> Uni
             valueRange = 0.6f..1.6f,
         )
         OutlinedButton(onClick = { onTestVoice(rate) }) { Text("🔊 בדיקת קול") }
+
+        Spacer(Modifier.height(24.dp))
+        Text("עדכונים", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("גרסה מותקנת: $versionName", fontSize = 16.sp, color = Color.LightGray)
+        if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 16.sp)
+        Row {
+            OutlinedButton(onClick = onCheckUpdate) { Text("בדוק עדכון") }
+            if (updateAvailable) {
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onUpdate) { Text("עדכן עכשיו") }
+            }
+        }
 
         Spacer(Modifier.height(24.dp))
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(56.dp)) {

@@ -6,7 +6,7 @@
 ## בנייה
 - Kotlin 1.9.22 + Jetpack Compose (BOM 2024.02.00, compiler 1.5.10), AGP 8.2.2, Gradle 8.4, JDK 17.
 - minSdk 26, targetSdk 34. אין Android SDK בסשן – הבנייה רק ב-GitHub Actions (`.github/workflows/build.yml`).
-- כל push ל-main → Release `build-N` עם `Nahag.apk`. גרסה `0.1.N` אוטומטית.
+- כל push ל-main → Release `build-N` עם `Nahag.apk`. גרסה `0.1.N` אוטומטית. **לא לשנות את שם התג/הקובץ** – העדכון באפליקציה תלוי בהם.
 - **לא ליצור מחדש** את `app/nahag-debug.keystore` – אחרת אי אפשר להתקין מעל הגרסה הקיימת.
 - לפני כל push לכתוב מחדש את `RELEASE_NOTES.md` (2–5 שורות בעברית).
 - שינוי גרסת Kotlin מחייב שינוי תואם של `kotlinCompilerExtensionVersion`.
@@ -22,6 +22,9 @@
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
 - `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL`.
+- `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
+  הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
+  בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `speech_rate`.
 

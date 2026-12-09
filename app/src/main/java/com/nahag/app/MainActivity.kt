@@ -41,6 +41,11 @@ class MainActivity : ComponentActivity() {
     private var answer by mutableStateOf("")
     private var error by mutableStateOf<String?>(null)
     private var showSettings by mutableStateOf(false)
+
+    private lateinit var updater: Updater
+    private var update by mutableStateOf<UpdateInfo?>(null)
+    private var updateStatus by mutableStateOf("")
+    private var updating by mutableStateOf(false)
     private var job: Job? = null
 
     private val micPermission =
@@ -57,7 +62,9 @@ class MainActivity : ComponentActivity() {
         gemini = GeminiEngine(applicationContext, Tools.ALL, { prefs.geminiKey }, { prefs.geminiModel })
         claude = ClaudeEngine(applicationContext, Tools.ALL, { prefs.claudeKey }, { prefs.claudeModel })
 
+        updater = Updater(this)
         if (prefs.activeKey.isBlank()) showSettings = true
+        checkForUpdate(silent = true)
 
         setContent {
             NahagTheme {
@@ -70,6 +77,11 @@ class MainActivity : ComponentActivity() {
                                 lifecycleScope.launch { speaker.speak("שלום, אני נהג. ככה אני נשמע.", rate) }
                             },
                             onBack = { showSettings = false },
+                            versionName = updater.currentName,
+                            updateStatus = updateStatus,
+                            updateAvailable = update != null && !updating,
+                            onCheckUpdate = { checkForUpdate(silent = false) },
+                            onUpdate = ::startUpdate,
                         )
                     } else {
                         MainScreen(
@@ -81,6 +93,12 @@ class MainActivity : ComponentActivity() {
                             onMainButton = ::onMainButton,
                             onNewConversation = ::newConversation,
                             onOpenSettings = { stopAll(); showSettings = true },
+                            updateBanner = when {
+                                updating -> updateStatus
+                                update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
+                                else -> null
+                            },
+                            onUpdate = ::startUpdate,
                         )
                     }
                 }
@@ -158,6 +176,48 @@ class MainActivity : ComponentActivity() {
         val yes = reply != null && isYes(reply)
         if (!yes) speaker.speak("בוטל", prefs.speechRate)
         yes
+    }
+
+    private fun checkForUpdate(silent: Boolean) {
+        lifecycleScope.launch {
+            if (!silent) updateStatus = "בודק…"
+            try {
+                update = updater.check()
+                updateStatus = update?.let { "יש גרסה חדשה: ${it.versionName}" } ?: "יש לך את הגרסה האחרונה"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!silent) updateStatus = "לא הצלחתי לבדוק עדכון. בדוק אינטרנט"
+            }
+        }
+    }
+
+    private fun startUpdate() {
+        val info = update ?: return
+        if (updating) return
+        if (!updater.canInstall()) {
+            updateStatus = "צריך לאשר פעם אחת: הפעל 'אפשר ממקור זה', חזור ולחץ שוב על עדכון"
+            updater.openInstallPermissionSettings()
+            return
+        }
+        stopAll()
+        updating = true
+        lifecycleScope.launch {
+            try {
+                updateStatus = "מוריד עדכון…"
+                val apk = updater.download(info) { pct ->
+                    updateStatus = if (pct >= 0) "מוריד עדכון… $pct%" else "מוריד עדכון…"
+                }
+                updateStatus = "פותח התקנה – לחץ 'עדכן'"
+                updater.install(apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateStatus = "העדכון נכשל: ${e.message}"
+            } finally {
+                updating = false
+            }
+        }
     }
 
     private fun stopAll() {
