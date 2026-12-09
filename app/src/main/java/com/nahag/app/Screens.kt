@@ -231,11 +231,8 @@ fun SettingsScreen(
 
         Text("פקודות מובנות – תמיד פעילות, בלי אינטרנט", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(LocalCommands.HELP, fontSize = 14.sp, color = Color.LightGray)
-        Text(
-            "כדי שזיהוי הדיבור יעבוד גם בלי אינטרנט: הגדרות הטלפון ← Google ← שירותים לחיפוש, " +
-                "Assistant וקול (או 'קול') ← זיהוי דיבור אופליין ← הורד עברית.",
-            fontSize = 14.sp, color = Color.LightGray,
-        )
+        Spacer(Modifier.height(16.dp))
+        HebrewSpeechSettings()
         Spacer(Modifier.height(16.dp))
 
         HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
@@ -509,5 +506,44 @@ private fun KeyAndModel(
         label = { Text("שם מודל (אפשר לשנות ידנית)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun HebrewSpeechSettings() {
+    val ctx = LocalContext.current
+    val hasGoogle = remember { HebrewSpeech.hasGoogle(ctx) }
+    var msg by remember { mutableStateOf("") }
+    Text("🎤 זיהוי דיבור בעברית", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    if (hasGoogle) {
+        Text("✓ משתמש בזיהוי של Google (תומך בעברית)", fontSize = 14.sp, color = Color(0xFF81C784))
+    } else {
+        Text(
+            "⚠️ לא נמצאה אפליקציית Google – בלעדיה אין עברית. התקן / עדכן אותה:",
+            fontSize = 14.sp, color = Color(0xFFFFB74D),
+        )
+        OutlinedButton(onClick = { HebrewSpeech.openGoogleInStore(ctx) }, modifier = Modifier.fillMaxWidth()) {
+            Text("פתח את Google בחנות Play")
+        }
+    }
+    Button(
+        onClick = {
+            msg = if (HebrewSpeech.requestDownload(ctx)) {
+                "ביקשתי מהטלפון להוריד עברית. אם מופיע חלון – אשר. ההורדה ממשיכה ברקע."
+            } else {
+                HebrewSpeech.openVoiceSettings(ctx)
+                "פתחתי את הגדרות הקול: זיהוי דיבור אופליין ← כל השפות ← עברית ← הורד."
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("⬇️ הורד עברית לזיהוי דיבור") }
+    OutlinedButton(onClick = { HebrewSpeech.openVoiceSettings(ctx) }, modifier = Modifier.fillMaxWidth()) {
+        Text("פתח הגדרות קול של Google")
+    }
+    if (msg.isNotBlank()) Text(msg, fontSize = 14.sp, color = Color.LightGray)
+    Text(
+        "אם עדיין לא מזהה עברית: הגדרות הטלפון ← Google ← שירותים לחיפוש, Assistant וקול ← קול ← " +
+            "שפות ← סמן עברית; ושם גם זיהוי דיבור אופליין ← עברית ← הורד.",
+        fontSize = 13.sp, color = Color.LightGray,
     )
 }

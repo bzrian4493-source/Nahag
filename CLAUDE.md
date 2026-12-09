@@ -27,7 +27,8 @@
   `VOICE_SEARCH_HANDS_FREE`) ו-`ACTION_AUTO_DRIVE`. singleTask, נפתח גם מעל מסך נעילה בהפעלה אוטומטית.
 - `Screens.kt` – Compose: מסך ראשי (כפתור עגול, או "כפתור ענק" = כל המסך) + כפתור מצב נהיגה + מסך הגדרות
   (כולל "ידיים חופשיות"). RTL מאולץ.
-- `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד.
+- `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
+- `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google, הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. שומר את תוכן המודל כמו שהוא (thoughtSignature).

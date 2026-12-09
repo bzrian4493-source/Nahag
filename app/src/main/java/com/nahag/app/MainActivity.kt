@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         assistant = Assistant.get(this)
         giant = prefs.giantButton
         Music.autoSelect(this)
+        HebrewSpeech.autoDownloadOnce(this)
 
         updater = Updater(this)
         if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true

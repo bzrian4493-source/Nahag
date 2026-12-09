@@ -291,7 +291,7 @@ class Assistant private constructor(private val app: Context) {
             }
             wakeStatus = "👂 מקשיב ל\"היי נהג\""
             val text = try {
-                speech.listen(preferOffline = true, onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
+                speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
             } catch (e: SpeechException) {
                 if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
                     // זיהוי על המכשיר לא תומך בעברית כאן – עוברים לזיהוי הרגיל (עדיין אופליין אם מותקן)

@@ -1,5 +1,6 @@
 package com.nahag.app
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -34,6 +35,26 @@ class SpeechInput(private val context: Context) {
         noSpeechTimeoutMs: Long = 0,
         maxMs: Long = 0,
         onPartial: (String) -> Unit = {},
+    ): String? {
+        // קודם הזיהוי של Google (תומך בעברית), ואם הוא נכשל בשפה – ברירת המחדל של המערכת
+        val google = if (onDevice) null else HebrewSpeech.googleService(context)
+        try {
+            return listenOnce(preferOffline, onDevice, google, noSpeechTimeoutMs, maxMs, onPartial)
+        } catch (e: SpeechException) {
+            if (e.code !in LANGUAGE_ERRORS) throw e
+            HebrewSpeech.requestDownload(context)
+            if (google == null) throw e
+        }
+        return listenOnce(preferOffline, onDevice, null, noSpeechTimeoutMs, maxMs, onPartial)
+    }
+
+    private suspend fun listenOnce(
+        preferOffline: Boolean,
+        onDevice: Boolean,
+        service: ComponentName?,
+        noSpeechTimeoutMs: Long,
+        maxMs: Long,
+        onPartial: (String) -> Unit,
     ): String? =
         suspendCancellableCoroutine { cont ->
             if (!isAvailable()) {
@@ -43,6 +64,7 @@ class SpeechInput(private val context: Context) {
             val useOnDevice = onDevice && Build.VERSION.SDK_INT >= 31 &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             val r = if (useOnDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            else if (service != null) SpeechRecognizer.createSpeechRecognizer(context, service)
             else SpeechRecognizer.createSpeechRecognizer(context)
             current = r
             var closed = false
@@ -123,6 +145,11 @@ class SpeechInput(private val context: Context) {
         current?.stopListening()
     }
 
+    companion object {
+        /** 12 = ERROR_LANGUAGE_NOT_SUPPORTED, 13 = ERROR_LANGUAGE_UNAVAILABLE */
+        private val LANGUAGE_ERRORS = setOf(12, 13)
+    }
+
     private fun firstResult(b: Bundle?): String? =
         b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
@@ -134,7 +161,8 @@ class SpeechInput(private val context: Context) {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "אין הרשאת מיקרופון"
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "זיהוי הדיבור עסוק, נסה שוב"
         SpeechRecognizer.ERROR_AUDIO -> "בעיה במיקרופון"
-        12, 13 -> "עברית לא זמינה בזיהוי הדיבור. הורד עברית ב-Google ← דיבור"
+        12, 13 -> "עברית עדיין לא מותקנת בזיהוי הדיבור. ביקשתי מהטלפון להוריד אותה – " +
+            "אם לא הסתדר: הגדרות ← הורד עברית לזיהוי דיבור"
         else -> "שגיאת זיהוי דיבור ($code)"
     }
 }
