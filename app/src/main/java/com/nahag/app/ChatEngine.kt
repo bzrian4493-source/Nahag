@@ -67,6 +67,8 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
             - פניות סניף = פניות לקוחות של החנות שהמשתמש מנהל: branch_cases (כמה/מה דחוף), branch_case_message
               (רק כשמבקשים מה הלקוח כתב), branch_close_case, branch_remind_case ("תזכיר לי לחזור ללקוח X").
               כשמקריאים פניות – שם וסוג בלבד, בלי תוכן ההודעה, אלא אם ביקשו.
+            - הודעות אישיות (וואטסאפ / SMS): missed_messages ("מה פספסתי", "מי כתב לי"), read_message ("מה כתב דני"),
+              reply_message (תשובה למי ששלח), reply_on_my_way ("תגיד לדני שאני בדרך" – כולל זמן הגעה מהניווט).
         """.trimIndent()
 
         /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */

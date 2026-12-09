@@ -143,6 +143,7 @@ class Assistant private constructor(private val app: Context) {
 
     /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שעוזי יתפנה, ורק במצב נהיגה. */
     fun announce(text: String) {
+        if (Messages.isQuiet(prefs)) return // שעות שקטות
         scope.launch {
             val until = System.currentTimeMillis() + 60_000
             while (state != VoiceState.IDLE && System.currentTimeMillis() < until) kotlinx.coroutines.delay(1000)
@@ -343,6 +344,7 @@ class Assistant private constructor(private val app: Context) {
         if (driveMode == on) return
         driveMode = on
         if (on) {
+            Messages.driveStart = System.currentTimeMillis()
             wakeOnDevice = true
             resumeWake()
         } else {

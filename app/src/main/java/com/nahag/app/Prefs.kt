@@ -103,6 +103,34 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("branch_announce_all", false)
         set(v) = sp.edit().putBoolean("branch_announce_all", v).apply()
 
+    /** אפליקציות ההודעות שעוזי מציג ומקריא (שמות חבילה) */
+    var chatApps: Set<String>
+        get() = sp.getStringSet("chat_apps", null)?.toSet() ?: Messages.DEFAULT_APPS
+        set(v) = sp.edit().putStringSet("chat_apps", v.toSet()).apply()
+
+    /** להקריא הודעה חדשה בקול במצב נהיגה */
+    var msgAnnounce: Boolean
+        get() = sp.getBoolean("msg_announce", true)
+        set(v) = sp.edit().putBoolean("msg_announce", v).apply()
+
+    /** מצב פרטיות: בהקראה אוטומטית ובסיכום – רק שם השולח, בלי התוכן */
+    var msgPrivacy: Boolean
+        get() = sp.getBoolean("msg_privacy", true)
+        set(v) = sp.edit().putBoolean("msg_privacy", v).apply()
+
+    /** שעות שקטות: בלי הקראה וחלון הודעה (הודעות ופניות) */
+    var quietEnabled: Boolean
+        get() = sp.getBoolean("quiet_on", false)
+        set(v) = sp.edit().putBoolean("quiet_on", v).apply()
+
+    var quietFrom: String
+        get() = str("quiet_from", "22:00")
+        set(v) = put("quiet_from", v)
+
+    var quietTo: String
+        get() = str("quiet_to", "07:00")
+        set(v) = put("quiet_to", v)
+
     var musicAutoplay: Boolean
         get() = sp.getBoolean(KEY_MUSIC_AUTO, false)
         set(v) = sp.edit().putBoolean(KEY_MUSIC_AUTO, v).apply()

@@ -32,6 +32,7 @@ data class ChatMsg(
     val count: Int,
     val time: Long,
     val reply: Notification.Action?,
+    val pkg: String = "com.whatsapp",
 )
 
 /** מה שאפליקציית הניווט מציגה בהתראה שלה (Google Maps: חץ + מרחק + זמן הגעה) */
@@ -78,6 +79,9 @@ object Live {
 object Hub {
     val CHAT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
     val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze")
+
+    /** האפליקציות שנבחרו בהגדרות (ברירת מחדל: וואטסאפ) */
+    fun chatApps(ctx: Context): Set<String> = Prefs(ctx).chatApps
 
     fun hasAccess(ctx: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
@@ -135,7 +139,7 @@ object Hub {
         val sbn = NahagNotificationListener.instance?.find(msg.key)
         try {
             sbn?.notification?.contentIntent?.send()
-                ?: ctx.packageManager.getLaunchIntentForPackage("com.whatsapp")
+                ?: ctx.packageManager.getLaunchIntentForPackage(msg.pkg)
                     ?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         } catch (e: Exception) {
         }
@@ -189,12 +193,12 @@ class NahagNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         rescan()
-        if (sbn.packageName in Hub.CHAT_APPS) {
+        if (sbn.packageName in Hub.chatApps(this)) {
             val m = parseChat(sbn) ?: return
             val sig = m.sender + "|" + m.text
             if (sig != lastIncoming && System.currentTimeMillis() - m.time < 20_000) {
                 lastIncoming = sig
-                Live.incoming = m
+                if (Messages.onIncoming(this, m)) Live.incoming = m
             }
         } else if (sbn.packageName in Hub.NAV_APPS || sbn.notification.category == Notification.CATEGORY_TRANSPORT) {
             // נגן חדש התחיל – בודקים שוב את הסשנים
@@ -218,7 +222,8 @@ class NahagNotificationListener : NotificationListenerService() {
 
     private fun rescan() {
         val all = all()
-        val chats = all.filter { it.packageName in Hub.CHAT_APPS }.mapNotNull(::parseChat).sortedByDescending { it.time }
+        val apps = Hub.chatApps(this)
+        val chats = all.filter { it.packageName in apps }.mapNotNull(::parseChat).sortedByDescending { it.time }
         Live.messages = chats
         Live.unread = chats.sumOf { it.count }
         Live.nav = all.filter { it.packageName in Hub.NAV_APPS && isNavigation(it) }
@@ -253,7 +258,7 @@ class NahagNotificationListener : NotificationListenerService() {
         }
         if (sender.isBlank() || text.isBlank()) return null
         val reply = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
-        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply)
+        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName)
     }
 
     private fun isNavigation(sbn: StatusBarNotification): Boolean {

@@ -92,5 +92,6 @@ object Tools {
         AddToListTool, GetListTool, RemoveFromListTool, ClearListTool,
         BranchCasesTool, BranchMessageTool, BranchCloseTool, BranchRemindTool,
         WeatherTool, MorningTool,
+        MissedMessagesTool, ReadMessageTool, ReplyMessageTool, OnMyWayTool,
     )
 }

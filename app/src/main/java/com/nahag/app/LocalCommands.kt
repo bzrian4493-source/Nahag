@@ -18,6 +18,7 @@ object LocalCommands {
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
+        "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
@@ -60,6 +61,8 @@ object LocalCommands {
         }
         // פניות סניף
         branchCommand(t, context, confirm)?.let { return Result(it) }
+        // הודעות: "מה פספסתי", "מה כתב דני", "תגיד לדני שאני בדרך"
+        messageCommand(t, context, confirm)?.let { return Result(it) }
 
         // סיכום בוקר ומזג אוויר
         if (t.startsWith("בוקר טוב") || t.contains("סיכום בוקר") || t.contains("סיכום יומי") || t.contains("תדרוך") ||
@@ -227,6 +230,51 @@ object LocalCommands {
         if (!aboutBranch && filter != "complaint" && filter != "summary") return null
         if (!Branch.installed(context)) return if (aboutBranch) "אפליקציית פניות סניף לא מותקנת בטלפון." else null
         return run(BranchCasesTool, JSONObject().put("filter", filter), context, confirm)
+    }
+
+    // ───── הודעות ─────
+
+    private val SEND_VERBS = "תענה|תעני|ענה|עני|תגיד|תגידי|תשלח|תשלחי|שלח|שלחי|תכתוב|תכתבי|תחזיר|תחזירי"
+
+    /** null = לא פקודת הודעות */
+    private suspend fun messageCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        if (t.contains("מה פספסתי") || t.contains("מה פיספסתי") || t.contains("מי כתב לי") || t.contains("מי שלח לי") ||
+            t.contains("הודעות חדשות") || t.contains("יש הודעות") || t.contains("יש לי הודעות") || t == "הודעות" ||
+            t.contains("מה הגיע") || t.contains("מי חיפש אותי")
+        ) return run(MissedMessagesTool, JSONObject(), context, confirm)
+
+        // "מה כתב דני" (אחרי פניות סניף – שם פנייה קודמת)
+        Regex("^מה (?:כתב|כתבה|כתבו|שלח|שלחה|שלחו|רצה|רצתה) (?:לי )?(.+)$").find(t)?.let { m ->
+            val name = m.groupValues[1].trim()
+            Messages.find(name) ?: return null
+            return run(ReadMessageTool, JSONObject().put("name", name), context, confirm)
+        }
+        if (t == "תקריא" || t == "תקריא את ההודעה" || t == "מה כתבו" || t == "תקריא הודעה")
+            return run(ReadMessageTool, JSONObject().put("name", ""), context, confirm)
+
+        // "תגיד לדני שאני בדרך" / "תענה לו שאני מאחר" / "תענה שאני בדרך"
+        val m = Regex("^($SEND_VERBS)(?:\\s+ל(\\S+(?:\\s+\\S+)?))?\\s+ש(.+)$").find(t) ?: return null
+        val verb = m.groupValues[1]
+        var name = m.groupValues[2].trim()
+        val body = m.groupValues[3].trim()
+        val pronoun = name in setOf("ו", "ה", "הם", "הן", "אחרון", "אחרונה")
+        if (pronoun) name = ""
+        if (name.isEmpty()) {
+            // בלי שם – "תגיד לו ש…" או "תענה שאני בדרך" (למי שכתב אחרון)
+            if (!pronoun && !verb.contains("ענ") && !verb.contains("תחזיר")) return null
+        } else if (name.length < 2) {
+            return null // "תגיד לי ש…"
+        } else if (Messages.find(name) == null) {
+            // אולי השם הוא מילה אחת והשנייה כבר חלק מהמשפט
+            val first = name.substringBefore(" ")
+            if (first.length < 2 || Messages.find(first) == null) return null
+            name = first
+        }
+        val target = Messages.find(name) ?: return null
+        if (target.reply == null) return "אי אפשר לענות ל${target.sender} מכאן."
+        val onWay = body.startsWith("אני בדרך") || body.startsWith("אני כבר בדרך") || body == "אני מגיע" || body == "אני מגיעה"
+        return if (onWay) run(OnMyWayTool, JSONObject().put("name", name), context, confirm)
+        else run(ReplyMessageTool, JSONObject().put("name", name).put("text", body), context, confirm)
     }
 
     // ───── פתקים ורשימת קניות ─────

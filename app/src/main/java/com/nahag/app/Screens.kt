@@ -455,7 +455,10 @@ private fun NavCard(a: DashActions, modifier: Modifier = Modifier) {
 private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Modifier) {
     val latest = Live.messages.firstOrNull()
     DashCard(ChatAccent, ChatDeep, modifier) {
-        CardHeader("💬", "וואטסאפ", ChatAccent, badge = if (hasAccess) Live.unread else 0)
+        CardHeader(
+            "💬", "הודעות", ChatAccent, badge = if (hasAccess) Live.unread else 0,
+            extra = latest?.let { Messages.label(it.pkg) }.orEmpty(),
+        )
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
             when {
                 !hasAccess -> {
@@ -482,6 +485,11 @@ private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Mo
                     BigAction("🔓", "אשר גישה", ChatAccent, Modifier.weight(1f), strong = true, onClick = a.onGrantAccess)
                     Spacer(Modifier.width(10.dp))
                     BigAction("⚙️", "לא נותן לאשר?", ChatAccent, Modifier.weight(1f), onClick = a.onAppInfo)
+                }
+                latest != null && Live.messages.size > 1 -> {
+                    BigAction("📋", "מה פספסתי", ChatAccent, Modifier.weight(1f), strong = true) { a.onAsk("מה פספסתי") }
+                    Spacer(Modifier.width(10.dp))
+                    BigAction("🎤", "השב קולית", ChatAccent, Modifier.weight(1f)) { a.onReplyMessage(latest) }
                 }
                 latest != null -> {
                     BigAction("🔊", "הקרא", ChatAccent, Modifier.weight(1f), strong = true) { a.onReadMessage(latest) }
@@ -799,7 +807,7 @@ private fun VoiceSheet(
 private fun IncomingSheet(m: ChatMsg, a: DashActions) {
     SheetFrame(ChatAccent) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("💬 הודעה חדשה בוואטסאפ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ChatAccent)
+            Text("💬 הודעה חדשה ב${Messages.label(m.pkg)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ChatAccent)
             Spacer(Modifier.weight(1f))
             if (Live.unread > 1) Text("${Live.unread} שלא נקראו", fontSize = 13.sp, color = SubText)
         }
@@ -1439,6 +1447,8 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
 
         MusicSettings(prefs)
+        Spacer(Modifier.height(24.dp))
+        MessageSettings(prefs)
         Spacer(Modifier.height(24.dp))
         BranchSettings(prefs)
         Spacer(Modifier.height(24.dp))
@@ -2113,6 +2123,82 @@ private fun BranchCard(a: DashActions) {
         }
     }
     Spacer(Modifier.height(10.dp))
+}
+
+// ───────────── הודעות ─────────────
+
+@Composable
+private fun MessageSettings(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var apps by remember { mutableStateOf(prefs.chatApps) }
+    var announce by remember { mutableStateOf(prefs.msgAnnounce) }
+    var privacy by remember { mutableStateOf(prefs.msgPrivacy) }
+    var quiet by remember { mutableStateOf(prefs.quietEnabled) }
+    var from by remember { mutableStateOf(prefs.quietFrom) }
+    var to by remember { mutableStateOf(prefs.quietTo) }
+    val installed = remember { Messages.installed(ctx) }
+
+    Text("💬 הודעות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "אומרים: \"מה פספסתי?\", \"מה כתב דני?\", \"תגיד לדני שאני בדרך\" (עם זמן הגעה מהניווט), " +
+            "\"תענה לו שאני מתקשר עוד מעט\". שום דבר לא נשלח בלי \"כן\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text("מאילו אפליקציות להציג ולהקריא:", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    installed.forEach { (pkg, name) ->
+        val checked = pkg in apps
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    apps = if (checked) apps - pkg else apps + pkg
+                    prefs.chatApps = apps
+                },
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            Text(name, fontSize = 16.sp)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    SwitchRow("להקריא הודעה חדשה בנהיגה", announce) { announce = it; prefs.msgAnnounce = it }
+    SwitchRow("מצב פרטיות – רק שם השולח", privacy) { privacy = it; prefs.msgPrivacy = it }
+    Text(
+        if (privacy) "עוזי יגיד רק \"הודעה חדשה מדני\". התוכן – רק כשמבקשים \"מה כתב דני\"."
+        else "עוזי מקריא גם את תוכן ההודעה (נוסעים ישמעו).",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    SwitchRow("שעות שקטות", quiet) { quiet = it; prefs.quietEnabled = it }
+    if (quiet) {
+        Text("בלי הקראה ובלי חלון הודעה (גם פניות סניף). ההודעות נשמרות ל\"מה פספסתי\".", fontSize = 14.sp, color = Color.LightGray)
+        TimeChips("מ-", from, listOf("20:00", "21:00", "22:00", "23:00", "00:00")) { from = it; prefs.quietFrom = it }
+        TimeChips("עד", to, listOf("05:00", "06:00", "07:00", "08:00", "09:00")) { to = it; prefs.quietTo = it }
+    }
+}
+
+@Composable
+private fun TimeChips(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.sp, modifier = Modifier.width(34.dp))
+        for (o in options) {
+            val sel = value == o
+            Text(
+                o,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                color = if (sel) Color.Black else Color.White,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) ChatAccent else Color(0x22FFFFFF))
+                    .clickable { onPick(o) }
+                    .padding(vertical = 10.dp),
+            )
+        }
+    }
 }
 
 @Composable
