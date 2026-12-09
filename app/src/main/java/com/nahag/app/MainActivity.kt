@@ -1,0 +1,201 @@
+package com.nahag.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.SocketTimeoutException
+
+enum class VoiceState { IDLE, LISTENING, THINKING, SPEAKING }
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var speaker: Speaker
+    private lateinit var speech: SpeechInput
+    private lateinit var assistant: Assistant
+
+    private var state by mutableStateOf(VoiceState.IDLE)
+    private var status by mutableStateOf("")
+    private var heard by mutableStateOf("")
+    private var answer by mutableStateOf("")
+    private var error by mutableStateOf<String?>(null)
+    private var showSettings by mutableStateOf(false)
+    private var job: Job? = null
+
+    private val micPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startTurn() else error = "בלי הרשאת מיקרופון אי אפשר לדבר עם נהג"
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prefs = Prefs(this)
+        speaker = Speaker(this)
+        speech = SpeechInput(this)
+        assistant = Assistant(applicationContext, Tools.ALL)
+
+        if (prefs.apiKey.isBlank()) showSettings = true
+
+        setContent {
+            NahagTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    if (showSettings) {
+                        BackHandler { showSettings = false }
+                        SettingsScreen(
+                            prefs = prefs,
+                            onTestVoice = { rate ->
+                                lifecycleScope.launch { speaker.speak("שלום, אני נהג. ככה אני נשמע.", rate) }
+                            },
+                            onBack = { showSettings = false },
+                        )
+                    } else {
+                        MainScreen(
+                            state = state,
+                            status = status,
+                            heard = heard,
+                            answer = answer,
+                            error = error ?: speaker.problem,
+                            onMainButton = ::onMainButton,
+                            onNewConversation = ::newConversation,
+                            onOpenSettings = { stopAll(); showSettings = true },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onMainButton() {
+        when (state) {
+            VoiceState.IDLE -> {
+                if (prefs.apiKey.isBlank()) {
+                    error = "צריך להזין מפתח API במסך ההגדרות"
+                    showSettings = true
+                    return
+                }
+                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (granted) startTurn() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            VoiceState.LISTENING -> speech.stopListening()
+            VoiceState.THINKING, VoiceState.SPEAKING -> stopAll()
+        }
+    }
+
+    private fun startTurn() {
+        job?.cancel()
+        job = lifecycleScope.launch {
+            error = null
+            try {
+                state = VoiceState.LISTENING
+                heard = ""
+                val text = speech.listen { heard = it }
+                if (text.isNullOrBlank()) {
+                    error = "לא שמעתי. לחץ ונסה שוב."
+                    return@launch
+                }
+                heard = text
+                answer = ""
+                state = VoiceState.THINKING
+                status = "חושב…"
+                val reply = assistant.ask(
+                    userText = text,
+                    apiKey = prefs.apiKey,
+                    model = prefs.model,
+                    confirm = { prompt -> confirmByVoice(prompt) },
+                    onStatus = { status = it },
+                )
+                answer = reply
+                state = VoiceState.SPEAKING
+                speaker.speak(reply, prefs.speechRate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = friendlyError(e)
+                error = msg
+                state = VoiceState.SPEAKING
+                speaker.speak(msg, prefs.speechRate)
+            } finally {
+                state = VoiceState.IDLE
+                status = ""
+            }
+        }
+    }
+
+    /** שואל בקול "כן או לא?" ומקשיב. ברירת המחדל היא לא – שום דבר לא יוצא בלי "כן" ברור. */
+    private suspend fun confirmByVoice(prompt: String): Boolean = withContext(Dispatchers.Main) {
+        state = VoiceState.SPEAKING
+        speaker.speak("$prompt. כן או לא?", prefs.speechRate)
+        state = VoiceState.LISTENING
+        heard = ""
+        val reply = try {
+            speech.listen { heard = it }
+        } catch (e: SpeechException) {
+            null
+        }
+        state = VoiceState.THINKING
+        val yes = reply != null && isYes(reply)
+        if (!yes) speaker.speak("בוטל", prefs.speechRate)
+        yes
+    }
+
+    private fun stopAll() {
+        job?.cancel()
+        job = null
+        speaker.stop()
+        state = VoiceState.IDLE
+        status = ""
+    }
+
+    private fun newConversation() {
+        stopAll()
+        assistant.reset()
+        heard = ""
+        answer = ""
+        error = null
+    }
+
+    private fun friendlyError(e: Exception): String = when (e) {
+        is SpeechException, is ClaudeApiException -> e.message ?: "שגיאה"
+        is SocketTimeoutException -> "החיבור איטי מדי. נסה שוב"
+        is IOException -> "אין חיבור לאינטרנט"
+        else -> "משהו השתבש: ${e.message ?: e.javaClass.simpleName}"
+    }
+
+    override fun onDestroy() {
+        job?.cancel()
+        speaker.shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        private val NO_WORDS = listOf("לא", "בטל", "עזוב", "אל ")
+        private val YES_WORDS = listOf("כן", "אישור", "מאשר", "בטח", "יאללה", "תשלח", "שלח", "תתקשר", "חייג", "בסדר", "אוקיי", "ok")
+
+        fun isYes(text: String): Boolean {
+            val t = " ${text.trim().lowercase()} "
+            if (NO_WORDS.any { t.contains(" $it") }) return false
+            return YES_WORDS.any { t.contains(it) }
+        }
+    }
+}
