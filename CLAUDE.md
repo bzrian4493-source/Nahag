@@ -43,6 +43,10 @@
   הראשי, READ/WRITE_CALENDAR – "חבר יומן" ב-`TodayCard`), `HebrewTime.parse` ("מחר בשמונה", "בעוד חצי שעה",
   "ביום חמישי בשלוש וחצי", 1–6 בלי "בבוקר" = אחה"צ), כלים: set_reminder / list_reminders / cancel_reminder (אישור) /
   get_agenda / add_calendar_event (אישור). ה-system prompt כולל את התאריך והשעה עכשיו.
+- `Notes.kt` – פתקים ורשימת קניות (`Lists`: JSON ב-SharedPreferences `lists_v1`, `ListKind` SHOPPING/NOTES,
+  פריט שסומן = done, `splitItems` מפצל "חלב ולחם וביצים"), כלים: add_to_list / get_list / remove_from_list /
+  clear_list (אישור). פקודות מובנות ב-`LocalCommands.listCommand` (לפני היומן): "תוסיף X לרשימת הקניות", "צריך לקנות X",
+  "קניתי X", "מה ברשימה", "תרשום פתק…", "תמחק את הרשימה". מסך `ListsScreen` (קניות/פתקים) נפתח מ-`ListsRow` בעוזר היומי.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
@@ -86,7 +90,7 @@
 6. ✅ (בסיס) עוזר אישי גם ביומיום – שני מצבים: **מצב נהיגה** (מסך רכב, כפתורים גדולים) ו**מצב בית** (מסך רגיל,
    יותר מידע על המסך). מעבר אוטומטי לפי בלוטוס הרכב.
 7. ☀️ סיכום בוקר בקול: מה ביומן היום, מזג אוויר, זמן נסיעה לעבודה (פקקים) – בלחיצה או בשעה קבועה.
-8. 📝 פתקים ורשימת קניות בקול: "תרשום…", "תוסיף חלב לרשימת הקניות", "מה ברשימה?" – נשמר בטלפון, מסך רשימות.
+8. ✅ פתקים ורשימת קניות בקול: "תרשום…", "תוסיף חלב לרשימת הקניות", "מה ברשימה?" – נשמר בטלפון, מסך רשימות.
 
 ## רעיונות להמשך
 - יעדים קבועים (בית/עבודה) בהגדרה ראשונה → "סע הביתה".

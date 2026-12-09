@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private val prefs: Prefs get() = assistant.prefs
 
     private var showSettings by mutableStateOf(false)
+    private var showLists by mutableStateOf<ListKind?>(null)
     private var overlayGranted by mutableStateOf(false)
     private var giant by mutableStateOf(false)
     private var hasAccess by mutableStateOf(false)
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 assistant.startTurn(firstText = text)
             },
             onConnectCalendar = ::connectCalendar,
+            onOpenLists = { showLists = it },
         )
     }
 
@@ -108,6 +110,9 @@ class MainActivity : ComponentActivity() {
                             onRequestOverlay = ::requestOverlay,
                             onHandsFreeChanged = { giant = prefs.giantButton; assistant.refreshHandsFree() },
                         )
+                    } else if (showLists != null) {
+                        BackHandler { showLists = null }
+                        ListsScreen(initial = showLists!!, onBack = { showLists = null })
                     } else {
                         if (assistant.driveMode) {
                             MainScreen(
@@ -186,11 +191,13 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             ACTION_AUTO_DRIVE -> {
                 showOverLockScreen()
+                showLists = null
                 startDrive(greet = true)
             }
             Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
                 showOverLockScreen()
                 showSettings = false
+                showLists = null
                 withPermissions { if (assistant.hasMic()) assistant.startTurn(beep = true) }
             }
         }

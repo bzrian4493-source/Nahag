@@ -17,6 +17,7 @@ object LocalCommands {
     const val HELP = "אני יודע בלי אינטרנט: מה השעה, מה התאריך, כמה סוללה, " +
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
+        "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
@@ -50,6 +51,8 @@ object LocalCommands {
                 .put("datetime", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(p.at)))
             return Result(run(SetReminderTool, input, context, confirm))
         }
+        // פתקים ורשימת קניות (לפני "מה יש לי" של היומן)
+        listCommand(raw, context, confirm)?.let { return Result(it) }
         if (t.contains("תזכור") && has(t, "תמחק", "מחק", "תבטל", "תמחקי", "תבטלי"))
             return Result(run(CancelReminderTool, JSONObject().put("query", ""), context, confirm))
         if (t.contains("תזכורות") && (t.contains("מה") || t.contains("אילו") || t.contains("איזה") || t.contains("יש לי")))
@@ -143,6 +146,129 @@ object LocalCommands {
     private fun isReminderRequest(t: String): Boolean =
         listOf("תזכיר לי", "תזכירי לי", "להזכיר לי", "תקבע תזכורת", "תעשה לי תזכורת", "תרשום תזכורת", "תזכורת ל")
             .any { t.startsWith(it) || t.contains(" $it") }
+
+    // ───── פתקים ורשימת קניות ─────
+
+    private val ADD_VERBS = listOf(
+        "תוסיף לי", "תוסיפי לי", "תוסיף", "תוסיפי", "הוסף", "תכניס", "תכניסי",
+        "תרשום לי", "תרשמי לי", "תרשום", "תרשמי", "רשום", "תשים", "שים",
+        "תכתוב לי", "תכתבי לי", "תכתוב", "תכתבי", "כתוב",
+    )
+    private val NOTE_VERBS = setOf("תרשום לי", "תרשמי לי", "תרשום", "תרשמי", "רשום", "תכתוב לי", "תכתבי לי", "תכתוב", "תכתבי", "כתוב")
+    private val SHOP_TARGETS = listOf(
+        "לרשימת הקניות", "ברשימת הקניות", "לרשימת קניות", "ברשימת קניות", "לרשימה של הקניות",
+        "לרשימה", "ברשימה", "לקניות", "לסל הקניות", "לסל",
+    )
+    private val SHOP_NEED = listOf("צריך לקנות", "צריכים לקנות", "צריכה לקנות", "חסר לנו", "חסרים לנו", "נגמר לנו", "נגמרו לנו", "נגמרה לנו")
+    private val DEL_VERBS = listOf(
+        "תמחק", "תמחקי", "מחק", "תוריד", "תורידי", "הורד", "תסיר", "תסירי", "הסר",
+        "תוציא", "תוציאי", "תנקה", "תנקי", "נקה", "תרוקן", "תרוקני",
+    )
+    private val SHOP_FROM = listOf(
+        "מהרשימת הקניות", "מרשימת הקניות", "מרשימת קניות", "מהרשימה", "מהקניות",
+        "את כל רשימת הקניות", "את רשימת הקניות", "רשימת הקניות", "רשימת קניות", "את כל הרשימה", "את הרשימה", "הרשימה",
+    )
+    private val NOTE_FROM = listOf("מהפתקים", "את כל הפתקים", "את הפתקים", "הפתקים", "את הפתק", "הפתק", "פתקים", "פתק")
+    private val ALL_WORDS = setOf("", "הכל", "הכול", "את הכל", "את הכול", "כל", "את כל", "כבר הכל", "כבר הכול")
+    private val READ_WORDS = arrayOf("מה", "תקריא", "תקריאי", "הקרא", "תגיד", "תגידי", "יש", "תראה", "תזכיר")
+
+    private fun strip(s: String, phrases: List<String>): String {
+        var r = " $s "
+        for (p in phrases.sortedByDescending { it.length }) r = r.replace(" $p ", " ")
+        return r.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun cleanItem(s: String): String {
+        var r = s.trim().trim(',', ':').trim()
+        for (p in listOf("את ", "גם ")) r = r.removePrefix(p)
+        return r.trim().trim(',', ':').trim()
+    }
+
+    /** "תרשום שהקוד הוא…" → "הקוד הוא…" (רק כשה-ש היא מילת חיבור) */
+    private fun dropShe(s: String): String {
+        if (!s.startsWith("ש")) return s
+        val after = s.substring(1)
+        val starts = listOf("ה", "צריך", "צריכה", "יש", "אני", "אנחנו", "לא", "מחר", "היום", "אמא", "אבא", "הוא", "היא", "כדאי", "חייב")
+        return if (starts.any { after.startsWith(it) }) after else s
+    }
+
+    /** null = לא פקודת רשימה */
+    private suspend fun listCommand(raw: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        // כמו normalize, אבל שומרים פסיקים כדי לפצל פריטים
+        val t = raw.replace(Regex("[?!.״\"']"), " ").replace(Regex("\\s*,\\s*"), ", ")
+            .replace(Regex("\\s+"), " ").trim().lowercase()
+        if (t.isEmpty()) return null
+        val words = t.replace(",", " ")
+        val mentionsShop = words.contains("רשימ") || words.contains("קניות")
+        val mentionsNote = words.contains("פתק")
+        val shop = JSONObject().put("list", "shopping")
+        val notes = JSONObject().put("list", "notes")
+
+        // מחיקה: "תמחק חלב מהרשימה", "תנקה את רשימת הקניות", "תמחק את הפתק על הבנק"
+        DEL_VERBS.firstOrNull { t.startsWith("$it ") }?.let { verb ->
+            if (!mentionsShop && !mentionsNote) return null
+            if (words.contains("תזכור")) return null
+            val noteList = mentionsNote && !words.contains("רשימת הקניות")
+            var rest = strip(t.removePrefix(verb).trim(), if (noteList) NOTE_FROM else SHOP_FROM)
+            rest = cleanItem(rest).removePrefix("על ").removePrefix("של ").trim()
+            val input = if (noteList) notes else shop
+            return if (rest in ALL_WORDS) run(ClearListTool, input, context, confirm)
+            else run(RemoveFromListTool, JSONObject(input.toString()).put("item", rest), context, confirm)
+        }
+
+        // "קניתי חלב" / "קניתי הכל"
+        if (t.startsWith("קניתי ") || t.startsWith("קנינו ")) {
+            val rest = cleanItem(strip(t.substring(6), SHOP_FROM))
+            return if (rest in ALL_WORDS) run(ClearListTool, shop, context, confirm)
+            else run(RemoveFromListTool, JSONObject(shop.toString()).put("item", rest), context, confirm)
+        }
+
+        // הוספה בלי פועל: "צריך לקנות חלב", "נגמר לנו הלחם"
+        SHOP_NEED.firstOrNull { t.startsWith("$it ") }?.let { p ->
+            val rest = cleanItem(strip(t.removePrefix(p), SHOP_TARGETS))
+            if (rest.isEmpty()) return null
+            return run(AddToListTool, JSONObject(shop.toString()).put("items", rest), context, confirm)
+        }
+        SHOP_TARGETS.firstOrNull { t.startsWith("$it ") }?.let { p ->
+            val rest = cleanItem(t.removePrefix(p))
+            if (rest.isEmpty() || has(rest, *READ_WORDS)) return null
+            return run(AddToListTool, JSONObject(shop.toString()).put("items", rest), context, confirm)
+        }
+
+        // הוספה עם פועל: "תוסיף חלב ולחם לרשימת הקניות", "תרשום פתק…", "תרשום שהקוד הוא…"
+        ADD_VERBS.firstOrNull { t.startsWith("$it ") }?.let { verb ->
+            val rest0 = t.removePrefix(verb).trim()
+            if (words.contains("תזכורת") || words.contains("ביומן") || words.contains("פגישה")) return null
+            val toShop = SHOP_TARGETS.any { " $rest0 ".contains(" $it ") } || rest0.contains("רשימת הקניות")
+            if (toShop) {
+                val rest = cleanItem(strip(rest0, SHOP_TARGETS + listOf("רשימת הקניות", "רשימת קניות")))
+                if (rest.isEmpty()) return null
+                return run(AddToListTool, JSONObject(shop.toString()).put("items", rest), context, confirm)
+            }
+            if (rest0.startsWith("הודעה") || rest0.startsWith("ל") && rest0.contains("הודעה") ||
+                words.contains("וואטסאפ") || words.contains("ווטסאפ") || words.contains("סמס")
+            ) return null // הודעות – ל-AI (עם אישור קולי)
+            val isNote = verb in NOTE_VERBS || rest0.startsWith("פתק")
+            if (!isNote) return null // "תשים שיר…" – למוזיקה / AI
+            var rest = rest0.removePrefix("פתק חדש").removePrefix("פתק").trim().trim(':', ',').trim()
+            rest = dropShe(rest.removePrefix("לי ").removePrefix("לעצמי ").trim())
+            if (rest.length < 2) return null
+            return run(AddToListTool, JSONObject(notes.toString()).put("items", rest), context, confirm)
+        }
+        if (t.startsWith("פתק ") || t.startsWith("פתק חדש ")) {
+            val rest = dropShe(t.removePrefix("פתק חדש").removePrefix("פתק").trim().trim(':', ',').trim())
+            if (rest.length < 2) return null
+            return run(AddToListTool, JSONObject(notes.toString()).put("items", rest), context, confirm)
+        }
+
+        // קריאה: "מה ברשימה?", "מה צריך לקנות?", "תקריא את הפתקים"
+        if (words.contains("מה צריך לקנות") || words.contains("מה לקנות") || words == "רשימת קניות" || words == "רשימת הקניות" ||
+            (mentionsShop && has(words, *READ_WORDS))
+        ) return run(GetListTool, shop, context, confirm)
+        if (words.contains("מה רשמתי") || words == "פתקים" || words == "הפתקים" || (mentionsNote && has(words, *READ_WORDS)))
+            return run(GetListTool, notes, context, confirm)
+        return null
+    }
 
     private fun normalize(s: String) =
         s.replace(Regex("[?!.,״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()

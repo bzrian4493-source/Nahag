@@ -171,6 +171,7 @@ class DashActions(
     val onDismissVoice: () -> Unit,
     val onAsk: (String) -> Unit,
     val onConnectCalendar: () -> Unit,
+    val onOpenLists: (ListKind) -> Unit = {},
 )
 
 @Composable
@@ -1229,6 +1230,8 @@ fun DailyScreen(
             Spacer(Modifier.height(10.dp))
             TodayCard(hasCalendar, a)
             Spacer(Modifier.height(10.dp))
+            ListsRow(a)
+            Spacer(Modifier.height(10.dp))
 
             // השיחה
             Column(
@@ -1247,7 +1250,7 @@ fun DailyScreen(
                     Spacer(Modifier.height(10.dp))
                     for (row in listOf(
                         listOf("מה יש לי היום?", "תזכיר לי בעוד שעה לשתות מים"),
-                        listOf("מה התזכורות שלי?", "תפעיל מוזיקה"),
+                        listOf("תוסיף חלב ולחם לרשימת הקניות", "מה ברשימה?"),
                         listOf("מה מזג האוויר מחר?", "תן לי רעיון לארוחת ערב"),
                     )) {
                         Row(Modifier.fillMaxWidth()) {
@@ -1847,6 +1850,180 @@ private fun TodayCard(hasCalendar: Boolean, a: DashActions) {
                     Text(pair.first, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Spacer(Modifier.width(10.dp))
                     Text(pair.second, fontSize = 15.sp, color = Color(0xFFE6E2F5), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+
+// ───────────── פתקים ורשימת קניות ─────────────
+
+private val ShopAccent = Color(0xFF4DD0E1)
+private val NoteAccent = Color(0xFFFFD54F)
+
+@Composable
+private fun ListsRow(a: DashActions) {
+    val ctx = LocalContext.current
+    val v = Lists.version
+    val shop = remember(v) { Lists.open(ctx, ListKind.SHOPPING).size }
+    val notes = remember(v) { Lists.open(ctx, ListKind.NOTES).size }
+    Row(Modifier.fillMaxWidth()) {
+        InfoPill("🛒", if (shop == 0) "רשימת קניות" else "קניות · $shop", ShopAccent, Modifier.weight(1f)) {
+            a.onOpenLists(ListKind.SHOPPING)
+        }
+        Spacer(Modifier.width(10.dp))
+        InfoPill("📝", if (notes == 0) "פתקים" else "פתקים · $notes", NoteAccent, Modifier.weight(1f)) {
+            a.onOpenLists(ListKind.NOTES)
+        }
+    }
+}
+
+@Composable
+fun ListsScreen(initial: ListKind, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var kind by remember { mutableStateOf(initial) }
+    var typed by remember { mutableStateOf("") }
+    val v = Lists.version
+    val items = remember(v, kind) { Lists.items(ctx, kind) }
+    val accent = if (kind == ListKind.SHOPPING) ShopAccent else NoteAccent
+    val hasDone = items.any { it.done }
+
+    fun add() {
+        val text = typed.trim()
+        if (text.isEmpty()) return
+        Lists.add(ctx, kind, if (kind == ListKind.SHOPPING) Lists.splitItems(text) else listOf(text))
+        typed = ""
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0C0A1F), Color(0xFF141233), Color(0xFF0B1224)))),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה", tint = Color.White)
+                }
+                Text("הרשימות שלי", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // לשוניות
+            Row(Modifier.fillMaxWidth()) {
+                for ((k, label) in listOf(ListKind.SHOPPING to "🛒 קניות", ListKind.NOTES to "📝 פתקים")) {
+                    val sel = k == kind
+                    val c = if (k == ListKind.SHOPPING) ShopAccent else NoteAccent
+                    Text(
+                        label,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (sel) Color.Black else Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (sel) c else c.copy(alpha = 0.12f))
+                            .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .clickable { kind = k }
+                            .padding(vertical = 12.dp),
+                    )
+                    if (k == ListKind.SHOPPING) Spacer(Modifier.width(10.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // הוספה
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    placeholder = { Text(if (kind == ListKind.SHOPPING) "חלב, לחם, ביצים…" else "פתק חדש…") },
+                    singleLine = kind == ListKind.SHOPPING,
+                    shape = RoundedCornerShape(20.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                        .clickable { add() },
+                    contentAlignment = Alignment.Center,
+                ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (items.isEmpty()) {
+                    Text(
+                        if (kind == ListKind.SHOPPING) "הרשימה ריקה. אפשר גם בקול: \"תוסיף חלב לרשימת הקניות\""
+                        else "אין פתקים. אפשר גם בקול: \"תרשום פתק…\"",
+                        fontSize = 15.sp, color = SubText,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+                items.forEach { item ->
+                    key(item.id) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (item.done) Glass else accent.copy(alpha = 0.10f))
+                                .border(1.dp, if (item.done) GlassBorder else accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                                .clickable(enabled = kind == ListKind.SHOPPING) { Lists.setDone(ctx, item.id, !item.done) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (kind == ListKind.SHOPPING) {
+                                Checkbox(checked = item.done, onCheckedChange = { Lists.setDone(ctx, item.id, it) })
+                            } else {
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    item.text,
+                                    fontSize = 18.sp,
+                                    color = if (item.done) SubText else Color.White,
+                                    style = if (item.done) androidx.compose.ui.text.TextStyle(
+                                        textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                                    ) else androidx.compose.ui.text.TextStyle.Default,
+                                )
+                                if (kind == ListKind.NOTES && item.created > 0) {
+                                    Text(
+                                        SimpleDateFormat("d.M HH:mm", Locale("he", "IL")).format(Date(item.created)),
+                                        fontSize = 12.sp, color = SubText,
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { Lists.remove(ctx, item.id) }) {
+                                Text("✕", fontSize = 18.sp, color = SubText)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (kind == ListKind.SHOPPING && hasDone) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { Lists.clearDone(ctx, kind) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("🧹 מחק את מה שסומן", fontSize = 16.sp)
                 }
             }
         }

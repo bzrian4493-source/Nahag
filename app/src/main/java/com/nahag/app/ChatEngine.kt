@@ -61,6 +61,8 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
             - אם משהו לא ברור, שאל שאלה קצרה אחת.
             - תזכורות: set_reminder. יומן: get_agenda (מה יש לי), add_calendar_event (פגישה חדשה).
               "בשמונה" בלי בוקר/ערב = הזמן הקרוב הבא שהגיוני; שעות 1–6 בלי "בבוקר" = אחר הצהריים.
+            - פתקים ורשימת קניות (נשמרים בטלפון): add_to_list, get_list, remove_from_list, clear_list.
+              "תוסיף חלב" / "צריך לקנות" = shopping. "תרשום ש..." / "פתק" = notes. "קניתי X" = remove_from_list.
         """.trimIndent()
 
         /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */
