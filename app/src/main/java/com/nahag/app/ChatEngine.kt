@@ -63,6 +63,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
               "בשמונה" בלי בוקר/ערב = הזמן הקרוב הבא שהגיוני; שעות 1–6 בלי "בבוקר" = אחר הצהריים.
             - פתקים ורשימת קניות (נשמרים בטלפון): add_to_list, get_list, remove_from_list, clear_list.
               "תוסיף חלב" / "צריך לקנות" = shopping. "תרשום ש..." / "פתק" = notes. "קניתי X" = remove_from_list.
+            - מזג אוויר: get_weather (אל תמציא). "סיכום בוקר" / "בוקר טוב" / "מה המצב היום": morning_briefing.
             - פניות סניף = פניות לקוחות של החנות שהמשתמש מנהל: branch_cases (כמה/מה דחוף), branch_case_message
               (רק כשמבקשים מה הלקוח כתב), branch_close_case, branch_remind_case ("תזכיר לי לחזור ללקוח X").
               כשמקריאים פניות – שם וסוג בלבד, בלי תוכן ההודעה, אלא אם ביקשו.

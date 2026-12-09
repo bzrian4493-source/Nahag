@@ -19,6 +19,7 @@ object LocalCommands {
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
+        "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
@@ -60,6 +61,17 @@ object LocalCommands {
         // פניות סניף
         branchCommand(t, context, confirm)?.let { return Result(it) }
 
+        // סיכום בוקר ומזג אוויר
+        if (t.startsWith("בוקר טוב") || t.contains("סיכום בוקר") || t.contains("סיכום יומי") || t.contains("תדרוך") ||
+            t in setOf("סיכום", "סיכום יום", "מה המצב היום", "מה קורה היום", "תעדכן אותי", "מה חדש היום")
+        ) return Result(run(MorningTool, JSONObject(), context, confirm))
+        if (t.contains("מזג") || t.contains("ירד גשם") || t.contains("יורד גשם") || t.contains("יהיה גשם") ||
+            t.contains("כמה מעלות") || t.contains("צריך מטריה") || t.contains("צריך מטרייה") || t.contains("קר בחוץ") || t.contains("חם בחוץ")
+        ) {
+            val day = if (t.contains("מחר")) "tomorrow" else "today"
+            return Result(run(WeatherTool, JSONObject().put("day", day), context, confirm))
+        }
+
         // פתקים ורשימת קניות (לפני "מה יש לי" של היומן)
         listCommand(raw, context, confirm)?.let { return Result(it) }
         if (t.contains("תזכור") && has(t, "תמחק", "מחק", "תבטל", "תמחקי", "תבטלי"))
@@ -88,7 +100,15 @@ object LocalCommands {
         musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
         if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))
 
-        navDestination(t)?.let { dest ->
+        navDestination(t)?.let { d ->
+            // "סע הביתה" / "נווט לעבודה" → הכתובות השמורות
+            val prefs = Prefs(context)
+            val saved = when (d) {
+                "הביתה", "בית", "הבית" -> prefs.homeAddress.ifBlank { return Result("עוד לא שמרת כתובת בית. הגדרות ← ניווט.") }
+                "עבודה", "העבודה", "לעבודה" -> prefs.workAddress.ifBlank { return Result("עוד לא שמרת כתובת עבודה. הגדרות ← ניווט.") }
+                else -> null
+            }
+            val dest = saved ?: d
             return Result(run(NavigateTool, JSONObject().put("destination", dest), context, confirm))
         }
         return null

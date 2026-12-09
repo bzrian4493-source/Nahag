@@ -91,5 +91,6 @@ object Tools {
         SetReminderTool, ListRemindersTool, CancelReminderTool, AgendaTool, AddEventTool,
         AddToListTool, GetListTool, RemoveFromListTool, ClearListTool,
         BranchCasesTool, BranchMessageTool, BranchCloseTool, BranchRemindTool,
+        WeatherTool, MorningTool,
     )
 }

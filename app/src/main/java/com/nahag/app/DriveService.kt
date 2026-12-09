@@ -202,7 +202,11 @@ class DriveService : Service() {
                     // ממשיכים לניסיון הבא
                 }
             }
-            if (!start(context)) askToStart(context)
+            if (!start(context)) {
+                askToStart(context)
+            } else if (Morning.shouldAutoBrief(context)) {
+                Assistant.get(context).morningBriefing(thenMusic = Assistant.get(context).prefs.musicAutoplay)
+            }
         }
 
         private fun ensureChannels(context: Context) {

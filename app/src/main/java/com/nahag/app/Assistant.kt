@@ -154,6 +154,24 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    /** סיכום בוקר בקול (יומן, מזג אוויר, נסיעה, סניף, קניות). thenMusic – מוזיקה אחרי הסיכום. */
+    fun morningBriefing(thenMusic: Boolean = false) {
+        heard = "סיכום בוקר"
+        launchTurn {
+            state = VoiceState.THINKING
+            status = "מכין סיכום בוקר…"
+            val text = Morning.build(app)
+            Morning.markBriefed(app)
+            answer = text
+            addHistory("☀️ סיכום בוקר", text)
+            state = VoiceState.SPEAKING
+            speaker.speak(text, prefs.speechRate)
+            if (thenMusic && prefs.musicApp.isNotBlank()) {
+                try { Music.run(app, Music.Action.PLAY) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+            }
+        }
+    }
+
     /** מקריא הודעת וואטסאפ */
     fun readMessage(m: ChatMsg) {
         heard = ""

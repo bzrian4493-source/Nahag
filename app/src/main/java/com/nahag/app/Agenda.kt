@@ -144,7 +144,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.rescheduleAll(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            Reminders.rescheduleAll(context)
+            Morning.schedule(context)
+        }
     }
 }
 

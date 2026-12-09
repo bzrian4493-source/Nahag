@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- מזג אוויר וזמן נסיעה בסיכום הבוקר (מיקום משוער בלבד, בלי GPS ברקע) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- מצב נהיגה: שירות ברקע עם מיקרופון -->
@@ -115,6 +117,10 @@
                 <action android:name="com.nahag.app.BRANCH_EVENT" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".MorningReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".ReminderReceiver"

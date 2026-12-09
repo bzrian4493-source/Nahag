@@ -173,6 +173,7 @@ class DashActions(
     val onConnectCalendar: () -> Unit,
     val onOpenLists: (ListKind) -> Unit = {},
     val onOpenBranch: () -> Unit = {},
+    val onMorning: () -> Unit = {},
 )
 
 @Composable
@@ -1406,6 +1407,8 @@ fun SettingsScreen(
     overlayGranted: Boolean,
     onRequestOverlay: () -> Unit,
     onHandsFreeChanged: () -> Unit,
+    locationGranted: Boolean = false,
+    onRequestLocation: () -> Unit = {},
 ) {
     var provider by remember { mutableStateOf(prefs.provider) }
     var aiOn by remember { mutableStateOf(prefs.aiEnabled) }
@@ -1438,6 +1441,8 @@ fun SettingsScreen(
         MusicSettings(prefs)
         Spacer(Modifier.height(24.dp))
         BranchSettings(prefs)
+        Spacer(Modifier.height(24.dp))
+        MorningSettings(prefs, locationGranted, onRequestLocation)
         Spacer(Modifier.height(24.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -1829,6 +1834,17 @@ private fun TodayCard(hasCalendar: Boolean, a: DashActions) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📅 היום", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DayWarm)
             Spacer(Modifier.weight(1f))
+            Text(
+                "☀️ סיכום",
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(DayWarm.copy(alpha = 0.25f))
+                    .border(1.dp, DayWarm.copy(alpha = 0.6f), RoundedCornerShape(50))
+                    .clickable(onClick = a.onMorning)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            if (!hasCalendar) Spacer(Modifier.width(8.dp))
             if (!hasCalendar) {
                 Text(
                     "חבר יומן",
@@ -2113,4 +2129,58 @@ private fun BranchSettings(prefs: Prefs) {
     )
     SwitchRow("להקריא בנהיגה פנייה חדשה (שם + סוג)", on) { on = it; prefs.branchAnnounce = it }
     if (on) SwitchRow("כל פנייה – לא רק תלונות, תקלות ולקוחות חשובים", all) { all = it; prefs.branchAnnounceAll = it }
+}
+
+
+// ───────────── סיכום בוקר ─────────────
+
+@Composable
+private fun MorningSettings(prefs: Prefs, locationGranted: Boolean, onRequestLocation: () -> Unit) {
+    val ctx = LocalContext.current
+    var onCar by remember { mutableStateOf(prefs.morningOnCar) }
+    var time by remember { mutableStateOf(prefs.morningTime) }
+    Text("☀️ סיכום בוקר", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "יומן, מזג אוויר, זמן נסיעה לעבודה (בלי פקקים), פניות בסניף ורשימת קניות. " +
+            "אפשר לבקש בכל רגע: \"סיכום בוקר\" או \"בוקר טוב\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    SwitchRow("להקריא כשמתחברים לרכב בבוקר (פעם ביום, עד 11:00)", onCar) { onCar = it; prefs.morningOnCar = it }
+    Spacer(Modifier.height(6.dp))
+    Text("התראה יומית עם הסיכום:", fontSize = 15.sp)
+    Row(Modifier.fillMaxWidth()) {
+        for ((label, value) in listOf("כבוי" to "", "6:30" to "06:30", "7:00" to "07:00", "7:30" to "07:30", "8:00" to "08:00")) {
+            val sel = time == value
+            Text(
+                label,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                color = if (sel) Color.Black else Color.White,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) Color(0xFFFFB86B) else Color(0x22FFFFFF))
+                    .clickable {
+                        time = value
+                        prefs.morningTime = value
+                        Morning.schedule(ctx)
+                    }
+                    .padding(vertical = 10.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    if (locationGranted) {
+        Text("✅ מיקום מאושר – מזג אוויר וזמן נסיעה לפי איפה שאתה", fontSize = 14.sp, color = Color.LightGray)
+    } else {
+        Text(
+            "בלי מיקום – מזג אוויר לפי כתובת הבית (הגדרות ← ניווט). עדיף לאשר מיקום:",
+            fontSize = 14.sp, color = Color.LightGray,
+        )
+        OutlinedButton(onClick = onRequestLocation) { Text("📍 אשר מיקום") }
+    }
+    if (prefs.workAddress.isBlank()) {
+        Text("לזמן נסיעה לעבודה – שמור כתובת עבודה בהגדרות ← ניווט.", fontSize = 13.sp, color = Color.LightGray)
+    }
 }

@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private var showSettings by mutableStateOf(false)
     private var showLists by mutableStateOf<ListKind?>(null)
+    private var locationGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
     private var giant by mutableStateOf(false)
     private var hasAccess by mutableStateOf(false)
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
             onConnectCalendar = ::connectCalendar,
             onOpenLists = { showLists = it },
             onOpenBranch = { Branch.openApp(this) },
+            onMorning = ::morning,
         )
     }
 
@@ -110,6 +112,8 @@ class MainActivity : ComponentActivity() {
                             overlayGranted = overlayGranted,
                             onRequestOverlay = ::requestOverlay,
                             onHandsFreeChanged = { giant = prefs.giantButton; assistant.refreshHandsFree() },
+                            locationGranted = locationGranted,
+                            onRequestLocation = { requestLocation() },
                         )
                     } else if (showLists != null) {
                         BackHandler { showLists = null }
@@ -180,6 +184,7 @@ class MainActivity : ComponentActivity() {
         overlayGranted = Settings.canDrawOverlays(this)
         hasAccess = Hub.hasAccess(this)
         calendarGranted = Agenda.hasCalendar(this)
+        locationGranted = Morning.hasLocation(this)
     }
 
     private fun connectCalendar() {
@@ -190,6 +195,11 @@ class MainActivity : ComponentActivity() {
     /** הפעלה בלי מגע: התחברות לרכב, או כפתור הקול בהגה */
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
+            Morning.ACTION_MORNING -> {
+                showSettings = false
+                showLists = null
+                assistant.morningBriefing()
+            }
             ACTION_AUTO_DRIVE -> {
                 showOverLockScreen()
                 showLists = null
@@ -290,8 +300,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (greet) {
-            assistant.say("מוכן לנסיעה")
-            if (prefs.musicAutoplay) assistant.autoPlayMusic()
+            if (Morning.shouldAutoBrief(this)) {
+                assistant.morningBriefing(thenMusic = prefs.musicAutoplay)
+            } else {
+                assistant.say("מוכן לנסיעה")
+                if (prefs.musicAutoplay) assistant.autoPlayMusic()
+            }
         }
     }
 
@@ -337,6 +351,21 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
         }
+    }
+
+    /** סיכום בוקר. בפעם הראשונה מבקש מיקום (למזג אוויר ונסיעה) */
+    private fun morning() {
+        if (!Morning.hasLocation(this) && !prefs.getBool("asked_location")) {
+            prefs.setBool("asked_location", true)
+            requestLocation { assistant.morningBriefing() }
+        } else {
+            assistant.morningBriefing()
+        }
+    }
+
+    private fun requestLocation(then: () -> Unit = {}) {
+        afterPermission = { locationGranted = Morning.hasLocation(this); then() }
+        permissions.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
     private fun closeSettings() {

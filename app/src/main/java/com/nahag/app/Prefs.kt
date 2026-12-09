@@ -80,6 +80,19 @@ class Prefs(context: Context) {
         set(v) = put(KEY_MUSIC_APP, v)
 
     /** להפעיל מוזיקה לבד כשמתחברים לרכב */
+    fun getBool(key: String) = sp.getBoolean(key, false)
+    fun setBool(key: String, v: Boolean) = sp.edit().putBoolean(key, v).apply()
+
+    /** סיכום בוקר בקול כשמתחברים לרכב בבוקר (פעם ביום, 5:00–11:00) */
+    var morningOnCar: Boolean
+        get() = sp.getBoolean("morning_on_car", true)
+        set(v) = sp.edit().putBoolean("morning_on_car", v).apply()
+
+    /** התראת סיכום בוקר יומית "HH:mm", "" = כבוי */
+    var morningTime: String
+        get() = str("morning_time", "")
+        set(v) = put("morning_time", v)
+
     /** פניות סניף: להקריא בנהיגה פנייה חדשה (תלונה / תקלה / לקוח חשוב) */
     var branchAnnounce: Boolean
         get() = sp.getBoolean("branch_announce", true)
