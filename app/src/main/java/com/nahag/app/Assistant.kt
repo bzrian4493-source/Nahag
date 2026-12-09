@@ -26,10 +26,10 @@ import java.net.SocketTimeoutException
 enum class VoiceState { IDLE, LISTENING, THINKING, SPEAKING }
 
 /**
- * המוח של נהג – אחד לכל האפליקציה (לא תלוי במסך).
+ * המוח של עוזי – אחד לכל האפליקציה (לא תלוי במסך).
  * המסך, כפתור הקול בהגה ו-DriveService (מצב נהיגה ברקע) כולם מפעילים אותו.
  * סבב שיחה: הקשבה → פקודה מובנית / AI → הקראה → (שיחה רציפה) הקשבה שוב כמה שניות.
- * במצב נהיגה, כשאין סבב פעיל – לולאת מילת הפעלה "היי נהג".
+ * במצב נהיגה, כשאין סבב פעיל – לולאת מילת הפעלה "היי עוזי".
  */
 class Assistant private constructor(private val app: Context) {
 
@@ -60,7 +60,7 @@ class Assistant private constructor(private val app: Context) {
     var wakeStatus by mutableStateOf("")
         private set
 
-    /** היסטוריית השיחה (מה נאמר → מה נהג ענה) – למסך העוזר היומי */
+    /** היסטוריית השיחה (מה נאמר → מה עוזי ענה) – למסך העוזר היומי */
     val history = mutableStateListOf<Pair<String, String>>()
 
     private fun addHistory(said: String, reply: String) {
@@ -87,13 +87,13 @@ class Assistant private constructor(private val app: Context) {
     }
 
     /**
-     * סבב שיחה. firstText = בקשה שכבר נאמרה (למשל "היי נהג מה השעה").
+     * סבב שיחה. firstText = בקשה שכבר נאמרה (למשל "היי עוזי מה השעה").
      * beep = צפצוף קצר לפני ההקשבה (כשהופעל בלי מגע).
      */
     fun startTurn(firstText: String? = null, beep: Boolean = false) {
         // בהקלדה (מצב יומי) לא צריך מיקרופון
         if (firstText == null && !hasMic()) {
-            error = "אין הרשאת מיקרופון – פתח את נהג ולחץ על הכפתור"
+            error = "אין הרשאת מיקרופון – פתח את עוזי ולחץ על הכפתור"
             return
         }
         launchTurn {
@@ -111,7 +111,7 @@ class Assistant private constructor(private val app: Context) {
                 }
                 if (said == null) {
                     if (!followUp) {
-                        error = if (driveMode && prefs.wakeWord) "לא שמעתי. אמור \"היי נהג\" או לחץ ונסה שוב."
+                        error = if (driveMode && prefs.wakeWord) "לא שמעתי. אמור \"היי עוזי\" או לחץ ונסה שוב."
                         else "לא שמעתי. לחץ ונסה שוב."
                     }
                     break
@@ -141,7 +141,7 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שנהג יתפנה, ורק במצב נהיגה. */
+    /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שעוזי יתפנה, ורק במצב נהיגה. */
     fun announce(text: String) {
         scope.launch {
             val until = System.currentTimeMillis() + 60_000
@@ -359,17 +359,17 @@ class Assistant private constructor(private val app: Context) {
         wakeJob = scope.launch { wakeLoop() }
     }
 
-    /** מקשיב ברצף (עדיף על המכשיר, בלי אינטרנט) עד ששומע "היי נהג". */
+    /** מקשיב ברצף (עדיף על המכשיר, בלי אינטרנט) עד ששומע "היי עוזי". */
     private suspend fun wakeLoop() {
         delay(400)
         var failures = 0
         while (true) {
             if (inCall()) {
-                wakeStatus = "📞 בשיחה – \"היי נהג\" מושהה"
+                wakeStatus = "📞 בשיחה – \"היי עוזי\" מושהה"
                 delay(3000)
                 continue
             }
-            wakeStatus = "😴 ישן – אמור \"היי נהג\""
+            wakeStatus = "😴 ישן – אמור \"היי עוזי\""
             val text = try {
                 speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
             } catch (e: SpeechException) {
@@ -382,7 +382,7 @@ class Assistant private constructor(private val app: Context) {
                 failures++
                 wakeStatus = when (e.code) {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        "⚠️ \"היי נהג\" בלי אינטרנט צריך עברית אופליין – ראה הגדרות"
+                        "⚠️ \"היי עוזי\" בלי אינטרנט צריך עברית אופליין – ראה הגדרות"
                     else -> "⚠️ ${e.message}"
                 }
                 delay((failures * 2000L).coerceAtMost(15_000L))

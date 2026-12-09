@@ -23,7 +23,7 @@ import android.view.KeyEvent
 
 /**
  * מצב נהיגה: שירות קדמה (התראה קבועה) שמחזיק את המיקרופון זמין ברקע
- * – בשביל "היי נהג" – ו-MediaSession בשביל כפתור Play/Pause בהגה.
+ * – בשביל "היי עוזי" – ו-MediaSession בשביל כפתור Play/Pause בהגה.
  */
 class DriveService : Service() {
 
@@ -84,11 +84,11 @@ class DriveService : Service() {
             Intent(this, DriveService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = if (Assistant.get(this).prefs.wakeWord) "אמור \"היי נהג\" או לחץ על כפתור הקול בהגה"
+        val text = if (Assistant.get(this).prefs.wakeWord) "אמור \"היי עוזי\" או לחץ על כפתור הקול בהגה"
         else "לחץ על כפתור הקול בהגה"
         return Notification.Builder(this, CHANNEL_DRIVE)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("🚗 נהג – מצב נהיגה")
+            .setContentTitle("🚗 עוזי – מצב נהיגה")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
@@ -225,7 +225,7 @@ class DriveService : Service() {
             val n = Notification.Builder(context, CHANNEL_ASK)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle("🚗 מחובר לרכב")
-                .setContentText("לחץ כדי להפעיל את נהג (כדי שזה יקרה לבד – ראה הגדרות)")
+                .setContentText("לחץ כדי להפעיל את עוזי (כדי שזה יקרה לבד – ראה הגדרות)")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()

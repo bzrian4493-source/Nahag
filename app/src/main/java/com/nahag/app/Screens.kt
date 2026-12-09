@@ -199,7 +199,7 @@ fun MainScreen(
         VoiceState.SPEAKING -> "מדבר"
     }
     val hint = when (state) {
-        VoiceState.IDLE -> if (driveMode && wakeWordOn) "או אמור \"היי נהג\"" else "המיקרופון כבוי"
+        VoiceState.IDLE -> if (driveMode && wakeWordOn) "או אמור \"היי עוזי\"" else "המיקרופון כבוי"
         VoiceState.LISTENING -> "לחץ כדי לסיים"
         VoiceState.THINKING -> "לחץ כדי לבטל"
         VoiceState.SPEAKING -> "לחץ כדי לעצור"
@@ -273,7 +273,7 @@ fun MainScreen(
             }
         }
 
-        // חלון קולי – עולה מלמטה כשמדברים עם נהג
+        // חלון קולי – עולה מלמטה כשמדברים עם עוזי
         AnimatedVisibility(
             visible = voiceOpen,
             enter = slideInVertically { it } + fadeIn(),
@@ -459,7 +459,7 @@ private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Mo
             when {
                 !hasAccess -> {
                     Text("כדי לראות הודעות, מוזיקה וניווט", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("צריך לאשר לנהג גישה להתראות (פעם אחת)", fontSize = 14.sp, color = SubText)
+                    Text("צריך לאשר לעוזי גישה להתראות (פעם אחת)", fontSize = 14.sp, color = SubText)
                 }
                 latest == null -> {
                     Text("אין הודעות חדשות", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)
@@ -755,7 +755,7 @@ private fun VoiceSheet(
 ) {
     SheetFrame(glow) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("נהג", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = glow)
+            Text("עוזי", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = glow)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = a.onNewConversation) {
                 Icon(Icons.Filled.Refresh, contentDescription = "שיחה חדשה", tint = SubText)
@@ -972,7 +972,7 @@ private fun Bubble(text: String, fromUser: Boolean, accent: Color, modifier: Mod
             .border(1.dp, if (fromUser) GlassBorder else accent.copy(alpha = 0.35f), shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(if (fromUser) "אתה" else "נהג", fontSize = 12.sp, color = if (fromUser) SubText else accent, fontWeight = FontWeight.Bold)
+        Text(if (fromUser) "אתה" else "עוזי", fontSize = 12.sp, color = if (fromUser) SubText else accent, fontWeight = FontWeight.Bold)
         Text(text, fontSize = if (fromUser) 17.sp else 21.sp, color = Color.White, lineHeight = if (fromUser) 22.sp else 28.sp)
     }
 }
@@ -1508,7 +1508,7 @@ fun SettingsScreen(
     }
 }
 
-/** ידיים חופשיות: רכב בבלוטוס, "היי נהג", שיחה רציפה, כפתורים בהגה, כפתור ענק */
+/** ידיים חופשיות: רכב בבלוטוס, "היי עוזי", שיחה רציפה, כפתורים בהגה, כפתור ענק */
 @Composable
 private fun HandsFreeSettings(
     prefs: Prefs,
@@ -1529,7 +1529,7 @@ private fun HandsFreeSettings(
 
     Text("הרכב שלי (בלוטוס)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Text(
-        "כשהטלפון מתחבר לבלוטוס של הרכב – נהג נדלק לבד ומקשיב. כשמתנתק – נכבה.",
+        "כשהטלפון מתחבר לבלוטוס של הרכב – עוזי נדלק לבד ומקשיב. כשמתנתק – נכבה.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Text(
@@ -1558,10 +1558,10 @@ private fun HandsFreeSettings(
         }
     }
     if (overlayGranted) {
-        Text("✅ נהג יכול להיפתח לבד כשמתחברים לרכב", fontSize = 14.sp, color = Color.LightGray)
+        Text("✅ עוזי יכול להיפתח לבד כשמתחברים לרכב", fontSize = 14.sp, color = Color.LightGray)
     } else {
         Text(
-            "כדי שנהג ייפתח לבד בלי לגעת – צריך לאשר פעם אחת 'הצגה מעל אפליקציות אחרות'. " +
+            "כדי שעוזי ייפתח לבד בלי לגעת – צריך לאשר פעם אחת 'הצגה מעל אפליקציות אחרות'. " +
                 "בלי זה תופיע התראה 'לחץ להפעלה'.",
             fontSize = 14.sp, color = Color.LightGray,
         )
@@ -1569,10 +1569,10 @@ private fun HandsFreeSettings(
     }
     Spacer(Modifier.height(12.dp))
 
-    SwitchRow("מילת הפעלה \"היי נהג\"", wake) { wake = it; prefs.wakeWord = it; onChanged() }
+    SwitchRow("מילת הפעלה \"היי עוזי\"", wake) { wake = it; prefs.wakeWord = it; onChanged() }
     Text(
-        "פועלת במצב נהיגה. נהג ישן ומתעורר רק כשאומרים \"היי נהג\" – כל דיבור אחר (רדיו, נוסעים) לא מעיר אותו. " +
-            "אפשר גם בבת אחת: \"היי נהג, מה השעה\". רוצה שקט מלא? כבה, והפעל בכפתור בהגה או במסך.",
+        "פועלת במצב נהיגה. עוזי ישן ומתעורר רק כשאומרים \"היי עוזי\" – כל דיבור אחר (רדיו, נוסעים) לא מעיר אותו. " +
+            "אפשר גם בבת אחת: \"היי עוזי, מה השעה\". רוצה שקט מלא? כבה, והפעל בכפתור בהגה או במסך.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(12.dp))
@@ -1590,16 +1590,16 @@ private fun HandsFreeSettings(
         steps = 11,
     )
     Text(
-        "כבוי (מומלץ) = אחרי כל תשובה נהג חוזר לישון עד \"היי נהג\". " +
+        "כבוי (מומלץ) = אחרי כל תשובה עוזי חוזר לישון עד \"היי עוזי\". " +
             "דלוק = ממשיך להקשיב כמה שניות לשאלה נוספת. אמור \"תודה\" או \"זהו\" כדי לסיים.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(12.dp))
 
-    SwitchRow("כפתור Play/Pause בהגה מפעיל את נהג", media) { media = it; prefs.mediaButton = it; onChanged() }
+    SwitchRow("כפתור Play/Pause בהגה מפעיל את עוזי", media) { media = it; prefs.mediaButton = it; onChanged() }
     Text(
         "במצב נהיגה, כשלא מתנגנת מוזיקה. כפתור הקול (🎤) בהגה עובד תמיד: " +
-            "בפעם הראשונה הטלפון ישאל באיזו אפליקציה – בחר 'נהג' ← 'תמיד'.",
+            "בפעם הראשונה הטלפון ישאל באיזו אפליקציה – בחר 'עוזי' ← 'תמיד'.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(12.dp))
@@ -1724,7 +1724,7 @@ private fun HebrewSpeechSettings() {
     } else {
         Text(
             "⚠️ לא נמצא זיהוי דיבור של Google – בלעדיו אין עברית. התקן את \"שירותי דיבור של Google\" " +
-                "(Speech Services by Google), ואז סגור ופתח את נהג:",
+                "(Speech Services by Google), ואז סגור ופתח את עוזי:",
             fontSize = 14.sp, color = Color(0xFFFFB74D),
         )
         OutlinedButton(onClick = { HebrewSpeech.openGoogleInStore(ctx) }, modifier = Modifier.fillMaxWidth()) {
@@ -1790,7 +1790,7 @@ private fun NavSettings(prefs: Prefs) {
             Text("לא נותן לאשר? פרטי האפליקציה")
         }
         Text(
-            "אם 'נהג' אפור: פרטי האפליקציה ← ⋮ למעלה ← 'אפשר הגדרות מוגבלות', ואז שוב 'אשר גישה'.",
+            "אם 'עוזי' אפור: פרטי האפליקציה ← ⋮ למעלה ← 'אפשר הגדרות מוגבלות', ואז שוב 'אשר גישה'.",
             fontSize = 13.sp, color = Color.LightGray,
         )
     }

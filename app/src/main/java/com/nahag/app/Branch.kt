@@ -19,7 +19,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 
 // ───────────── חיבור לאפליקציית "פניות סניף" (com.branch.inbox) ─────────────
-// הצד השני: NahagBridge ב-BranchInbox. הוא בודק את החתימה של נהג; כאן בודקים את החתימה שלו.
+// הצד השני: NahagBridge ב-BranchInbox. הוא בודק את החתימה של עוזי; כאן בודקים את החתימה שלו.
 
 data class BranchCase(
     val id: Long,

@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             prefs = prefs,
                             onTestVoice = { rate ->
-                                lifecycleScope.launch { assistant.speaker.speak("שלום, אני נהג. ככה אני נשמע.", rate) }
+                                lifecycleScope.launch { assistant.speaker.speak("שלום, אני עוזי. ככה אני נשמע.", rate) }
                             },
                             onBack = ::closeSettings,
                             versionName = updater.currentName,
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
                 if (assistant.hasMic()) {
                     assistant.startTurn()
                 } else {
-                    assistant.error = "בלי הרשאת מיקרופון אי אפשר לדבר עם נהג"
+                    assistant.error = "בלי הרשאת מיקרופון אי אפשר לדבר עם עוזי"
                 }
             }
             return
@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showRestrictedHelp() {
-        assistant.error = "אם 'נהג' אפור ולא נותן לאשר: פרטי האפליקציה ← ⋮ למעלה ← 'אפשר הגדרות מוגבלות', " +
+        assistant.error = "אם 'עוזי' אפור ולא נותן לאשר: פרטי האפליקציה ← ⋮ למעלה ← 'אפשר הגדרות מוגבלות', " +
             "ואז שוב 'אשר גישה'."
         Hub.openAppInfo(this)
     }
@@ -388,7 +388,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // במצב נהיגה נהג ממשיך לעבוד ברקע
+        // במצב נהיגה עוזי ממשיך לעבוד ברקע
         if (!assistant.driveMode && !isChangingConfigurations) assistant.stopAll()
         super.onDestroy()
     }

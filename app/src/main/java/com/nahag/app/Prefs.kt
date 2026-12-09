@@ -44,7 +44,7 @@ class Prefs(context: Context) {
         get() = sp.getStringSet(KEY_CARS, emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet(KEY_CARS, v.toSet()).apply()
 
-    /** מילת הפעלה "היי נהג" במצב נהיגה */
+    /** מילת הפעלה "היי עוזי" במצב נהיגה */
     var wakeWord: Boolean
         get() = sp.getBoolean(KEY_WAKE, true)
         set(v) = sp.edit().putBoolean(KEY_WAKE, v).apply()
@@ -54,7 +54,7 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_FOLLOW, 0)
         set(v) = sp.edit().putInt(KEY_FOLLOW, v).apply()
 
-    /** כפתור Play/Pause בהגה מפעיל את נהג (במצב נהיגה, כשלא מתנגנת מוזיקה) */
+    /** כפתור Play/Pause בהגה מפעיל את עוזי (במצב נהיגה, כשלא מתנגנת מוזיקה) */
     var mediaButton: Boolean
         get() = sp.getBoolean(KEY_MEDIA, true)
         set(v) = sp.edit().putBoolean(KEY_MEDIA, v).apply()

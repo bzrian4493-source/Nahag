@@ -94,7 +94,7 @@ class Updater(private val context: Context) {
         }
     }
 
-    /** צריך פעם אחת לאשר "התקנה ממקור לא ידוע" לנהג */
+    /** צריך פעם אחת לאשר "התקנה ממקור לא ידוע" לעוזי */
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     fun openInstallPermissionSettings() {
