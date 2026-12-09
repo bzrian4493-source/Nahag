@@ -25,8 +25,9 @@
   SYSTEM_ALERT_WINDOW, אחרת מנסה שירות / התראה) / עצירה.
 - `MainActivity.kt` – מסך בלבד: הרשאות, הגדרות, עדכון, intent של כפתור הקול בהגה (`VOICE_COMMAND`,
   `VOICE_SEARCH_HANDS_FREE`) ו-`ACTION_AUTO_DRIVE`. singleTask, נפתח גם מעל מסך נעילה בהפעלה אוטומטית.
-- `Screens.kt` – Compose: מסך ראשי (כפתור עגול, או "כפתור ענק" = כל המסך) + כפתור מצב נהיגה + מסך הגדרות
-  (כולל "ידיים חופשיות"). RTL מאולץ.
+- `Screens.kt` – Compose: מסך ראשי בסגנון מסך רכב (רקע כהה, שעון, `VoiceOrb` מונפש לפי מצב, בועות שיחה,
+  `QuickGrid` 2×2 – ניווט/מוזיקה/שיר הבא/טלפון → `onQuick(QuickAction)` ב-MainActivity, `BottomDock` לאורך /
+  `SideRail` לרוחב), "כפתור ענק" = כל המסך לוחץ + בלי קיצורים. מסך הגדרות (כולל "ידיים חופשיות"). RTL מאולץ.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).

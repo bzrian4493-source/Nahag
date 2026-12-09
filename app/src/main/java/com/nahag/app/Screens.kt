@@ -1,5 +1,39 @@
 package com.nahag.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -56,9 +90,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Accent = Color(0xFF4FC3F7)
-private val Listening = Color(0xFF66BB6A)
-private val Thinking = Color(0xFFFFB74D)
-private val Speaking = Color(0xFFEF5350)
 private val ErrorRed = Color(0xFFFF8A80)
 
 @Composable
@@ -66,8 +97,8 @@ fun NahagTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Accent,
-            background = Color(0xFF0D1B2A),
-            surface = Color(0xFF0D1B2A),
+            background = Color(0xFF05080F),
+            surface = Color(0xFF0B1224),
         ),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -75,6 +106,27 @@ fun NahagTheme(content: @Composable () -> Unit) {
         }
     }
 }
+
+// ───────────── מסך ראשי בסגנון מסך רכב ─────────────
+
+private val BgTop = Color(0xFF05080F)
+private val BgBottom = Color(0xFF0B1224)
+private val Glass = Color(0x14FFFFFF)
+private val GlassStrong = Color(0x1FFFFFFF)
+private val GlassBorder = Color(0x26FFFFFF)
+private val SubText = Color(0xFF9AA7C7)
+
+private data class OrbPalette(val a: Color, val b: Color)
+
+private fun paletteFor(s: VoiceState) = when (s) {
+    VoiceState.IDLE -> OrbPalette(Color(0xFF4FC3F7), Color(0xFF6C63FF))
+    VoiceState.LISTENING -> OrbPalette(Color(0xFF00E5A0), Color(0xFF00B8D4))
+    VoiceState.THINKING -> OrbPalette(Color(0xFFFFC857), Color(0xFFFF7A3D))
+    VoiceState.SPEAKING -> OrbPalette(Color(0xFFFF5C8A), Color(0xFFA855F7))
+}
+
+/** קיצורי דרך במסך הראשי */
+enum class QuickAction { NAVIGATE, MUSIC, NEXT_SONG, PHONE }
 
 @Composable
 fun MainScreen(
@@ -94,106 +146,518 @@ fun MainScreen(
     wakeStatus: String,
     onToggleDrive: () -> Unit,
     giant: Boolean,
+    onQuick: (QuickAction) -> Unit,
 ) {
-    val (color, label) = when (state) {
-        VoiceState.IDLE -> Accent to (if (driveMode && wakeWordOn) "🎤\nדבר\nאו אמור \"היי נהג\"" else "🎤\nדבר")
-        VoiceState.LISTENING -> Listening to (status.ifBlank { "מקשיב…" } + "\n(לחץ לסיום)")
-        VoiceState.THINKING -> Thinking to (status.ifBlank { "חושב…" } + "\n(לחץ לביטול)")
-        VoiceState.SPEAKING -> Speaking to "■\nעצור"
+    val glow by animateColorAsState(paletteFor(state).a, tween(600), label = "glow")
+    val title = when (state) {
+        VoiceState.IDLE -> "לחץ ודבר"
+        VoiceState.LISTENING -> status.ifBlank { "מקשיב…" }
+        VoiceState.THINKING -> status.ifBlank { "חושב…" }
+        VoiceState.SPEAKING -> "מדבר"
     }
-    val textColor = if (giant) Color.Black else Color.Unspecified
+    val hint = when (state) {
+        VoiceState.IDLE -> if (driveMode && wakeWordOn) "או אמור \"היי נהג\"" else "לחץ על העיגול כדי לדבר"
+        VoiceState.LISTENING -> "לחץ כדי לסיים"
+        VoiceState.THINKING -> "לחץ כדי לבטל"
+        VoiceState.SPEAKING -> "לחץ כדי לעצור"
+    }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (giant) Modifier.background(color).clickable(onClick = onMainButton) else Modifier
-            )
-            .systemBarsPadding()
+            .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
+            .then(if (giant) Modifier.clickable(onClick = onMainButton) else Modifier),
+    ) {
+        // הילה עדינה בצבע המצב
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(glow.copy(alpha = 0.16f), Color.Transparent), radius = 1400f)),
+        )
+        BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
+            val landscape = maxWidth > maxHeight
+            if (landscape) {
+                Row(Modifier.fillMaxSize()) {
+                    SideRail(driveMode, onToggleDrive, onNewConversation, onOpenSettings)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1.3f).fillMaxHeight()) {
+                        if (updateBanner != null) {
+                            UpdateBanner(updateBanner, onUpdate)
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        VoiceCard(
+                            state, title, hint, heard, answer, error, glow, onMainButton,
+                            orbSize = if (giant) 260.dp else 220.dp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!giant) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            ClockHeader(modeLabel, driveMode, wakeStatus)
+                            Spacer(Modifier.height(12.dp))
+                            QuickGrid(onQuick, Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    ClockHeader(modeLabel, driveMode, wakeStatus)
+                    if (updateBanner != null) {
+                        Spacer(Modifier.height(10.dp))
+                        UpdateBanner(updateBanner, onUpdate)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    VoiceCard(
+                        state, title, hint, heard, answer, error, glow, onMainButton,
+                        orbSize = if (giant) 300.dp else 230.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!giant) {
+                        Spacer(Modifier.height(12.dp))
+                        QuickGrid(onQuick, Modifier.height(196.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    BottomDock(driveMode, onToggleDrive, onNewConversation, onOpenSettings)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberNow(): Date {
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(5_000)
+        }
+    }
+    return now
+}
+
+@Composable
+private fun ClockHeader(modeLabel: String, driveMode: Boolean, wakeStatus: String) {
+    val now = rememberNow()
+    val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
+    val date = remember(now) { SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(now) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(time, fontSize = 44.sp, fontWeight = FontWeight.Light, color = Color.White, lineHeight = 48.sp)
+            Text(date, fontSize = 15.sp, color = SubText)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Chip(modeLabel)
+            if (driveMode) {
+                Spacer(Modifier.height(6.dp))
+                Chip(wakeStatus.ifBlank { "🚗 מצב נהיגה" }, highlight = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, highlight: Boolean = false) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        color = if (highlight) Color(0xFF00E5A0) else SubText,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (highlight) Color(0x2200E5A0) else Glass)
+            .border(1.dp, if (highlight) Color(0x5500E5A0) else GlassBorder, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun UpdateBanner(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF00A86B), Color(0xFF0097A7))))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 16.dp),
+    )
+}
+
+@Composable
+private fun VoiceCard(
+    state: VoiceState,
+    title: String,
+    hint: String,
+    heard: String,
+    answer: String,
+    error: String?,
+    glow: Color,
+    onMainButton: () -> Unit,
+    orbSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Glass)
+            .border(1.dp, GlassBorder, shape)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("נהג", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = textColor, modifier = Modifier.weight(1f))
-            IconButton(onClick = onNewConversation) {
-                Icon(Icons.Filled.Refresh, contentDescription = "שיחה חדשה", tint = if (giant) Color.Black else LocalContentColor.current)
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "הגדרות", tint = if (giant) Color.Black else LocalContentColor.current)
-            }
-        }
-
-        if (!giant) Text(modeLabel, fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.fillMaxWidth())
-
-        if (updateBanner != null) {
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onUpdate,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth(),
+        val hasTalk = heard.isNotBlank() || answer.isNotBlank() || error != null
+        Spacer(Modifier.weight(if (hasTalk) 0.3f else 1f))
+        VoiceOrb(state, orbSize, onMainButton)
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+        Text(hint, fontSize = 15.sp, color = SubText, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        if (hasTalk) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Text(updateBanner, fontSize = 18.sp)
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = onToggleDrive,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (driveMode) Color(0xFF1B5E20) else Color(0xFF263238),
-                contentColor = Color.White,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (driveMode) "🚗 מצב נהיגה פעיל – לחץ לכיבוי" else "🚗 הפעל מצב נהיגה", fontSize = 18.sp)
-        }
-        if (driveMode && wakeStatus.isNotBlank()) {
-            Text(wakeStatus, fontSize = 16.sp, color = if (giant) Color.Black else Color.LightGray, modifier = Modifier.fillMaxWidth())
-        }
-
-        if (giant) {
-            // כל המסך הוא כפתור – לוחצים בכל מקום
-            Spacer(Modifier.weight(1f))
-            Text(label, fontSize = 52.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 62.sp, color = Color.Black)
-            Spacer(Modifier.weight(1f))
-            if (answer.isNotBlank()) {
-                Text(answer, fontSize = 24.sp, color = Color.Black, maxLines = 4, modifier = Modifier.fillMaxWidth())
-            }
-            if (error != null) {
-                Text(error, fontSize = 18.sp, color = Color(0xFF8B0000), maxLines = 3, modifier = Modifier.fillMaxWidth())
+                if (heard.isNotBlank()) {
+                    Bubble(heard, fromUser = true, accent = glow, modifier = Modifier.align(Alignment.Start))
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (answer.isNotBlank()) {
+                    Bubble(answer, fromUser = false, accent = glow, modifier = Modifier.align(Alignment.End))
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (error != null) {
+                    Text(
+                        "⚠️ $error",
+                        fontSize = 16.sp,
+                        color = Color(0xFFFFB4A8),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x33FF5252))
+                            .padding(12.dp),
+                    )
+                }
             }
         } else {
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onMainButton,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black),
-            modifier = Modifier.size(260.dp),
-        ) {
-            Text(label, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 36.sp)
+            Spacer(Modifier.weight(1f))
         }
+    }
+}
 
-        Spacer(Modifier.height(24.dp))
+@Composable
+private fun Bubble(text: String, fromUser: Boolean, accent: Color, modifier: Modifier = Modifier) {
+    val shape = if (fromUser) RoundedCornerShape(20.dp, 6.dp, 20.dp, 20.dp)
+    else RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)
+    Column(
+        modifier
+            .fillMaxWidth(0.9f)
+            .clip(shape)
+            .background(if (fromUser) GlassStrong else accent.copy(alpha = 0.16f))
+            .border(1.dp, if (fromUser) GlassBorder else accent.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(if (fromUser) "אתה" else "נהג", fontSize = 12.sp, color = if (fromUser) SubText else accent, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = if (fromUser) 17.sp else 21.sp, color = Color.White, lineHeight = if (fromUser) 22.sp else 28.sp)
+    }
+}
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
+@Composable
+private fun VoiceOrb(state: VoiceState, size: Dp, onClick: () -> Unit) {
+    val pal = paletteFor(state)
+    val a by animateColorAsState(pal.a, tween(500), label = "orbA")
+    val b by animateColorAsState(pal.b, tween(500), label = "orbB")
+    val inf = rememberInfiniteTransition(label = "orb")
+    val pulse by inf.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (state == VoiceState.LISTENING) 1300 else 2800, easing = LinearEasing)),
+        label = "pulse",
+    )
+    val breathe by inf.animateFloat(
+        0.97f, 1.03f,
+        infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathe",
+    )
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
+
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2f
+            val core = r * 0.6f
+            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.32f), Color.Transparent), center, r), r)
+            if (state == VoiceState.IDLE || state == VoiceState.LISTENING) {
+                val strength = if (state == VoiceState.LISTENING) 0.7f else 0.25f
+                for (i in 0 until 3) {
+                    val p = (pulse + i / 3f) % 1f
+                    drawCircle(
+                        a.copy(alpha = (1f - p) * strength),
+                        radius = core + (r - core) * p,
+                        style = Stroke(width = 3.dp.toPx()),
+                    )
+                }
+            }
+            if (state == VoiceState.THINKING) {
+                val rr = core + 12.dp.toPx()
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, a, b, Color.Transparent)),
+                    startAngle = spin,
+                    sweepAngle = 260f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - rr, center.y - rr),
+                    size = Size(rr * 2, rr * 2),
+                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+        val scale = if (state == VoiceState.IDLE) breathe else 1f
+        Box(
+            Modifier
+                .size(size * 0.6f)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(20.dp, CircleShape, ambientColor = a, spotColor = a)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(a, b)))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            if (heard.isNotBlank()) {
-                Text("אמרת: $heard", fontSize = 18.sp, color = Color.LightGray)
-                Spacer(Modifier.height(12.dp))
-            }
-            if (answer.isNotBlank()) {
-                Text(answer, fontSize = 24.sp)
-                Spacer(Modifier.height(12.dp))
-            }
-            if (error != null) {
-                Text(error, fontSize = 18.sp, color = ErrorRed)
+            val glyph = Modifier.size(size * 0.24f)
+            when (state) {
+                VoiceState.SPEAKING -> SoundBars(glyph)
+                VoiceState.THINKING -> ThinkingDots(glyph)
+                else -> MicGlyph(glyph)
             }
         }
+    }
+}
+
+@Composable
+private fun MicGlyph(modifier: Modifier, color: Color = Color.White) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.09f
+        val cw = w * 0.4f
+        val ch = h * 0.58f
+        drawRoundRect(color, Offset((w - cw) / 2, 0f), Size(cw, ch), CornerRadius(cw / 2, cw / 2))
+        val aw = w * 0.74f
+        drawArc(
+            color, 0f, 180f, false,
+            topLeft = Offset((w - aw) / 2, h * 0.16f),
+            size = Size(aw, h * 0.62f),
+            style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+        drawLine(color, Offset(w / 2, h * 0.78f), Offset(w / 2, h * 0.97f), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun SoundBars(modifier: Modifier) {
+    val inf = rememberInfiniteTransition(label = "bars")
+    val t by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(900, easing = LinearEasing)), label = "t")
+    Canvas(modifier) {
+        val n = 5
+        val bw = size.width / (n * 2f - 1f)
+        for (i in 0 until n) {
+            val bh = size.height * (0.3f + 0.7f * abs(sin(t + i * 0.9f)))
+            drawRoundRect(
+                Color.White,
+                Offset(bw * 2 * i, (size.height - bh) / 2),
+                Size(bw, bh),
+                CornerRadius(bw / 2, bw / 2),
+            )
         }
+    }
+}
+
+@Composable
+private fun ThinkingDots(modifier: Modifier) {
+    val inf = rememberInfiniteTransition(label = "dots")
+    val t by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "t")
+    Canvas(modifier) {
+        for (i in 0 until 3) {
+            val alpha = 0.3f + 0.7f * ((sin(t - i * 1.2f) + 1f) / 2f)
+            drawCircle(
+                Color.White.copy(alpha = alpha),
+                radius = size.width * 0.1f,
+                center = Offset(size.width * (0.2f + 0.3f * i), size.height / 2),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickGrid(onQuick: (QuickAction) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.weight(1f)) {
+            QuickTile("🧭", "ניווט", "פותח את Waze", Color(0xFF33CCFF), Modifier.weight(1f)) { onQuick(QuickAction.NAVIGATE) }
+            Spacer(Modifier.width(12.dp))
+            QuickTile("🎵", "מוזיקה", "נגן", Color(0xFFFF5C8A), Modifier.weight(1f)) { onQuick(QuickAction.MUSIC) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.weight(1f)) {
+            QuickTile("⏭", "שיר הבא", "דלג", Color(0xFFA855F7), Modifier.weight(1f)) { onQuick(QuickAction.NEXT_SONG) }
+            Spacer(Modifier.width(12.dp))
+            QuickTile("📞", "טלפון", "חייגן", Color(0xFF00E5A0), Modifier.weight(1f)) { onQuick(QuickAction.PHONE) }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        modifier
+            .fillMaxHeight()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), Glass)))
+            .border(1.dp, accent.copy(alpha = 0.35f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.25f)),
+            contentAlignment = Alignment.Center,
+        ) { Text(emoji, fontSize = 22.sp) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            Text(subtitle, fontSize = 13.sp, color = SubText, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun BottomDock(
+    driveMode: Boolean,
+    onToggleDrive: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .clip(shape)
+            .background(GlassStrong)
+            .border(1.dp, GlassBorder, shape)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DriveToggle(driveMode, onToggleDrive, Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        DockIcon(Icons.Filled.Refresh, "שיחה חדשה", onNewConversation)
+        Spacer(Modifier.width(8.dp))
+        DockIcon(Icons.Filled.Settings, "הגדרות", onOpenSettings)
+    }
+}
+
+@Composable
+private fun SideRail(
+    driveMode: Boolean,
+    onToggleDrive: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .width(80.dp)
+            .fillMaxHeight()
+            .clip(shape)
+            .background(GlassStrong)
+            .border(1.dp, GlassBorder, shape)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("נהג", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(if (driveMode) Color(0x3300E5A0) else Glass)
+                .border(1.dp, if (driveMode) Color(0x8800E5A0) else GlassBorder, CircleShape)
+                .clickable(onClick = onToggleDrive),
+            contentAlignment = Alignment.Center,
+        ) { Text("🚗", fontSize = 24.sp) }
+        Spacer(Modifier.height(14.dp))
+        DockIcon(Icons.Filled.Refresh, "שיחה חדשה", onNewConversation)
+        Spacer(Modifier.height(14.dp))
+        DockIcon(Icons.Filled.Settings, "הגדרות", onOpenSettings)
+    }
+}
+
+@Composable
+private fun DriveToggle(driveMode: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(
+                if (driveMode) Brush.horizontalGradient(listOf(Color(0xFF0F5A43), Color(0xFF0E4A5A)))
+                else SolidColor(Glass)
+            )
+            .border(1.dp, if (driveMode) Color(0x8800E5A0) else GlassBorder, shape)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("🚗", fontSize = 22.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (driveMode) "מצב נהיגה פעיל" else "מצב נהיגה",
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+            )
+            Text(
+                if (driveMode) "לחץ לכיבוי" else "לחץ להפעלה",
+                fontSize = 12.sp, color = if (driveMode) Color(0xFF00E5A0) else SubText, maxLines = 1,
+            )
+        }
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (driveMode) Color(0xFF00E5A0) else Color(0xFF55607A)),
+        )
+    }
+}
+
+@Composable
+private fun DockIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Glass)
+            .border(1.dp, GlassBorder, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White)
     }
 }
 

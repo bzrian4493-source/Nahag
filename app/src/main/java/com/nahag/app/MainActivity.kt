@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
                             wakeStatus = assistant.wakeStatus,
                             onToggleDrive = ::toggleDrive,
                             giant = giant,
+                            onQuick = ::onQuick,
                         )
                     }
                 }
@@ -165,6 +166,32 @@ class MainActivity : ComponentActivity() {
             return
         }
         assistant.onMainButton()
+    }
+
+    private fun onQuick(action: QuickAction) {
+        when (action) {
+            QuickAction.NAVIGATE -> openApp(
+                "com.waze",
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=")),
+            )
+            QuickAction.PHONE -> openApp(null, Intent(Intent.ACTION_DIAL))
+            QuickAction.MUSIC -> quickCommand("תפעיל מוזיקה")
+            QuickAction.NEXT_SONG -> quickCommand("שיר הבא")
+        }
+    }
+
+    private fun quickCommand(text: String) {
+        if (assistant.state != VoiceState.IDLE) assistant.stopAll()
+        withPermissions { assistant.startTurn(firstText = text) }
+    }
+
+    private fun openApp(pkg: String?, fallback: Intent) {
+        val launch = pkg?.let { packageManager.getLaunchIntentForPackage(it) } ?: fallback
+        try {
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: android.content.ActivityNotFoundException) {
+            assistant.error = "לא נמצאה אפליקציה מתאימה"
+        }
     }
 
     private fun toggleDrive() {
