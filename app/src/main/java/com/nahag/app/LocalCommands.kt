@@ -10,12 +10,12 @@ import org.json.JSONObject
  */
 object LocalCommands {
 
-    enum class Action { NONE, NEW_CONVERSATION, STOP }
+    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE }
 
     data class Result(val reply: String, val action: Action = Action.NONE)
 
     const val HELP = "אני יודע בלי אינטרנט: מה השעה, מה התאריך, כמה סוללה, " +
-        "נווט ל ואז יעד, שיחה חדשה, ועצור."
+        "נווט ל ואז יעד, שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, כמה סוללה, או נווט לתל אביב."
 
@@ -34,6 +34,8 @@ object LocalCommands {
         if (t.isEmpty()) return null
 
         if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ")) return Result("", Action.STOP)
+        if (t in setOf("תודה", "תודה רבה", "זהו", "זה הכל", "זה הכול", "סיימנו", "ביי", "יאללה ביי", "אין צורך", "לא צריך"))
+            return Result("בכיף.", Action.DONE)
         if (t.contains("שיחה חדשה") || t == "תתחיל מחדש") return Result("בסדר, מתחילים שיחה חדשה.", Action.NEW_CONVERSATION)
         if (t.contains("מה אתה יודע") || t.contains("מה את יודעת") || t == "עזרה" || t.contains("מה אפשר"))
             return Result(HELP)

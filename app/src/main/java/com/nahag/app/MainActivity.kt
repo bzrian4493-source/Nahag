@@ -1,10 +1,14 @@
 package com.nahag.app
 
 import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,50 +23,36 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.net.SocketTimeoutException
 
-enum class VoiceState { IDLE, LISTENING, THINKING, SPEAKING }
-
+/** המסך. כל הלוגיקה הקולית ב-Assistant (משותף גם למצב נהיגה ברקע). */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var prefs: Prefs
-    private lateinit var speaker: Speaker
-    private lateinit var speech: SpeechInput
-    private lateinit var gemini: GeminiEngine
-    private lateinit var claude: ClaudeEngine
-    private val engine: ChatEngine get() = if (prefs.provider == Prefs.CLAUDE) claude else gemini
+    private lateinit var assistant: Assistant
+    private val prefs: Prefs get() = assistant.prefs
 
-    private var state by mutableStateOf(VoiceState.IDLE)
-    private var status by mutableStateOf("")
-    private var heard by mutableStateOf("")
-    private var answer by mutableStateOf("")
-    private var error by mutableStateOf<String?>(null)
     private var showSettings by mutableStateOf(false)
+    private var overlayGranted by mutableStateOf(false)
+    private var giant by mutableStateOf(false)
 
     private lateinit var updater: Updater
     private var update by mutableStateOf<UpdateInfo?>(null)
     private var updateStatus by mutableStateOf("")
     private var updating by mutableStateOf(false)
-    private var job: Job? = null
 
-    private val micPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startTurn() else error = "בלי הרשאת מיקרופון אי אפשר לדבר עם נהג"
+    private var afterPermission: (() -> Unit)? = null
+    private val permissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val action = afterPermission
+            afterPermission = null
+            action?.invoke()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        prefs = Prefs(this)
-        speaker = Speaker(this)
-        speech = SpeechInput(this)
-        gemini = GeminiEngine(applicationContext, Tools.ALL, { prefs.geminiKey }, { prefs.geminiModel })
-        claude = ClaudeEngine(applicationContext, Tools.ALL, { prefs.claudeKey }, { prefs.claudeModel })
+        assistant = Assistant.get(this)
+        giant = prefs.giantButton
 
         updater = Updater(this)
         if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true
@@ -72,29 +62,33 @@ class MainActivity : ComponentActivity() {
             NahagTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     if (showSettings) {
-                        BackHandler { showSettings = false }
+                        BackHandler { closeSettings() }
                         SettingsScreen(
                             prefs = prefs,
                             onTestVoice = { rate ->
-                                lifecycleScope.launch { speaker.speak("שלום, אני נהג. ככה אני נשמע.", rate) }
+                                lifecycleScope.launch { assistant.speaker.speak("שלום, אני נהג. ככה אני נשמע.", rate) }
                             },
-                            onBack = { showSettings = false },
+                            onBack = ::closeSettings,
                             versionName = updater.currentName,
                             updateStatus = updateStatus,
                             updateAvailable = update != null && !updating,
                             onCheckUpdate = { checkForUpdate(silent = false) },
                             onUpdate = ::startUpdate,
+                            onLoadCarDevices = ::loadCarDevices,
+                            overlayGranted = overlayGranted,
+                            onRequestOverlay = ::requestOverlay,
+                            onHandsFreeChanged = { giant = prefs.giantButton; assistant.refreshHandsFree() },
                         )
                     } else {
                         MainScreen(
-                            state = state,
-                            status = status,
-                            heard = heard,
-                            answer = answer,
-                            error = error ?: speaker.problem,
+                            state = assistant.state,
+                            status = assistant.status,
+                            heard = assistant.heard,
+                            answer = assistant.answer,
+                            error = assistant.error ?: assistant.speaker.problem,
                             onMainButton = ::onMainButton,
-                            onNewConversation = ::newConversation,
-                            onOpenSettings = { stopAll(); showSettings = true },
+                            onNewConversation = assistant::newConversation,
+                            onOpenSettings = { assistant.stopAll(); showSettings = true },
                             modeLabel = when {
                                 !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
                                 prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
@@ -106,103 +100,139 @@ class MainActivity : ComponentActivity() {
                                 else -> null
                             },
                             onUpdate = ::startUpdate,
+                            driveMode = assistant.driveMode,
+                            wakeWordOn = prefs.wakeWord,
+                            wakeStatus = assistant.wakeStatus,
+                            onToggleDrive = ::toggleDrive,
+                            giant = giant,
                         )
                     }
                 }
             }
         }
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        overlayGranted = Settings.canDrawOverlays(this)
+    }
+
+    /** הפעלה בלי מגע: התחברות לרכב, או כפתור הקול בהגה */
+    private fun handleIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_AUTO_DRIVE -> {
+                showOverLockScreen()
+                startDrive(greet = true)
+            }
+            Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
+                showOverLockScreen()
+                showSettings = false
+                withPermissions { if (assistant.hasMic()) assistant.startTurn(beep = true) }
+            }
+        }
+    }
+
+    private fun showOverLockScreen() {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
     }
 
     private fun onMainButton() {
-        when (state) {
-            VoiceState.IDLE -> {
-                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (granted) startTurn() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            VoiceState.LISTENING -> speech.stopListening()
-            VoiceState.THINKING, VoiceState.SPEAKING -> stopAll()
-        }
-    }
-
-    private fun startTurn() {
-        job?.cancel()
-        job = lifecycleScope.launch {
-            error = null
-            try {
-                state = VoiceState.LISTENING
-                heard = ""
-                val text = speech.listen(preferOffline = !isOnline()) { heard = it }
-                if (text.isNullOrBlank()) {
-                    error = "לא שמעתי. לחץ ונסה שוב."
-                    return@launch
+        if (assistant.state == VoiceState.IDLE && !assistant.hasMic()) {
+            withPermissions {
+                if (assistant.hasMic()) {
+                    assistant.startTurn()
+                } else {
+                    assistant.error = "בלי הרשאת מיקרופון אי אפשר לדבר עם נהג"
                 }
-                heard = text
-                answer = ""
-                state = VoiceState.THINKING
-                status = "חושב…"
-                val reply = respond(text) ?: return@launch
-                answer = reply
-                state = VoiceState.SPEAKING
-                speaker.speak(reply, prefs.speechRate)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = friendlyError(e)
-                error = msg
-                state = VoiceState.SPEAKING
-                speaker.speak(msg, prefs.speechRate)
-            } finally {
-                state = VoiceState.IDLE
-                status = ""
             }
+            return
+        }
+        assistant.onMainButton()
+    }
+
+    private fun toggleDrive() {
+        if (assistant.driveMode) DriveService.stop(this) else startDrive(greet = false)
+    }
+
+    private fun startDrive(greet: Boolean) {
+        withPermissions { doStartDrive(greet) }
+    }
+
+    private fun doStartDrive(greet: Boolean) {
+        if (!assistant.hasMic()) {
+            assistant.error = "מצב נהיגה צריך הרשאת מיקרופון"
+            return
+        }
+        if (!DriveService.start(this)) {
+            assistant.error = "לא הצלחתי להפעיל מצב נהיגה"
+            return
+        }
+        if (greet) assistant.say("מוכן לנסיעה")
+    }
+
+    /** מבקש מיקרופון (+ התראות באנדרואיד 13+) ואז מריץ את הפעולה */
+    private fun withPermissions(action: () -> Unit) {
+        val wanted = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = wanted.filter { !granted(it) }
+        if (missing.isEmpty()) {
+            action()
+        } else {
+            afterPermission = action
+            permissions.launch(missing.toTypedArray())
         }
     }
 
-    /**
-     * קודם פקודות מובנות (בלי אינטרנט). רק אם לא זוהתה פקודה – בינה מלאכותית, אם מופעלת ויש אינטרנט.
-     * null = אין מה להגיד (למשל "עצור").
-     */
-    private suspend fun respond(text: String): String? {
-        val confirm: suspend (String) -> Boolean = { prompt -> confirmByVoice(prompt) }
-        LocalCommands.handle(text, this, confirm)?.let { r ->
-            when (r.action) {
-                LocalCommands.Action.STOP -> return null
-                LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
-                LocalCommands.Action.NONE -> {}
+    private fun granted(p: String) =
+        ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    /** רשימת מכשירי הבלוטוס המזווגים: (כתובת, שם) */
+    private fun loadCarDevices(onResult: (List<Pair<String, String>>) -> Unit) {
+        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            afterPermission = {
+                if (granted(Manifest.permission.BLUETOOTH_CONNECT)) loadCarDevices(onResult) else onResult(emptyList())
             }
-            return r.reply
+            permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+            return
         }
-        return when {
-            !prefs.aiEnabled -> LocalCommands.NOT_UNDERSTOOD
-            prefs.activeKey.isBlank() -> "בשביל שאלות חופשיות צריך מפתח בינה מלאכותית בהגדרות. " + LocalCommands.HELP
-            !isOnline() -> "אין אינטרנט, אז רק פקודות מובנות. " + LocalCommands.HELP
-            else -> engine.ask(userText = text, confirm = confirm, onStatus = { status = it })
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        val list = try {
+            adapter?.bondedDevices.orEmpty().map { d -> d.address to (d.name ?: d.address) }
+        } catch (e: SecurityException) {
+            emptyList()
+        }
+        onResult(list.sortedBy { it.second })
+    }
+
+    private fun requestOverlay() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
         }
     }
 
-    private fun isOnline(): Boolean {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
-
-    /** שואל בקול "כן או לא?" ומקשיב. ברירת המחדל היא לא – שום דבר לא יוצא בלי "כן" ברור. */
-    private suspend fun confirmByVoice(prompt: String): Boolean = withContext(Dispatchers.Main) {
-        state = VoiceState.SPEAKING
-        speaker.speak("$prompt. כן או לא?", prefs.speechRate)
-        state = VoiceState.LISTENING
-        heard = ""
-        val reply = try {
-            speech.listen(preferOffline = !isOnline()) { heard = it }
-        } catch (e: SpeechException) {
-            null
-        }
-        state = VoiceState.THINKING
-        val yes = reply != null && isYes(reply)
-        if (!yes) speaker.speak("בוטל", prefs.speechRate)
-        yes
+    private fun closeSettings() {
+        showSettings = false
+        giant = prefs.giantButton
+        assistant.refreshHandsFree()
     }
 
     private fun checkForUpdate(silent: Boolean) {
@@ -227,7 +257,7 @@ class MainActivity : ComponentActivity() {
             updater.openInstallPermissionSettings()
             return
         }
-        stopAll()
+        assistant.stopAll()
         updating = true
         lifecycleScope.launch {
             try {
@@ -247,44 +277,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stopAll() {
-        job?.cancel()
-        job = null
-        speaker.stop()
-        state = VoiceState.IDLE
-        status = ""
-    }
-
-    private fun newConversation() {
-        stopAll()
-        gemini.reset()
-        claude.reset()
-        heard = ""
-        answer = ""
-        error = null
-    }
-
-    private fun friendlyError(e: Exception): String = when (e) {
-        is SpeechException, is ClaudeApiException, is GeminiApiException -> e.message ?: "שגיאה"
-        is SocketTimeoutException -> "החיבור איטי מדי. נסה שוב"
-        is IOException -> "אין חיבור לאינטרנט"
-        else -> "משהו השתבש: ${e.message ?: e.javaClass.simpleName}"
-    }
-
     override fun onDestroy() {
-        job?.cancel()
-        speaker.shutdown()
+        // במצב נהיגה נהג ממשיך לעבוד ברקע
+        if (!assistant.driveMode && !isChangingConfigurations) assistant.stopAll()
         super.onDestroy()
     }
 
     companion object {
-        private val NO_WORDS = listOf("לא", "בטל", "עזוב", "אל ")
-        private val YES_WORDS = listOf("כן", "אישור", "מאשר", "בטח", "יאללה", "תשלח", "שלח", "תתקשר", "חייג", "בסדר", "אוקיי", "ok")
-
-        fun isYes(text: String): Boolean {
-            val t = " ${text.trim().lowercase()} "
-            if (NO_WORDS.any { t.contains(" $it") }) return false
-            return YES_WORDS.any { t.contains(it) }
-        }
+        const val ACTION_AUTO_DRIVE = "com.nahag.app.AUTO_DRIVE"
     }
 }

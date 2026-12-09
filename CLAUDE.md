@@ -14,8 +14,19 @@
 - שינוי גרסת Kotlin מחייב שינוי תואם של `kotlinCompilerExtensionVersion`.
 
 ## מבנה (`app/src/main/java/com/nahag/app/`)
-- `MainActivity.kt` – מצבים (IDLE/LISTENING/THINKING/SPEAKING), סבב שיחה, אישור קולי `confirmByVoice`.
-- `Screens.kt` – Compose: מסך ראשי (כפתור עגול) + מסך הגדרות. RTL מאולץ.
+- `Assistant.kt` – **המוח, סינגלטון לכל האפליקציה** (`Assistant.get(ctx)`, לא תלוי במסך): מצבים
+  (IDLE/LISTENING/THINKING/SPEAKING), סבב שיחה + שיחה רציפה (`followUpSeconds`), אישור קולי `confirmByVoice`,
+  ניתוב `respond()` (מובנה → AI), לולאת מילת הפעלה במצב נהיגה (`wakeLoop`, זיהוי על המכשיר ב-Android 12+ ואז
+  `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
+- `WakeWord.kt` – זיהוי "היי נהג" בטקסט + הבקשה שאחריו.
+- `DriveService.kt` – מצב נהיגה: Foreground Service (microphone; specialUse רק כגיבוי כשאנדרואיד חוסם),
+  MediaSession לכפתור Play/Pause (רבע שנייה שקט כדי לקבל את הכפתורים), התראה "לחץ להפעלה" כשאי אפשר לבד.
+  `CarBluetoothReceiver` – ACL_CONNECTED/DISCONNECTED של הרכב שנבחר → `carConnected()` (פותח את המסך אם יש
+  SYSTEM_ALERT_WINDOW, אחרת מנסה שירות / התראה) / עצירה.
+- `MainActivity.kt` – מסך בלבד: הרשאות, הגדרות, עדכון, intent של כפתור הקול בהגה (`VOICE_COMMAND`,
+  `VOICE_SEARCH_HANDS_FREE`) ו-`ACTION_AUTO_DRIVE`. singleTask, נפתח גם מעל מסך נעילה בהפעלה אוטומטית.
+- `Screens.kt` – Compose: מסך ראשי (כפתור עגול, או "כפתור ענק" = כל המסך) + כפתור מצב נהיגה + מסך הגדרות
+  (כולל "ידיים חופשיות"). RTL מאולץ.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
@@ -26,12 +37,13 @@
 - `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze).
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
-- `MainActivity.respond()` – הניתוב: מובנה → AI. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
+- `Assistant.respond()` – הניתוב: מובנה → AI. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
 - `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
   הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
-  `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`.
+  `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
+  `follow_up_sec`, `media_button`, `giant_button`.
 
 ## כללים קבועים
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
@@ -45,8 +57,8 @@
 2. ✅ ניווט Waze. שיחות / SMS + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
    + מענה אוטומטי "אני נוהג, אחזור אליך" (ניתן לכיבוי).
 3. תזכורות ויומן.
-4. מילת הפעלה + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
-   כיבוי אוטומטי בניתוק, הפעלה מכפתור הקול בהגה (MediaSession).
+4. ✅ מילת הפעלה "היי נהג" + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
+   כיבוי אוטומטי בניתוק, כפתור הקול בהגה (VOICE_COMMAND) + Play/Pause (MediaSession), שיחה רציפה, כפתור ענק.
 5. הקראת הודעות נכנסות ומענה (NotificationListenerService):
    סיכום הודעות שהצטברו, תשובה עם זמן הגעה ("אני בדרך" + ETA),
    בחירת אפליקציות להקראה, מצב פרטיות (רק שם השולח), שעות שקטות.
@@ -54,6 +66,5 @@
 ## רעיונות להמשך
 - יעדים קבועים (בית/עבודה) בהגדרה ראשונה → "סע הביתה".
 - שליטה במוזיקה ("תעביר שיר", "תנמיך").
-- שיחה רציפה: אחרי תשובה להקשיב שוב כמה שניות.
 - "איפה חניתי?" – שמירת מיקום בניתוק הבלוטוס.
 - שאלות על הדרך לפי מיקום ("מה מעניין בעיר הזאת?").

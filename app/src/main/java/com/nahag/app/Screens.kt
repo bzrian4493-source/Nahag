@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,25 +88,41 @@ fun MainScreen(
     modeLabel: String,
     updateBanner: String?,
     onUpdate: () -> Unit,
+    driveMode: Boolean,
+    wakeWordOn: Boolean,
+    wakeStatus: String,
+    onToggleDrive: () -> Unit,
+    giant: Boolean,
 ) {
+    val (color, label) = when (state) {
+        VoiceState.IDLE -> Accent to (if (driveMode && wakeWordOn) "🎤\nדבר\nאו אמור \"היי נהג\"" else "🎤\nדבר")
+        VoiceState.LISTENING -> Listening to (status.ifBlank { "מקשיב…" } + "\n(לחץ לסיום)")
+        VoiceState.THINKING -> Thinking to (status.ifBlank { "חושב…" } + "\n(לחץ לביטול)")
+        VoiceState.SPEAKING -> Speaking to "■\nעצור"
+    }
+    val textColor = if (giant) Color.Black else Color.Unspecified
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (giant) Modifier.background(color).clickable(onClick = onMainButton) else Modifier
+            )
             .systemBarsPadding()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("נהג", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("נהג", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = textColor, modifier = Modifier.weight(1f))
             IconButton(onClick = onNewConversation) {
-                Icon(Icons.Filled.Refresh, contentDescription = "שיחה חדשה")
+                Icon(Icons.Filled.Refresh, contentDescription = "שיחה חדשה", tint = if (giant) Color.Black else LocalContentColor.current)
             }
             IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "הגדרות")
+                Icon(Icons.Filled.Settings, contentDescription = "הגדרות", tint = if (giant) Color.Black else LocalContentColor.current)
             }
         }
 
-        Text(modeLabel, fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.fillMaxWidth())
+        if (!giant) Text(modeLabel, fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.fillMaxWidth())
 
         if (updateBanner != null) {
             Spacer(Modifier.height(8.dp))
@@ -115,21 +135,41 @@ fun MainScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-
-        val (color, label) = when (state) {
-            VoiceState.IDLE -> Accent to "🎤\nדבר"
-            VoiceState.LISTENING -> Listening to "מקשיב…\n(לחץ לסיום)"
-            VoiceState.THINKING -> Thinking to (status.ifBlank { "חושב…" } + "\n(לחץ לביטול)")
-            VoiceState.SPEAKING -> Speaking to "■\nעצור"
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onToggleDrive,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (driveMode) Color(0xFF1B5E20) else Color(0xFF263238),
+                contentColor = Color.White,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (driveMode) "🚗 מצב נהיגה פעיל – לחץ לכיבוי" else "🚗 הפעל מצב נהיגה", fontSize = 18.sp)
         }
+        if (driveMode && wakeStatus.isNotBlank()) {
+            Text(wakeStatus, fontSize = 16.sp, color = if (giant) Color.Black else Color.LightGray, modifier = Modifier.fillMaxWidth())
+        }
+
+        if (giant) {
+            // כל המסך הוא כפתור – לוחצים בכל מקום
+            Spacer(Modifier.weight(1f))
+            Text(label, fontSize = 52.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 62.sp, color = Color.Black)
+            Spacer(Modifier.weight(1f))
+            if (answer.isNotBlank()) {
+                Text(answer, fontSize = 24.sp, color = Color.Black, maxLines = 4, modifier = Modifier.fillMaxWidth())
+            }
+            if (error != null) {
+                Text(error, fontSize = 18.sp, color = Color(0xFF8B0000), maxLines = 3, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+        Spacer(Modifier.height(24.dp))
         Button(
             onClick = onMainButton,
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black),
             modifier = Modifier.size(260.dp),
         ) {
-            Text(label, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 38.sp)
+            Text(label, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 36.sp)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -152,6 +192,7 @@ fun MainScreen(
                 Text(error, fontSize = 18.sp, color = ErrorRed)
             }
         }
+        }
     }
 }
 
@@ -165,6 +206,10 @@ fun SettingsScreen(
     updateAvailable: Boolean,
     onCheckUpdate: () -> Unit,
     onUpdate: () -> Unit,
+    onLoadCarDevices: ((List<Pair<String, String>>) -> Unit) -> Unit,
+    overlayGranted: Boolean,
+    onRequestOverlay: () -> Unit,
+    onHandsFreeChanged: () -> Unit,
 ) {
     var provider by remember { mutableStateOf(prefs.provider) }
     var aiOn by remember { mutableStateOf(prefs.aiEnabled) }
@@ -191,6 +236,9 @@ fun SettingsScreen(
             fontSize = 14.sp, color = Color.LightGray,
         )
         Spacer(Modifier.height(16.dp))
+
+        HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
+        Spacer(Modifier.height(24.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("בינה מלאכותית לשאלות חופשיות", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -257,6 +305,109 @@ fun SettingsScreen(
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             Text("סיום", fontSize = 20.sp)
         }
+    }
+}
+
+/** ידיים חופשיות: רכב בבלוטוס, "היי נהג", שיחה רציפה, כפתורים בהגה, כפתור ענק */
+@Composable
+private fun HandsFreeSettings(
+    prefs: Prefs,
+    onLoadCarDevices: ((List<Pair<String, String>>) -> Unit) -> Unit,
+    overlayGranted: Boolean,
+    onRequestOverlay: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    var cars by remember { mutableStateOf(prefs.carDevices) }
+    var devices by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var wake by remember { mutableStateOf(prefs.wakeWord) }
+    var follow by remember { mutableStateOf(prefs.followUpSeconds.toFloat()) }
+    var media by remember { mutableStateOf(prefs.mediaButton) }
+    var giant by remember { mutableStateOf(prefs.giantButton) }
+
+    Text("🚗 ידיים חופשיות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+
+    Text("הרכב שלי (בלוטוס)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "כשהטלפון מתחבר לבלוטוס של הרכב – נהג נדלק לבד ומקשיב. כשמתנתק – נכבה.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Text(
+        if (cars.isEmpty()) "לא נבחר רכב" else "נבחרו ${cars.size} מכשירים",
+        fontSize = 16.sp,
+    )
+    OutlinedButton(onClick = { onLoadCarDevices { devices = it } }) { Text("בחר רכב מהרשימה") }
+    devices?.let { list ->
+        if (list.isEmpty()) {
+            Text("לא נמצאו מכשירים. הפעל בלוטוס, התחבר לרכב פעם אחת ונסה שוב.", fontSize = 14.sp, color = ErrorRed)
+        }
+        list.forEach { (address, name) ->
+            val checked = address in cars
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        cars = if (checked) cars - address else cars + address
+                        prefs.carDevices = cars
+                    },
+            ) {
+                Checkbox(checked = checked, onCheckedChange = null)
+                Text(name, fontSize = 16.sp)
+            }
+        }
+    }
+    if (overlayGranted) {
+        Text("✅ נהג יכול להיפתח לבד כשמתחברים לרכב", fontSize = 14.sp, color = Color.LightGray)
+    } else {
+        Text(
+            "כדי שנהג ייפתח לבד בלי לגעת – צריך לאשר פעם אחת 'הצגה מעל אפליקציות אחרות'. " +
+                "בלי זה תופיע התראה 'לחץ להפעלה'.",
+            fontSize = 14.sp, color = Color.LightGray,
+        )
+        OutlinedButton(onClick = onRequestOverlay) { Text("אשר הצגה מעל אפליקציות") }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    SwitchRow("מילת הפעלה \"היי נהג\"", wake) { wake = it; prefs.wakeWord = it; onChanged() }
+    Text(
+        "פועלת במצב נהיגה. חינם. בלי אינטרנט – צריך עברית אופליין (הוראות למעלה). " +
+            "אפשר גם בבת אחת: \"היי נהג, מה השעה\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(12.dp))
+
+    val sec = follow.toInt()
+    Text(
+        if (sec == 0) "שיחה רציפה: כבויה" else "שיחה רציפה: מקשיב עוד $sec שניות אחרי כל תשובה",
+        fontSize = 18.sp, fontWeight = FontWeight.Bold,
+    )
+    Slider(
+        value = follow,
+        onValueChange = { follow = it.toInt().toFloat() },
+        onValueChangeFinished = { prefs.followUpSeconds = follow.toInt() },
+        valueRange = 0f..12f,
+        steps = 11,
+    )
+    Text("אמור \"תודה\" או \"זהו\" כדי לסיים.", fontSize = 14.sp, color = Color.LightGray)
+    Spacer(Modifier.height(12.dp))
+
+    SwitchRow("כפתור Play/Pause בהגה מפעיל את נהג", media) { media = it; prefs.mediaButton = it; onChanged() }
+    Text(
+        "במצב נהיגה, כשלא מתנגנת מוזיקה. כפתור הקול (🎤) בהגה עובד תמיד: " +
+            "בפעם הראשונה הטלפון ישאל באיזו אפליקציה – בחר 'נהג' ← 'תמיד'.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(12.dp))
+
+    SwitchRow("כפתור ענק – כל המסך לוחץ", giant) { giant = it; prefs.giantButton = it; onChanged() }
+}
+
+@Composable
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

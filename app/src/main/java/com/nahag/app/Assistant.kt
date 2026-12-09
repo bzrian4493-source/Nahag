@@ -1,0 +1,371 @@
+package com.nahag.app
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.SocketTimeoutException
+
+enum class VoiceState { IDLE, LISTENING, THINKING, SPEAKING }
+
+/**
+ * המוח של נהג – אחד לכל האפליקציה (לא תלוי במסך).
+ * המסך, כפתור הקול בהגה ו-DriveService (מצב נהיגה ברקע) כולם מפעילים אותו.
+ * סבב שיחה: הקשבה → פקודה מובנית / AI → הקראה → (שיחה רציפה) הקשבה שוב כמה שניות.
+ * במצב נהיגה, כשאין סבב פעיל – לולאת מילת הפעלה "היי נהג".
+ */
+class Assistant private constructor(private val app: Context) {
+
+    val prefs = Prefs(app)
+    val speaker = Speaker(app)
+    private val speech = SpeechInput(app)
+    private val gemini = GeminiEngine(app, Tools.ALL, { prefs.geminiKey }, { prefs.geminiModel })
+    private val claude = ClaudeEngine(app, Tools.ALL, { prefs.claudeKey }, { prefs.claudeModel })
+    private val engine: ChatEngine get() = if (prefs.provider == Prefs.CLAUDE) claude else gemini
+    private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val scope = MainScope()
+
+    var state by mutableStateOf(VoiceState.IDLE)
+        private set
+    var status by mutableStateOf("")
+        private set
+    var heard by mutableStateOf("")
+        private set
+    var answer by mutableStateOf("")
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    /** מצב נהיגה פעיל (DriveService רץ) */
+    var driveMode by mutableStateOf(false)
+        private set
+
+    /** מה קורה עם מילת ההפעלה – להצגה במסך */
+    var wakeStatus by mutableStateOf("")
+        private set
+
+    private var job: Job? = null
+    private var wakeJob: Job? = null
+    private var wakeOnDevice = true
+    private var endConversation = false
+
+    fun hasMic(): Boolean =
+        ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** הכפתור הגדול / כפתור בהגה */
+    fun onMainButton() {
+        when (state) {
+            VoiceState.IDLE -> startTurn()
+            VoiceState.LISTENING -> speech.stopListening()
+            VoiceState.THINKING, VoiceState.SPEAKING -> stopAll()
+        }
+    }
+
+    /**
+     * סבב שיחה. firstText = בקשה שכבר נאמרה (למשל "היי נהג מה השעה").
+     * beep = צפצוף קצר לפני ההקשבה (כשהופעל בלי מגע).
+     */
+    fun startTurn(firstText: String? = null, beep: Boolean = false) {
+        if (!hasMic()) {
+            error = "אין הרשאת מיקרופון – פתח את נהג ולחץ על הכפתור"
+            return
+        }
+        launchTurn {
+            if (beep) beep()
+            var text = firstText
+            var followUp = false
+            while (true) {
+                val said = text ?: run {
+                    state = VoiceState.LISTENING
+                    status = if (followUp) "ממשיך להקשיב… אפשר להמשיך לדבר" else ""
+                    heard = ""
+                    val wait = if (followUp) prefs.followUpSeconds * 1000L else 0L
+                    speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait) { heard = it }
+                        ?.takeIf { it.isNotBlank() }
+                }
+                if (said == null) {
+                    if (!followUp) {
+                        error = if (driveMode && prefs.wakeWord) "לא שמעתי. אמור \"היי נהג\" או לחץ ונסה שוב."
+                        else "לא שמעתי. לחץ ונסה שוב."
+                    }
+                    break
+                }
+                heard = said
+                answer = ""
+                state = VoiceState.THINKING
+                status = "חושב…"
+                endConversation = false
+                val reply = respond(said) ?: break
+                answer = reply
+                state = VoiceState.SPEAKING
+                speaker.speak(reply, prefs.speechRate)
+                if (endConversation || prefs.followUpSeconds <= 0) break
+                text = null
+                followUp = true
+            }
+        }
+    }
+
+    /** הקראה קצרה בלי הקשבה אחריה */
+    fun say(text: String) {
+        launchTurn {
+            state = VoiceState.SPEAKING
+            speaker.speak(text, prefs.speechRate)
+        }
+    }
+
+    /** מריץ סבב אחד בכל פעם: עוצר את הקודם ואת מילת ההפעלה, ובסוף מחזיר את מילת ההפעלה. */
+    private fun launchTurn(block: suspend () -> Unit) {
+        val oldTurn = job
+        val oldWake = wakeJob
+        wakeJob = null
+        oldTurn?.cancel()
+        oldWake?.cancel()
+        speaker.stop()
+        job = scope.launch {
+            val me = coroutineContext[Job]
+            oldTurn?.join()
+            if (oldWake != null) {
+                oldWake.join()
+                delay(250) // שהמזהה הקודם ישתחרר
+            }
+            error = null
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = friendlyError(e)
+                error = msg
+                state = VoiceState.SPEAKING
+                speaker.speak(msg, prefs.speechRate)
+            } finally {
+                if (job === me) {
+                    job = null
+                    state = VoiceState.IDLE
+                    status = ""
+                    resumeWake()
+                }
+            }
+        }
+    }
+
+    /**
+     * קודם פקודות מובנות (בלי אינטרנט). רק אם לא זוהתה פקודה – בינה מלאכותית, אם מופעלת ויש אינטרנט.
+     * null = אין מה להגיד (למשל "עצור").
+     */
+    private suspend fun respond(text: String): String? {
+        val confirm: suspend (String) -> Boolean = { prompt -> confirmByVoice(prompt) }
+        LocalCommands.handle(text, app, confirm)?.let { r ->
+            when (r.action) {
+                LocalCommands.Action.STOP -> return null
+                LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
+                LocalCommands.Action.DONE -> endConversation = true
+                LocalCommands.Action.NONE -> {}
+            }
+            return r.reply
+        }
+        return when {
+            !prefs.aiEnabled -> LocalCommands.NOT_UNDERSTOOD
+            prefs.activeKey.isBlank() -> "בשביל שאלות חופשיות צריך מפתח בינה מלאכותית בהגדרות. " + LocalCommands.HELP
+            !isOnline() -> "אין אינטרנט, אז רק פקודות מובנות. " + LocalCommands.HELP
+            else -> engine.ask(userText = text, confirm = confirm, onStatus = { status = it })
+        }
+    }
+
+    /** שואל בקול "כן או לא?" ומקשיב. ברירת המחדל היא לא – שום דבר לא יוצא בלי "כן" ברור. */
+    private suspend fun confirmByVoice(prompt: String): Boolean = withContext(Dispatchers.Main) {
+        state = VoiceState.SPEAKING
+        speaker.speak("$prompt. כן או לא?", prefs.speechRate)
+        state = VoiceState.LISTENING
+        heard = ""
+        val reply = try {
+            speech.listen(preferOffline = !isOnline()) { heard = it }
+        } catch (e: SpeechException) {
+            null
+        }
+        state = VoiceState.THINKING
+        val yes = reply != null && isYes(reply)
+        if (!yes) speaker.speak("בוטל", prefs.speechRate)
+        yes
+    }
+
+    fun stopAll() {
+        job?.cancel()
+        job = null
+        speaker.stop()
+        state = VoiceState.IDLE
+        status = ""
+        resumeWake()
+    }
+
+    fun newConversation() {
+        stopAll()
+        gemini.reset()
+        claude.reset()
+        heard = ""
+        answer = ""
+        error = null
+    }
+
+    // ---------- מצב נהיגה + מילת הפעלה ----------
+
+    /** נקרא מ-DriveService בלבד */
+    fun setDriveMode(on: Boolean) {
+        if (driveMode == on) return
+        driveMode = on
+        if (on) {
+            wakeOnDevice = true
+            resumeWake()
+        } else {
+            wakeJob?.cancel()
+            wakeJob = null
+            wakeStatus = ""
+            job?.cancel()
+            job = null
+            speaker.stop()
+            state = VoiceState.IDLE
+            status = ""
+        }
+    }
+
+    /** אחרי שינוי בהגדרות */
+    fun refreshHandsFree() {
+        if (!prefs.wakeWord) {
+            wakeJob?.cancel()
+            wakeJob = null
+            wakeStatus = ""
+        } else {
+            resumeWake()
+        }
+    }
+
+    private fun resumeWake() {
+        if (!driveMode || !prefs.wakeWord || !hasMic()) {
+            wakeStatus = ""
+            return
+        }
+        if (job != null || wakeJob?.isActive == true) return
+        wakeJob = scope.launch { wakeLoop() }
+    }
+
+    /** מקשיב ברצף (עדיף על המכשיר, בלי אינטרנט) עד ששומע "היי נהג". */
+    private suspend fun wakeLoop() {
+        delay(400)
+        var failures = 0
+        while (true) {
+            if (inCall()) {
+                wakeStatus = "📞 בשיחה – \"היי נהג\" מושהה"
+                delay(3000)
+                continue
+            }
+            wakeStatus = "👂 מקשיב ל\"היי נהג\""
+            val text = try {
+                speech.listen(preferOffline = true, onDevice = wakeOnDevice, maxMs = 15_000).also { failures = 0 }
+            } catch (e: SpeechException) {
+                if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
+                    // זיהוי על המכשיר לא תומך בעברית כאן – עוברים לזיהוי הרגיל (עדיין אופליין אם מותקן)
+                    wakeOnDevice = false
+                    delay(300)
+                    continue
+                }
+                failures++
+                wakeStatus = when (e.code) {
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        "⚠️ \"היי נהג\" בלי אינטרנט צריך עברית אופליין – ראה הגדרות"
+                    else -> "⚠️ ${e.message}"
+                }
+                delay((failures * 2000L).coerceAtMost(15_000L))
+                continue
+            }
+            if (text == null) {
+                delay(150)
+                continue
+            }
+            val request = WakeWord.match(text)
+            if (request == null) {
+                delay(100)
+                continue
+            }
+            wakeStatus = ""
+            wakeJob = null // כדי ש-startTurn לא יחכה ללולאה הזו עצמה
+            startTurn(firstText = request.ifBlank { null }, beep = request.isBlank())
+            return
+        }
+    }
+
+    private fun inCall(): Boolean = audio.mode == AudioManager.MODE_IN_CALL ||
+        audio.mode == AudioManager.MODE_IN_COMMUNICATION ||
+        audio.mode == AudioManager.MODE_RINGTONE
+
+    private suspend fun beep() {
+        val tone = try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+        } catch (e: RuntimeException) {
+            return // אין צפצוף – לא נורא
+        }
+        try {
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+            delay(250)
+        } finally {
+            tone.release()
+        }
+    }
+
+    fun isOnline(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun friendlyError(e: Exception): String = when (e) {
+        is SpeechException, is ClaudeApiException, is GeminiApiException -> e.message ?: "שגיאה"
+        is SocketTimeoutException -> "החיבור איטי מדי. נסה שוב"
+        is IOException -> "אין חיבור לאינטרנט"
+        else -> "משהו השתבש: ${e.message ?: e.javaClass.simpleName}"
+    }
+
+    companion object {
+        /** שגיאות שבהן זיהוי על המכשיר לא מתאים → זיהוי רגיל */
+        private val ON_DEVICE_FALLBACK = setOf(
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_SERVER,
+            11, // ERROR_SERVER_DISCONNECTED
+            12, // ERROR_LANGUAGE_NOT_SUPPORTED
+            13, // ERROR_LANGUAGE_UNAVAILABLE
+        )
+
+        @Volatile
+        private var instance: Assistant? = null
+
+        fun get(context: Context): Assistant =
+            instance ?: synchronized(this) {
+                instance ?: Assistant(context.applicationContext).also { instance = it }
+            }
+
+        private val NO_WORDS = listOf("לא", "בטל", "עזוב", "אל ")
+        private val YES_WORDS = listOf("כן", "אישור", "מאשר", "בטח", "יאללה", "תשלח", "שלח", "תתקשר", "חייג", "בסדר", "אוקיי", "ok")
+
+        fun isYes(text: String): Boolean {
+            val t = " ${text.trim().lowercase()} "
+            if (NO_WORDS.any { t.contains(" $it") }) return false
+            return YES_WORDS.any { t.contains(it) }
+        }
+    }
+}

@@ -39,6 +39,31 @@ class Prefs(context: Context) {
         get() = sp.getFloat(KEY_RATE, 1.0f)
         set(v) = sp.edit().putFloat(KEY_RATE, v).apply()
 
+    /** כתובות הבלוטוס של הרכב/ים: התחברות = מצב נהיגה, ניתוק = כיבוי */
+    var carDevices: Set<String>
+        get() = sp.getStringSet(KEY_CARS, emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_CARS, v.toSet()).apply()
+
+    /** מילת הפעלה "היי נהג" במצב נהיגה */
+    var wakeWord: Boolean
+        get() = sp.getBoolean(KEY_WAKE, true)
+        set(v) = sp.edit().putBoolean(KEY_WAKE, v).apply()
+
+    /** שיחה רציפה: כמה שניות להקשיב שוב אחרי תשובה (0 = כבוי) */
+    var followUpSeconds: Int
+        get() = sp.getInt(KEY_FOLLOW, 6)
+        set(v) = sp.edit().putInt(KEY_FOLLOW, v).apply()
+
+    /** כפתור Play/Pause בהגה מפעיל את נהג (במצב נהיגה, כשלא מתנגנת מוזיקה) */
+    var mediaButton: Boolean
+        get() = sp.getBoolean(KEY_MEDIA, true)
+        set(v) = sp.edit().putBoolean(KEY_MEDIA, v).apply()
+
+    /** כל המסך הוא כפתור אחד */
+    var giantButton: Boolean
+        get() = sp.getBoolean(KEY_GIANT, false)
+        set(v) = sp.edit().putBoolean(KEY_GIANT, v).apply()
+
     /** המפתח של הספק הנבחר */
     val activeKey: String get() = if (provider == CLAUDE) claudeKey else geminiKey
 
@@ -53,6 +78,11 @@ class Prefs(context: Context) {
         private const val KEY_CLAUDE_MODEL = "model"
         private const val KEY_RATE = "speech_rate"
         private const val KEY_AI = "ai_enabled"
+        private const val KEY_CARS = "car_devices"
+        private const val KEY_WAKE = "wake_word"
+        private const val KEY_FOLLOW = "follow_up_sec"
+        private const val KEY_MEDIA = "media_button"
+        private const val KEY_GIANT = "giant_button"
 
         const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
