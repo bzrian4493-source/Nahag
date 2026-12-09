@@ -226,7 +226,7 @@ class Assistant private constructor(private val app: Context) {
     // ---------- מצב נהיגה + מילת הפעלה ----------
 
     /** נקרא מ-DriveService בלבד */
-    fun setDriveMode(on: Boolean) {
+    fun changeDriveMode(on: Boolean) {
         if (driveMode == on) return
         driveMode = on
         if (on) {

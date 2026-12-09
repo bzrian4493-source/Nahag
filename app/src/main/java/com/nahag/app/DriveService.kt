@@ -56,7 +56,7 @@ class DriveService : Service() {
             return
         }
         getSystemService(NotificationManager::class.java)?.cancel(ASK_ID)
-        assistant.setDriveMode(true)
+        assistant.changeDriveMode(true)
         if (assistant.prefs.mediaButton) startMediaSession()
     }
 
@@ -68,7 +68,7 @@ class DriveService : Service() {
     override fun onDestroy() {
         session?.release()
         session = null
-        Assistant.get(this).setDriveMode(false)
+        Assistant.get(this).changeDriveMode(false)
         super.onDestroy()
     }
 
