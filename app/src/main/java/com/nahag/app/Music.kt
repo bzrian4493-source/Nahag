@@ -1,7 +1,6 @@
 package com.nahag.app
 
 import android.app.SearchManager
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,18 +20,52 @@ object Music {
 
     enum class Action { PLAY, PAUSE, NEXT, PREVIOUS, LOUDER, QUIETER }
 
-    /** אפליקציות מוזיקה מותקנות: (חבילה, שם) */
+    /** אפליקציות מוזיקה מוכרות – תמיד ברשימה אם מותקנות. YMusic ראשונה (המועדפת על המשתמש). */
+    val KNOWN = listOf(
+        "com.kapp.youtube.final", // YMusic
+        "com.google.android.apps.youtube.music", // YouTube Music
+        "com.spotify.music",
+        "com.google.android.youtube", // YouTube / Premium
+        "app.revanced.android.youtube",
+        "app.revanced.android.apps.youtube.music",
+        "com.apple.android.music",
+        "deezer.android.app",
+        "com.soundcloud.android",
+        "com.sec.android.app.music", // Samsung Music
+        "com.amazon.mp3",
+        "com.aspiro.tidal",
+    )
+
+    /** אפליקציות מוזיקה מותקנות: (חבילה, שם). המוכרות קודם. */
     fun musicApps(context: Context): List<Pair<String, String>> {
         val pm = context.packageManager
         val pkgs = mutableSetOf<String>()
+        KNOWN.filter { isInstalled(context, it) }.forEach { pkgs += it }
         pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
             .forEach { pkgs += it.serviceInfo.packageName }
         pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0)
             .forEach { pkgs += it.activityInfo.packageName }
+        // כל אפליקציה שמקבלת כפתורי מדיה (נגנים כמו YMusic)
+        pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON), 0)
+            .forEach { pkgs += it.activityInfo.packageName }
         pkgs -= context.packageName
         return pkgs.filter { pm.getLaunchIntentForPackage(it) != null }
             .map { it to label(context, it) }
-            .sortedBy { it.second }
+            .sortedWith(compareBy<Pair<String, String>>({ KNOWN.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.second }))
+    }
+
+    fun isInstalled(context: Context, pkg: String): Boolean = try {
+        context.packageManager.getApplicationInfo(pkg, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** אם עוד לא נבחרה אפליקציה – בוחר לבד את הראשונה המוכרת שמותקנת (YMusic אם יש) */
+    fun autoSelect(context: Context) {
+        val prefs = Prefs(context)
+        if (prefs.musicApp.isNotBlank()) return
+        KNOWN.firstOrNull { isInstalled(context, it) }?.let { prefs.musicApp = it }
     }
 
     /** כל האפליקציות שאפשר לפתוח – אם האפליקציה שלך לא ברשימה הקצרה */
@@ -93,22 +126,47 @@ object Music {
         return if (audio.isMusicActive) "מנגן ב$name" else "פתחתי את $name"
     }
 
-    /** "נגן עומר אדם" – חיפוש והשמעה באפליקציה שנבחרה */
+    /**
+     * "נגן עומר אדם" – חיפוש והשמעה. קודם באפליקציה שנבחרה; אם היא לא תומכת בחיפוש בקול (כמו YMusic) –
+     * באפליקציה מותקנת אחרת שתומכת (YouTube Music / YouTube / Spotify), ואם אין – פותח חיפוש באפליקציה שנבחרה.
+     */
     fun playSearch(context: Context, query: String): String {
         val pkg = Prefs(context).musicApp
-        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+        val pm = context.packageManager
+
+        fun playIntent(p: String?) = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (pkg.isNotBlank()) intent.setPackage(pkg)
-        return try {
-            context.startActivity(intent)
-            "מחפש ומנגן $query"
-        } catch (e: ActivityNotFoundException) {
-            if (pkg.isBlank()) NO_APP else "${label(context, pkg)} לא תומכת בחיפוש בקול. אפשר לבחור אפליקציה אחרת בהגדרות"
+            .apply { if (p != null) setPackage(p) }
+
+        fun supports(i: Intent) = pm.queryIntentActivities(i, 0).isNotEmpty()
+
+        fun start(i: Intent): Boolean = try {
+            context.startActivity(i)
+            true
         } catch (e: Exception) {
-            "לא הצלחתי לפתוח את אפליקציית המוזיקה"
+            false
         }
+
+        if (pkg.isNotBlank() && supports(playIntent(pkg)) && start(playIntent(pkg))) return "מחפש ומנגן $query"
+
+        val other = KNOWN.firstOrNull { it != pkg && isInstalled(context, it) && supports(playIntent(it)) }
+        if (other != null && start(playIntent(other))) {
+            return if (pkg.isBlank()) "מחפש ומנגן $query ב${label(context, other)}"
+            else "ב${label(context, pkg)} אין חיפוש בקול, אז מנגן $query ב${label(context, other)}"
+        }
+
+        if (pkg.isNotBlank()) {
+            val search = Intent(Intent.ACTION_SEARCH)
+                .putExtra(SearchManager.QUERY, query)
+                .setPackage(pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (supports(search) && start(search)) return "פתחתי חיפוש של $query ב${label(context, pkg)}"
+            return "${label(context, pkg)} לא תומכת בחיפוש בקול. אפשר לומר תפעיל מוזיקה"
+        }
+        if (start(playIntent(null))) return "מחפש ומנגן $query"
+        return NO_APP
     }
 
     private suspend fun key(context: Context, audio: AudioManager, pkg: String, code: Int, done: String): String {

@@ -37,7 +37,7 @@
 - `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze, מוזיקה).
 - `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
-  "נגן X" = `MEDIA_PLAY_FROM_SEARCH`, ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI.
+  "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic (`com.kapp.youtube.final`) ראשונה ונבחרת אוטומטית (`autoSelect`) – המועדפת על המשתמש.
   לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.

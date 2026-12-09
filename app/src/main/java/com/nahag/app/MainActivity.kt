@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         assistant = Assistant.get(this)
         giant = prefs.giantButton
+        Music.autoSelect(this)
 
         updater = Updater(this)
         if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true
