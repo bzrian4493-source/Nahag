@@ -16,9 +16,10 @@ object LocalCommands {
 
     const val HELP = "אני יודע בלי אינטרנט: מה השעה, מה התאריך, כמה סוללה, " +
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
+        "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
-    const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, כמה סוללה, או נווט לתל אביב."
+    const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
 
     private val NAV_VERBS = listOf(
         "תנווט", "נווט", "תנווטי", "נווטי", "ניווט", "תסע", "סע", "תסעי", "סעי",
@@ -40,6 +41,29 @@ object LocalCommands {
         if (t.contains("שיחה חדשה") || t == "תתחיל מחדש") return Result("בסדר, מתחילים שיחה חדשה.", Action.NEW_CONVERSATION)
         if (t.contains("מה אתה יודע") || t.contains("מה את יודעת") || t == "עזרה" || t.contains("מה אפשר"))
             return Result(HELP)
+
+        // תזכורות ויומן
+        if (isReminderRequest(t)) {
+            val p = HebrewTime.parse(t) ?: return null // בלי זמן ברור – ה-AI ינסה
+            val input = JSONObject()
+                .put("text", p.rest.ifBlank { "תזכורת" })
+                .put("datetime", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(p.at)))
+            return Result(run(SetReminderTool, input, context, confirm))
+        }
+        if (t.contains("תזכור") && has(t, "תמחק", "מחק", "תבטל", "תמחקי", "תבטלי"))
+            return Result(run(CancelReminderTool, JSONObject().put("query", ""), context, confirm))
+        if (t.contains("תזכורות") && (t.contains("מה") || t.contains("אילו") || t.contains("איזה") || t.contains("יש לי")))
+            return Result(run(ListRemindersTool, JSONObject(), context, confirm))
+        if (t.contains("מה יש לי") || t.contains("מה ביומן") || t.contains("מה בלוז") || t.contains("מה התוכניות") ||
+            t.contains("מה התכניות") || t.contains("יש לי משהו") || t.contains("מה מתוכנן")
+        ) {
+            val offset = when {
+                t.contains("מחרתיים") -> 2
+                t.contains("מחר") -> 1
+                else -> 0
+            }
+            return Result(Agenda.summary(context, offset))
+        }
 
         if (t.contains("שעה") && (t.contains("מה") || t.contains("כמה")) && !t.contains("עוד"))
             return Result("השעה " + run(DateTimeTool, JSONObject(), context, confirm).substringAfterLast(", "))
@@ -115,6 +139,10 @@ object LocalCommands {
         if (rest.startsWith("ל") && rest.length > 2) rest = rest.substring(1)
         return rest.trim().takeIf { it.length >= 2 }
     }
+
+    private fun isReminderRequest(t: String): Boolean =
+        listOf("תזכיר לי", "תזכירי לי", "להזכיר לי", "תקבע תזכורת", "תעשה לי תזכורת", "תרשום תזכורת", "תזכורת ל")
+            .any { t.startsWith(it) || t.contains(" $it") }
 
     private fun normalize(s: String) =
         s.replace(Regex("[?!.,״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()

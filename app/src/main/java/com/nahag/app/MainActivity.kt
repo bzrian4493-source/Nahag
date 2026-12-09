@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private var overlayGranted by mutableStateOf(false)
     private var giant by mutableStateOf(false)
     private var hasAccess by mutableStateOf(false)
+    private var calendarGranted by mutableStateOf(false)
 
     private val dashActions by lazy {
         DashActions(
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
                 if (assistant.state != VoiceState.IDLE) assistant.stopAll()
                 assistant.startTurn(firstText = text)
             },
+            onConnectCalendar = ::connectCalendar,
         )
     }
 
@@ -129,6 +131,7 @@ class MainActivity : ComponentActivity() {
                                 wakeStatus = assistant.wakeStatus,
                                 giant = giant,
                                 hasAccess = hasAccess || Live.connected,
+                                hasCalendar = calendarGranted,
                                 a = dashActions,
                             )
                         } else {
@@ -170,6 +173,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         overlayGranted = Settings.canDrawOverlays(this)
         hasAccess = Hub.hasAccess(this)
+        calendarGranted = Agenda.hasCalendar(this)
+    }
+
+    private fun connectCalendar() {
+        afterPermission = { calendarGranted = Agenda.hasCalendar(this) }
+        permissions.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
     }
 
     /** הפעלה בלי מגע: התחברות לרכב, או כפתור הקול בהגה */

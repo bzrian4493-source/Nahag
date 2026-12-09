@@ -170,6 +170,7 @@ class DashActions(
     val onAppInfo: () -> Unit,
     val onDismissVoice: () -> Unit,
     val onAsk: (String) -> Unit,
+    val onConnectCalendar: () -> Unit,
 )
 
 @Composable
@@ -1145,6 +1146,7 @@ fun DailyScreen(
     modeLabel: String,
     updateBanner: String?,
     hasAccess: Boolean,
+    hasCalendar: Boolean,
     a: DashActions,
 ) {
     val now = rememberNow()
@@ -1225,6 +1227,8 @@ fun DailyScreen(
                 ) { a.onMedia(if (t?.playing == true) Music.Action.PAUSE else Music.Action.PLAY) }
             }
             Spacer(Modifier.height(10.dp))
+            TodayCard(hasCalendar, a)
+            Spacer(Modifier.height(10.dp))
 
             // השיחה
             Column(
@@ -1242,8 +1246,8 @@ fun DailyScreen(
                     Text("אפשר לדבר או להקליד. למשל:", fontSize = 15.sp, color = SubText)
                     Spacer(Modifier.height(10.dp))
                     for (row in listOf(
-                        listOf("מה השעה?", "כמה סוללה?"),
-                        listOf("תפעיל מוזיקה", "נווט הביתה"),
+                        listOf("מה יש לי היום?", "תזכיר לי בעוד שעה לשתות מים"),
+                        listOf("מה התזכורות שלי?", "תפעיל מוזיקה"),
                         listOf("מה מזג האוויר מחר?", "תן לי רעיון לארוחת ערב"),
                     )) {
                         Row(Modifier.fillMaxWidth()) {
@@ -1787,4 +1791,64 @@ private fun NavSettings(prefs: Prefs) {
         "הנחיות פנייה (חץ ומרחק) מגיעות מההתראה של Google Maps. Waze משתף פחות – יוצג רק מה שבהתראה שלו.",
         fontSize = 13.sp, color = Color.LightGray,
     )
+}
+
+@Composable
+private fun TodayCard(hasCalendar: Boolean, a: DashActions) {
+    val ctx = LocalContext.current
+    val now = rememberNow()
+    val minute = now.time / 60_000
+    val v = Reminders.version
+    val items = remember(minute, v, hasCalendar) {
+        val nowMs = System.currentTimeMillis()
+        val endOfTomorrow = Agenda.dayStart(2)
+        val evs = Agenda.events(ctx, Agenda.dayStart(0), Agenda.dayStart(1))
+            .filter { it.allDay || it.end > nowMs }
+            .map { e -> Triple(if (e.allDay) Long.MIN_VALUE else e.begin, "📅", (if (e.allDay) "כל היום" else Agenda.hm(e.begin)) to e.title) }
+        val rems = Reminders.list(ctx).filter { it.at in nowMs until endOfTomorrow }
+            .map { r -> Triple(r.at, "⏰", (if (r.at >= Agenda.dayStart(1)) "מחר " + Agenda.hm(r.at) else Agenda.hm(r.at)) to r.text) }
+        (evs + rems).sortedBy { it.first }.take(3)
+    }
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(DayWarm.copy(alpha = 0.16f), Glass)))
+            .border(1.dp, DayWarm.copy(alpha = 0.4f), shape)
+            .clickable { a.onAsk("מה יש לי היום") }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📅 היום", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DayWarm)
+            Spacer(Modifier.weight(1f))
+            if (!hasCalendar) {
+                Text(
+                    "חבר יומן",
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(DayWarm)
+                        .clickable(onClick = a.onConnectCalendar)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            Text(
+                if (hasCalendar) "אין עוד אירועים או תזכורות היום 🎉" else "תזכורות יופיעו כאן. חבר יומן כדי לראות גם פגישות",
+                fontSize = 14.sp, color = SubText,
+            )
+        } else {
+            items.forEach { (_, emoji, pair) ->
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(emoji, fontSize = 15.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(pair.first, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(Modifier.width(10.dp))
+                    Text(pair.second, fontSize = 15.sp, color = Color(0xFFE6E2F5), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

@@ -49,7 +49,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
         const val MAX_TOOL_ROUNDS = 6
         const val MAX_HISTORY = 24
 
-        val SYSTEM_PROMPT = """
+        private val BASE_PROMPT = """
             אתה "נהג", עוזר קולי אישי למשתמש שנוהג ברכב. כל מה שאתה כותב מוקרא לו בקול.
             - ענה בעברית, קצר וברור: משפט או שניים, אלא אם ביקשו יותר.
             - טקסט רגיל בלבד: בלי כוכביות, כותרות, רשימות, אימוג'י או קישורים.
@@ -59,6 +59,14 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
             - פעולות שיוצאות החוצה (שליחת הודעה, חיוג) דורשות אישור קולי שהאפליקציה מבקשת.
               אם המשתמש לא אישר – אל תנסה שוב בלי בקשה חדשה.
             - אם משהו לא ברור, שאל שאלה קצרה אחת.
+            - תזכורות: set_reminder. יומן: get_agenda (מה יש לי), add_calendar_event (פגישה חדשה).
+              "בשמונה" בלי בוקר/ערב = הזמן הקרוב הבא שהגיוני; שעות 1–6 בלי "בבוקר" = אחר הצהריים.
         """.trimIndent()
+
+        /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */
+        val SYSTEM_PROMPT: String
+            get() = BASE_PROMPT + "\n- עכשיו: " +
+                java.text.SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", java.util.Locale("he", "IL")).format(java.util.Date()) +
+                " (שעון מקומי)."
     }
 }

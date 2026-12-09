@@ -38,6 +38,11 @@
   ההתראה – **רק אחרי אישור קולי** ב-`Assistant.replyByVoice`), ניווט מהתראת Google Maps/Waze (כותרת/טקסט/חץ =
   largeIcon), מוזיקה (MediaSessionManager → `Live.track`, שליטה ב-transportControls; בלי סשן – `Music.run`).
   `Live` = מצב Compose גלובלי לדשבורד.
+- `Agenda.kt` – תזכורות (`Reminders`: JSON ב-SharedPreferences `reminders`, AlarmManager exact → `ReminderReceiver`
+  → התראה + בקול במצב נהיגה; `BootReceiver` מתזמן מחדש), יומן (`Agenda`: CalendarContract Instances / הוספה ליומן
+  הראשי, READ/WRITE_CALENDAR – "חבר יומן" ב-`TodayCard`), `HebrewTime.parse` ("מחר בשמונה", "בעוד חצי שעה",
+  "ביום חמישי בשלוש וחצי", 1–6 בלי "בבוקר" = אחה"צ), כלים: set_reminder / list_reminders / cancel_reminder (אישור) /
+  get_agenda / add_calendar_event (אישור). ה-system prompt כולל את התאריך והשעה עכשיו.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
@@ -72,7 +77,7 @@
 1. ✅ שלד: כפתור → דיבור → Gemini/Claude + tools → הקראה.
 2. ✅ ניווט Waze. שיחות / SMS + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
    + מענה אוטומטי "אני נוהג, אחזור אליך" (ניתן לכיבוי).
-3. תזכורות ויומן: "תזכיר לי מחר בשמונה…", "מה יש לי היום?", "תקבע פגישה ביום חמישי בעשר".
+3. ✅ תזכורות ויומן: "תזכיר לי מחר בשמונה…", "מה יש לי היום?", "תקבע פגישה ביום חמישי בעשר".
 4. ✅ מילת הפעלה "היי נהג" + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
    כיבוי אוטומטי בניתוק, כפתור הקול בהגה (VOICE_COMMAND) + Play/Pause (MediaSession), שיחה רציפה, כפתור ענק.
 5. 🔶 (חלקי: וואטסאפ בדשבורד – הקראה, מענה קולי, חלון הודעה חדשה) הקראת הודעות נכנסות ומענה:
