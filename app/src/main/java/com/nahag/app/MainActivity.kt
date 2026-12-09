@@ -131,7 +131,6 @@ class MainActivity : ComponentActivity() {
                                 wakeStatus = assistant.wakeStatus,
                                 giant = giant,
                                 hasAccess = hasAccess || Live.connected,
-                                hasCalendar = calendarGranted,
                                 a = dashActions,
                             )
                         } else {
@@ -153,6 +152,7 @@ class MainActivity : ComponentActivity() {
                                     else -> null
                                 },
                                 hasAccess = hasAccess || Live.connected,
+                                hasCalendar = calendarGranted,
                                 a = dashActions,
                             )
                         }
