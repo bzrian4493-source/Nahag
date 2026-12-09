@@ -24,6 +24,12 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- "תתקשר לאמא" – חיוג ישיר (רק אחרי אישור קולי). בלי ההרשאה נפתח החייגן -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- "מי התקשר אליי?" / "תחזיר לו צלצול" -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- "איפה חניתי?" – מיקום מדויק (בלי מעקב ברקע) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- שעון מעורר וטיימר באפליקציית השעון -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -121,6 +127,19 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- ווידג'ט במסך הבית: דבר עם עוזי / מה פספסתי / איפה חניתי -->
+        <receiver
+            android:name=".MicWidget"
+            android:exported="false"
+            android:label="עוזי">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
         <!-- לחיצה על "שלח" בוואטסאפ – רק אחרי אישור קולי -->
         <service

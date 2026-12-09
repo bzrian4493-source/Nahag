@@ -206,7 +206,13 @@ class MainActivity : ComponentActivity() {
                 showLists = null
                 startDrive(greet = true)
             }
-            Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
+            MicWidget.ACTION_ASK -> {
+                showSettings = false
+                showLists = null
+                val text = intent.getStringExtra(MicWidget.EXTRA_TEXT).orEmpty()
+                if (text.isNotBlank()) assistant.startTurn(firstText = text)
+            }
+            MicWidget.ACTION_LISTEN, Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
                 showOverLockScreen()
                 showSettings = false
                 showLists = null
@@ -356,6 +362,11 @@ class MainActivity : ComponentActivity() {
 
     /** סיכום בוקר. בפעם הראשונה מבקש מיקום (למזג אוויר ונסיעה) */
     private fun morning() {
+        // אחרי 17:00 – סיכום ערב (מה מחר)
+        if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17) {
+            assistant.eveningBriefing()
+            return
+        }
         if (!Morning.hasLocation(this) && !prefs.getBool("asked_location")) {
             prefs.setBool("asked_location", true)
             requestLocation { assistant.morningBriefing() }

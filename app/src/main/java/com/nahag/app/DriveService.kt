@@ -255,7 +255,10 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         if (address !in Prefs(context).carDevices) return
         when (intent.action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> DriveService.carConnected(context)
-            BluetoothDevice.ACTION_ACL_DISCONNECTED -> DriveService.stop(context)
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                Places.onCarDisconnected(context) // "איפה חניתי?"
+                DriveService.stop(context)
+            }
         }
     }
 }

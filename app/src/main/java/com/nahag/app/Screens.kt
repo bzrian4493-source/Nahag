@@ -1457,6 +1457,8 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
         MessageSettings(prefs)
         Spacer(Modifier.height(24.dp))
+        DailyHelperSettings(prefs)
+        Spacer(Modifier.height(24.dp))
         BranchSettings(prefs)
         Spacer(Modifier.height(24.dp))
         MorningSettings(prefs, locationGranted, onRequestLocation)
@@ -2212,6 +2214,55 @@ private fun BranchCard(a: DashActions) {
         }
     }
     Spacer(Modifier.height(10.dp))
+}
+
+// ───────────── עוזר יומי: שיחות, מיקום, נא לא להפריע, ווידג'ט ─────────────
+
+@Composable
+private fun DailyHelperSettings(prefs: Prefs) {
+    val ctx = LocalContext.current
+    fun ok(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    var calls by remember { mutableStateOf(ok(android.Manifest.permission.READ_CALL_LOG)) }
+    var fine by remember { mutableStateOf(ok(android.Manifest.permission.ACCESS_FINE_LOCATION)) }
+    var dnd by remember { mutableStateOf(prefs.getBool("drive_dnd")) }
+    val askCalls = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { calls = it }
+    val askLoc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        fine = ok(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    Text("🧰 עוזר יומי", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "אומרים: \"מי התקשר אליי?\", \"תחזיר לו צלצול\", \"תעיר אותי מחר בשש\", \"טיימר לעשר דקות\", " +
+            "\"איפה חניתי?\", \"נווט לרכב\", \"סיכום ערב\", \"מה המספר של דני?\", \"תשלח לאמא את המיקום שלי\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    if (calls) Text("✅ יומן שיחות – \"מי התקשר אליי?\"", fontSize = 14.sp)
+    else OutlinedButton(onClick = { askCalls.launch(android.Manifest.permission.READ_CALL_LOG) }) { Text("📞 אשר יומן שיחות") }
+    if (fine) Text("✅ מיקום מדויק – \"איפה חניתי?\" נשמר כשיוצאים מהרכב", fontSize = 14.sp)
+    else OutlinedButton(onClick = {
+        askLoc.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }) { Text("📍 אשר מיקום מדויק (איפה חניתי)") }
+    Text(
+        "החניה נשמרת כשהבלוטוס של הרכב מתנתק. הכי מדויק כשמסך עוזי או Waze פתוחים בנסיעה. " +
+            "אפשר גם לומר: \"חניתי כאן\".",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    SwitchRow("נא לא להפריע אוטומטי בנהיגה", dnd) { dnd = it; prefs.setBool("drive_dnd", it) }
+    Text(
+        "בנהיגה הטלפון עובר ל\"עדיפות בלבד\" – בלי צלצולי התראות, ועוזי מקריא את מה שחשוב. " +
+            "ביציאה מהרכב – חוזר לרגיל. צריך גישה להתראות (כבר אישרת לוואטסאפ).",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text("📱 ווידג'ט במסך הבית", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "לחיצה ארוכה על מקום ריק במסך הבית ← ווידג'טים ← עוזי ← גרור למסך. " +
+            "שלושה כפתורים: 🎤 דבר עם עוזי, 💬 מה פספסתי, 🚗 איפה חניתי.",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
 }
 
 // ───────────── הודעות ─────────────

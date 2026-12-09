@@ -75,6 +75,7 @@ class Assistant private constructor(private val app: Context) {
 
     private var job: Job? = null
     private var wakeJob: Job? = null
+    private var trackJob: Job? = null
     private var wakeOnDevice = true
     private var endConversation = false
 
@@ -160,6 +161,20 @@ class Assistant private constructor(private val app: Context) {
     }
 
     /** סיכום בוקר בקול (יומן, מזג אוויר, נסיעה, סניף, קניות). thenMusic – מוזיקה אחרי הסיכום. */
+    /** סיכום ערב: מה מחר, שיחות שלא נענו, פניות, קניות */
+    fun eveningBriefing() {
+        heard = "סיכום ערב"
+        launchTurn {
+            state = VoiceState.THINKING
+            status = "מכין סיכום ערב…"
+            val text = Evening.build(app)
+            answer = text
+            addHistory("🌙 סיכום ערב", text)
+            state = VoiceState.SPEAKING
+            speaker.speak(text, prefs.speechRate)
+        }
+    }
+
     fun morningBriefing(thenMusic: Boolean = false) {
         heard = "סיכום בוקר"
         launchTurn {
@@ -383,7 +398,17 @@ class Assistant private constructor(private val app: Context) {
     fun changeDriveMode(on: Boolean) {
         if (driveMode == on) return
         driveMode = on
+        DriveDnd.apply(app, on)
+        trackJob?.cancel()
+        trackJob = null
         if (on) {
+            // מיקום אחרון בזמן נסיעה – ל"איפה חניתי?"
+            trackJob = scope.launch {
+                while (true) {
+                    try { Places.track(app) } catch (e: Exception) { }
+                    delay(30_000)
+                }
+            }
             Messages.driveStart = System.currentTimeMillis()
             wakeOnDevice = true
             resumeWake()

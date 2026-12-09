@@ -80,6 +80,15 @@
   → ACTION_VIEW ישיר; אחרת פתיחת הצ'אט + `WaSendService` לוחץ "שיחה קולית"/"שיחת וידאו" (Kind VOICE/VIDEO) ואז
   "התקשר" בחלון האישור (`callConfirmUntil`, 5 שניות). `PhoneCallTool` – ACTION_CALL עם CALL_PHONE, אחרת ACTION_DIAL.
   כלים: whatsapp_call / phone_call (אישור). פקודות: `LocalCommands.callCommand` ("תתקשר לX [בוואטסאפ]", "שיחת וידאו עם X").
+- `Daily.kt` – עוזר יומי: `CallsLog` (READ_CALL_LOG, שיחות שלא נענו 24ש', גם ב"מה פספסתי"), כלים missed_calls /
+  call_back (אישור) / set_alarm / set_timer (AlarmClock, SKIP_UI; פקודה "תעיר אותי…" → שעה 13–23 בלי "ערב" = בוקר) /
+  where_parked / navigate_to_car (Google Maps ברגל) / save_parking / send_location (אישור, קישור maps בוואטסאפ) /
+  contact_number / evening_summary (`Evening.build`; "סיכום" אחרי 17:00 וכפתור הסיכום = ערב). `Places`: מיקום אחרון
+  (ACCESS_FINE_LOCATION, בלי GPS ברקע), `track` כל 30 שניות בנהיגה (`Assistant.trackJob`), `onCarDisconnected` מ-
+  `CarBluetoothReceiver` → `parked`; כתובת מ-Nominatim (`Morning.get`). `DriveDnd` (`drive_dnd`): בנהיגה
+  `requestInterruptionFilter(PRIORITY)` דרך ה-listener, ביציאה מחזיר (רק אם היה ALL). `MicWidget` (layout `widget_mic`,
+  `xml/widget_info`): 🎤 → `ACTION_LISTEN`, 💬/🚗 → `ACTION_ASK` + text → `startTurn`. פקודות: `LocalCommands.dailyCommand`.
+  הגדרות: `DailyHelperSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
   (זמן נסיעה **בלי פקקים**). מיקום = `getLastKnownLocation` (ACCESS_COARSE_LOCATION, בלי GPS ברקע), אחרת כתובת הבית.

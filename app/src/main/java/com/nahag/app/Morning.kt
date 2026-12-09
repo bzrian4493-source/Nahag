@@ -38,7 +38,7 @@ import java.util.Locale
 object Morning {
     private const val UA = "Uzi-personal-assistant/1.0 (Android)"
 
-    private fun get(url: String): String {
+    internal fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 6000
         c.readTimeout = 6000

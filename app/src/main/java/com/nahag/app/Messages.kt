@@ -97,7 +97,10 @@ object Messages {
         if (!Hub.hasAccess(ctx)) return "אין לי גישה להתראות. פתח את עוזי ולחץ 'אשר גישה' בכרטיס ההודעות."
         val prefs = Prefs(ctx)
         val all = Live.messages
-        if (all.isEmpty()) return "אין הודעות חדשות."
+        val calls = CallsLog.missed(ctx).let { l ->
+            if (l.isEmpty()) "" else " שיחות שלא נענו: " + l.take(3).joinToString(", ") { it.name } + "."
+        }
+        if (all.isEmpty()) return "אין הודעות חדשות.$calls"
         val inDrive = Assistant.get(ctx).driveMode && driveStart > 0
         val list = if (inDrive) all.filter { it.time >= driveStart }.ifEmpty { all } else all
         val total = list.sumOf { it.count }
@@ -113,7 +116,7 @@ object Messages {
         } else {
             sb.append(" כדי לשמוע, אמור: מה כתב ${list.first().sender.substringBefore(" ב")}.")
         }
-        return sb.toString()
+        return sb.toString() + calls
     }
 
     private fun count(n: Int) = if (n == 1) "הודעה אחת" else "$n הודעות"

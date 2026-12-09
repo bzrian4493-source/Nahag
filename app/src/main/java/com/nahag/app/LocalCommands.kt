@@ -20,7 +20,9 @@ object LocalCommands {
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
         "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא, שלח הודעה לאמא שאני מאחר, " +
-        "תתקשר לאמא, תתקשר לאמא בוואטסאפ, שיחת וידאו עם אמא, " +
+        "תתקשר לאמא, תתקשר לאמא בוואטסאפ, שיחת וידאו עם אמא, מי התקשר אליי, תחזיר לו צלצול, " +
+        "תעיר אותי מחר בשש, טיימר לעשר דקות, איפה חניתי, נווט לרכב, סיכום ערב, " +
+        "מה המספר של דני, תשלח לאמא את המיקום שלי, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
@@ -64,11 +66,16 @@ object LocalCommands {
         // פניות סניף
         branchCommand(t, context, confirm)?.let { return Result(it) }
         // הודעות: "מה פספסתי", "מה כתב דני", "תגיד לדני שאני בדרך"
+        // עוזר יומי: שיחות שלא נענו, שעון, חניה, ערב, מספר, מיקום
+        dailyCommand(t, context, confirm)?.let { return Result(it) }
         dictateTarget(t, context)?.let { return Result("", Action.DICTATE, it) }
         messageCommand(t, context, confirm)?.let { return Result(it) }
         callCommand(t, context, confirm)?.let { return Result(it) }
 
         // סיכום בוקר ומזג אוויר
+        val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
+        if (evening && t in setOf("סיכום", "סיכום יום", "סיכום יומי", "תעדכן אותי"))
+            return Result(run(EveningTool, JSONObject(), context, confirm))
         if (t.startsWith("בוקר טוב") || t.contains("סיכום בוקר") || t.contains("סיכום יומי") || t.contains("תדרוך") ||
             t in setOf("סיכום", "סיכום יום", "מה המצב היום", "מה קורה היום", "תעדכן אותי", "מה חדש היום")
         ) return Result(run(MorningTool, JSONObject(), context, confirm))
@@ -305,6 +312,79 @@ object LocalCommands {
         val name = m.groupValues[1].trim()
         if (name.length < 2 || name.substringAfter(" ", "x").startsWith("ש")) return null
         return name
+    }
+
+    // ───── עוזר יומי ─────
+
+    private val EVENING_WORDS = listOf("בערב", "אחר הצהריים", "אחרי הצהריים", "אחה״צ", "אחהצ", "בלילה", "בצהריים", "בצהרים")
+
+    /** null = לא פקודה יומית */
+    private suspend fun dailyCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        // שיחות שלא נענו / להחזיר צלצול
+        if (t.contains("מי התקשר") || t.contains("מי צלצל") || t.contains("שיחות שלא נענו") || t.contains("שיחה שלא נענתה") ||
+            t.contains("פספסתי שיח") || t.contains("שיחות שפספסתי")
+        ) return run(MissedCallsTool, JSONObject(), context, confirm)
+        Regex("^(?:תחזיר|תחזירי|החזר)\\s+(?:לו\\s+|לה\\s+)?(?:צלצול|שיחה)(?:\\s+ל(.+))?$").find(t)?.let { m ->
+            val who = m.groupValues[1].trim()
+            return if (who.length >= 2) run(PhoneCallTool, JSONObject().put("name", who), context, confirm)
+            else run(CallBackTool, JSONObject(), context, confirm)
+        }
+        if (t in setOf("תתקשר בחזרה", "תתקשר אליו בחזרה", "תתקשר אליה בחזרה", "תחזור אליו", "תחזור אליה"))
+            return run(CallBackTool, JSONObject(), context, confirm)
+
+        // טיימר
+        if (t.startsWith("טיימר") || Regex("^(?:תפעיל|הפעל|תשים|שים|תכוון|כוון|תעשה)(?: לי)? טיימר").containsMatchIn(t)) {
+            var d = t.substringAfter("טיימר").trim()
+            for (p in listOf("של ", "ל", "על ")) d = d.removePrefix(p)
+            d = d.trim()
+            Regex("^(\\d+) שניות$").find(d)?.let {
+                return run(TimerTool, JSONObject().put("seconds", it.groupValues[1].toInt()), context, confirm)
+            }
+            val p = HebrewTime.parse("בעוד $d") ?: return "לכמה זמן? למשל: טיימר לעשר דקות."
+            val sec = ((p.at - System.currentTimeMillis() + 500) / 1000).toInt()
+            return run(TimerTool, JSONObject().put("seconds", sec), context, confirm)
+        }
+
+        // שעון מעורר: "תעיר אותי מחר בשש", "שעון מעורר לשש וחצי"
+        if (t.contains("תעיר אותי") || t.contains("תעירי אותי") || t.contains("שעון מעורר") || t.contains("השכמה")) {
+            val tt = t.replace("שעון מעורר ל", "שעון מעורר ב").replace("השכמה ל", "השכמה ב").replace("אותי ל", "אותי ב")
+            val p = HebrewTime.parse(tt) ?: return "לאיזו שעה? למשל: תעיר אותי בשש וחצי."
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = p.at }
+            var h = c.get(java.util.Calendar.HOUR_OF_DAY)
+            val explicit24 = Regex("(?<!\\d)(1[3-9]|2[0-3])[:.]\\d\\d").containsMatchIn(t)
+            if (h in 13..23 && EVENING_WORDS.none { t.contains(it) } && !explicit24) h -= 12 // שעון מעורר = בוקר
+            return run(
+                AlarmTool,
+                JSONObject().put("hour", h).put("minute", c.get(java.util.Calendar.MINUTE)).put("label", p.rest.ifBlank { "עוזי" }),
+                context, confirm,
+            )
+        }
+
+        // חניה
+        if (t.contains("איפה חניתי") || t.contains("איפה החניתי") || t.contains("איפה הרכב") || t.contains("איפה האוטו") ||
+            t.contains("איפה השארתי את הרכב") || t.contains("איפה השארתי את האוטו") || t.contains("איפה החנייה") || t.contains("איפה החניה")
+        ) return run(WhereParkedTool, JSONObject(), context, confirm)
+        if (Regex("^(?:תנווט|נווט|קח אותי|תיקח אותי|איך מגיעים|תחזיר אותי)(?: חזרה)? (?:ל|אל )?(?:ה)?(?:רכב|אוטו|חניה|חנייה)$").containsMatchIn(t))
+            return run(NavToCarTool, JSONObject(), context, confirm)
+        if (t in setOf("חניתי כאן", "חניתי פה", "תשמור חניה", "תשמור חנייה", "תשמור איפה חניתי", "תזכור איפה חניתי", "תזכור שחניתי כאן"))
+            return run(SaveParkingTool, JSONObject(), context, confirm)
+
+        // סיכום ערב
+        if (t.contains("סיכום ערב") || t.contains("סיכום לילה") || t.contains("מה מחכה לי מחר") || t == "לילה טוב" || t == "מה מחר")
+            return run(EveningTool, JSONObject(), context, confirm)
+
+        // "מה המספר של דני"
+        Regex("^(?:מה|תן לי|תני לי|תגיד לי|תגידי לי|תגיד|תקריא)(?: את)? (?:המספר|הטלפון|מספר הטלפון|הנייד)(?: של)? (.+)$").find(t)?.let { m ->
+            return run(ContactNumberTool, JSONObject().put("name", m.groupValues[1].trim().removePrefix("ל")), context, confirm)
+        }
+
+        // שליחת מיקום: "תשלח לאשתי את המיקום שלי", "שלח מיקום לאמא"
+        val tw = " $t".replace(WA_WORDS, "").trim()
+        val loc = "(?:את\\s+)?(?:המיקום|מיקום|איפה אני)(?:\\s+שלי)?(?:\\s+הנוכחי)?"
+        val who = Regex("^(?:תשלח|שלח|תשלחי|שלחי|תשתף|שתף)\\s+ל(\\S+(?:\\s+\\S+)?)\\s+$loc$").find(tw)?.groupValues?.get(1)
+            ?: Regex("^(?:תשלח|שלח|תשלחי|שלחי|תשתף|שתף)\\s+$loc\\s+(?:ל|עם\\s+)(.+)$").find(tw)?.groupValues?.get(1)
+        if (who != null) return run(SendLocationTool, JSONObject().put("name", who.trim()), context, confirm)
+        return null
     }
 
     // ───── שיחות ─────
