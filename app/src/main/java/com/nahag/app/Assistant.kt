@@ -146,8 +146,8 @@ class Assistant private constructor(private val app: Context) {
     }
 
     /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שעוזי יתפנה, ורק במצב נהיגה. */
-    fun announce(text: String) {
-        if (Messages.isQuiet(prefs)) return // שעות שקטות
+    fun announce(text: String, force: Boolean = false) {
+        if (!force && Messages.isQuiet(prefs)) return // שעות שקטות (force = מועדף שעוקף)
         scope.launch {
             val until = System.currentTimeMillis() + 60_000
             while (state != VoiceState.IDLE && System.currentTimeMillis() < until) kotlinx.coroutines.delay(1000)
@@ -216,6 +216,41 @@ class Assistant private constructor(private val app: Context) {
             state = VoiceState.SPEAKING
             speaker.speak(answer, prefs.speechRate)
         }
+    }
+
+    /** כפתור מועדף בדשבורד: "מה לכתוב לאמא?" → הקשבה → אישור → וואטסאפ */
+    fun messageByVoice(f: Favorite) {
+        if (!hasMic()) {
+            error = "אין הרשאת מיקרופון"
+            return
+        }
+        launchTurn {
+            heard = ""
+            answer = ""
+            val reply = dictateMessage(f.label)
+            answer = reply
+            addHistory("✉️ ${f.label}", reply)
+            state = VoiceState.SPEAKING
+            speaker.speak(reply, prefs.speechRate)
+        }
+    }
+
+    /** שואל "מה לכתוב ל-X?", מקשיב, ושולח בוואטסאפ רק אחרי "כן" (send_whatsapp). */
+    private suspend fun dictateMessage(name: String): String {
+        val c = WhatsApp.findContact(app, name) ?: return "לא מצאתי את $name באנשי הקשר או במועדפים."
+        state = VoiceState.SPEAKING
+        speaker.speak("מה לכתוב ל${c.name}?", prefs.speechRate)
+        state = VoiceState.LISTENING
+        status = "אמור את ההודעה"
+        heard = ""
+        val said = speech.listen(preferOffline = !isOnline()) { heard = it }?.takeIf { it.isNotBlank() }
+            ?: return "לא שמעתי הודעה. בוטל."
+        heard = said
+        state = VoiceState.THINKING
+        val input = org.json.JSONObject().put("name", name).put("text", said)
+        if (!confirmByVoice(SendWhatsAppTool.confirmationPrompt(input))) return "בוטל."
+        status = "שולח…"
+        return SendWhatsAppTool.run(input, app)
     }
 
     /** ניווט ליעד קבוע (בית / עבודה) */
@@ -293,6 +328,7 @@ class Assistant private constructor(private val app: Context) {
                 LocalCommands.Action.STOP -> return null
                 LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
                 LocalCommands.Action.DONE -> endConversation = true
+                LocalCommands.Action.DICTATE -> return dictateMessage(r.arg)
                 LocalCommands.Action.NONE -> {}
             }
             return r.reply

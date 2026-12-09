@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
             onOpenLists = { showLists = it },
             onOpenBranch = { Branch.openApp(this) },
             onMorning = ::morning,
+            onMessageFavorite = { f -> withPermissions { assistant.messageByVoice(f) } },
         )
     }
 

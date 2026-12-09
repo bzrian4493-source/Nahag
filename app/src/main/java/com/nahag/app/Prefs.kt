@@ -118,6 +118,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("msg_privacy", true)
         set(v) = sp.edit().putBoolean("msg_privacy", v).apply()
 
+    /** בנהיגה להקריא רק הודעות ממועדפים */
+    var favOnlyAnnounce: Boolean
+        get() = sp.getBoolean("fav_only", false)
+        set(v) = sp.edit().putBoolean("fav_only", v).apply()
+
+    /** מועדפים עוקפים שעות שקטות */
+    var favBreakQuiet: Boolean
+        get() = sp.getBoolean("fav_quiet", true)
+        set(v) = sp.edit().putBoolean("fav_quiet", v).apply()
+
     /** שעות שקטות: בלי הקראה וחלון הודעה (הודעות ופניות) */
     var quietEnabled: Boolean
         get() = sp.getBoolean("quiet_on", false)

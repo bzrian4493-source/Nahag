@@ -74,6 +74,7 @@ object WhatsApp {
     /** מחפש איש קשר עם טלפון לפי שם (מדויק → מתחיל ב → מכיל) */
     fun findContact(ctx: Context, query: String): Contact? {
         val q = query.trim()
+        Favorites.match(ctx, q)?.let { return Contact(it.label, it.phone) }
         if (q.length < 2 || !hasContacts(ctx)) return null
         val rows = mutableListOf<Contact>()
         try {
@@ -106,6 +107,33 @@ object WhatsApp {
             )
         ).first()
         return best
+    }
+
+    /** חיפוש אנשי קשר לבחירת מועדפים (שם + טלפון, בלי כפילויות) */
+    fun searchContacts(ctx: Context, query: String, limit: Int = 25): List<Contact> {
+        if (!hasContacts(ctx) || query.isBlank()) return emptyList()
+        val out = LinkedHashMap<String, Contact>()
+        try {
+            ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%${query.trim()}%"),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC",
+            )?.use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val name = c.getString(0) ?: continue
+                    val num = c.getString(1) ?: continue
+                    val key = name + "|" + (normalize(num) ?: num)
+                    if (key !in out) out[key] = Contact(name, num)
+                }
+            }
+        } catch (e: Exception) {
+        }
+        return out.values.toList()
     }
 
     /** פותח את הצ'אט עם ההודעה; עם שירות הנגישות – גם לוחץ "שלח". מחזיר משפט להקראה. */
@@ -216,8 +244,9 @@ object SendWhatsAppTool : AssistantTool {
         val name = input.optString("name").trim()
         val text = input.optString("text").trim()
         if (text.isEmpty()) return "מה לכתוב?"
-        if (!WhatsApp.hasContacts(context)) return "צריך לאשר לעוזי גישה לאנשי קשר: הגדרות ← הודעות."
-        val c = WhatsApp.findContact(context, name) ?: return "לא מצאתי את $name באנשי הקשר."
+        val c = WhatsApp.findContact(context, name)
+            ?: return if (!WhatsApp.hasContacts(context)) "צריך לאשר לעוזי גישה לאנשי קשר, או להוסיף את $name למועדפים: הגדרות ← הודעות."
+            else "לא מצאתי את $name באנשי הקשר."
         return WhatsApp.send(context, c, text)
     }
 }
@@ -226,4 +255,71 @@ object SendWhatsAppTool : AssistantTool {
 object App {
     @Volatile
     var ctx: Context? = null
+}
+
+/** אנשי קשר מועדפים: שם + טלפון + כינוי ("אמא", "אשתי"). נשמר ב-SharedPreferences `favorites` (JSON). */
+data class Favorite(val name: String, val phone: String, val nick: String = "") {
+    /** איך עוזי קורא לו */
+    val label: String get() = nick.ifBlank { name }
+}
+
+object Favorites {
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
+
+    fun all(ctx: Context): List<Favorite> {
+        val arr = try {
+            JSONArray(sp(ctx).getString("favorites", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Favorite(o.optString("name"), o.optString("phone"), o.optString("nick")).takeIf { it.name.isNotBlank() }
+        }
+    }
+
+    fun save(ctx: Context, list: List<Favorite>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("name", it.name).put("phone", it.phone).put("nick", it.nick)) }
+        sp(ctx).edit().putString("favorites", arr.toString()).apply()
+    }
+
+    fun add(ctx: Context, f: Favorite) {
+        val cur = all(ctx).filterNot { WhatsApp.normalize(it.phone) == WhatsApp.normalize(f.phone) }
+        save(ctx, cur + f)
+    }
+
+    private fun same(a: Favorite, b: Favorite) = a.name == b.name && a.phone == b.phone
+
+    fun remove(ctx: Context, f: Favorite) = save(ctx, all(ctx).filterNot { same(it, f) })
+
+    fun setNick(ctx: Context, f: Favorite, nick: String) =
+        save(ctx, all(ctx).map { if (same(it, f)) it.copy(nick = nick.trim()) else it })
+
+    /** "אמא" / "לאמא" / "דני" → מועדף. כינוי קודם, אחר כך שם. */
+    fun match(ctx: Context, query: String): Favorite? {
+        val q = query.trim()
+        if (q.length < 2) return null
+        val list = all(ctx)
+        val q2 = q.removePrefix("ל").takeIf { it.length >= 3 && it != q }
+        for (x in listOfNotNull(q, q2)) {
+            list.firstOrNull { it.nick.isNotBlank() && it.nick.equals(x, true) }?.let { return it }
+            list.firstOrNull { it.name.equals(x, true) }?.let { return it }
+        }
+        for (x in listOfNotNull(q, q2)) {
+            list.firstOrNull { it.nick.isNotBlank() && (it.nick.contains(x, true) || x.contains(it.nick, true)) }?.let { return it }
+            list.firstOrNull { it.name.contains(x, true) }?.let { return it }
+        }
+        return null
+    }
+
+    /** האם שולח ההודעה (כפי שמופיע בהתראה) הוא מועדף */
+    fun isFavorite(ctx: Context, sender: String): Boolean {
+        val s = sender.substringBefore(" ב").trim()
+        if (s.isBlank()) return false
+        return all(ctx).any { f ->
+            f.name.equals(s, true) || (f.nick.isNotBlank() && f.nick.equals(s, true)) ||
+                (s.length >= 3 && f.name.startsWith(s, true)) || (f.name.length >= 3 && s.startsWith(f.name, true))
+        }
+    }
 }

@@ -71,16 +71,18 @@ object Messages {
     fun onIncoming(ctx: Context, m: ChatMsg): Boolean {
         val assistant = Assistant.get(ctx)
         val prefs = assistant.prefs
-        if (isQuiet(prefs)) return false // נשמר בהתראות, נכנס ל"מה פספסתי", בלי חלון ובלי קול
-        if (assistant.driveMode && prefs.msgAnnounce) {
+        val fav = Favorites.isFavorite(ctx, m.sender)
+        val quiet = isQuiet(prefs)
+        if (quiet && !(fav && prefs.favBreakQuiet)) return false // נשמר בהתראות, נכנס ל"מה פספסתי", בלי חלון ובלי קול
+        if (assistant.driveMode && prefs.msgAnnounce && (fav || !prefs.favOnlyAnnounce)) {
             val now = System.currentTimeMillis()
             // לא יותר מפעם בדקה לאותו צ'אט (קבוצות פעילות)
             if (now - (lastAnnounced[m.sender] ?: 0L) > 60_000L) {
                 lastAnnounced[m.sender] = now
-                assistant.announce(announceText(prefs, m))
+                assistant.announce(announceText(prefs, m), force = quiet)
             }
         }
-        return true
+        return !prefs.favOnlyAnnounce || fav || !assistant.driveMode
     }
 
     private fun announceText(prefs: Prefs, m: ChatMsg): String =

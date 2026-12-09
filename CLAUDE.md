@@ -71,6 +71,11 @@
   (נקבע אחרי "כן", 15 שניות) ורק אם תיבת `id/entry` מכילה בדיוק את הטקסט שאושר; אחר כך מחזיר את MainActivity בנהיגה.
   אחרת המשתמש לוחץ. כלי send_whatsapp (אישור). פקודות: "שלח הודעה/וואטסאפ לX ש…", ו"תגיד/תשלח לX ש…" כשאין
   מ-X התראה (`sendToName`, `dropConnector`). `App.ctx` – context ל-confirmationPrompt. הגדרות: `WhatsAppSendSettings`.
+  **מועדפים** (`Favorites`, JSON ב-`favorites`: name/phone/nick, `label` = כינוי או שם): `findContact` בודק אותם
+  קודם (עובד גם בלי READ_CONTACTS), `isFavorite(sender)`; `fav_only` = בנהיגה להקריא רק ממועדפים, `fav_quiet` =
+  עוקפים שעות שקטות (`announce(force)`). הכתבה: "שלח הודעה לאמא" (בלי תוכן) → `LocalCommands.dictateTarget` →
+  `Action.DICTATE` → `Assistant.dictateMessage` ("מה לכתוב?" → הקשבה → אישור → send_whatsapp). כפתורי ⭐ ב-`ChatCard`
+  כשאין הודעות → `DashActions.onMessageFavorite` → `messageByVoice`. הגדרות: `FavoritesSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
   (זמן נסיעה **בלי פקקים**). מיקום = `getLastKnownLocation` (ACCESS_COARSE_LOCATION, בלי GPS ברקע), אחרת כתובת הבית.

@@ -10,15 +10,16 @@ import org.json.JSONObject
  */
 object LocalCommands {
 
-    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE }
+    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE, DICTATE }
 
-    data class Result(val reply: String, val action: Action = Action.NONE)
+    /** DICTATE: arg = שם איש הקשר – עוזי ישאל "מה לכתוב?" ויקשיב */
+    data class Result(val reply: String, val action: Action = Action.NONE, val arg: String = "")
 
     const val HELP = "אני יודע בלי אינטרנט: מה השעה, מה התאריך, כמה סוללה, " +
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
-        "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא שאני מאחר, " +
+        "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא, שלח הודעה לאמא שאני מאחר, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
@@ -62,6 +63,7 @@ object LocalCommands {
         // פניות סניף
         branchCommand(t, context, confirm)?.let { return Result(it) }
         // הודעות: "מה פספסתי", "מה כתב דני", "תגיד לדני שאני בדרך"
+        dictateTarget(t, context)?.let { return Result("", Action.DICTATE, it) }
         messageCommand(t, context, confirm)?.let { return Result(it) }
 
         // סיכום בוקר ומזג אוויר
@@ -290,6 +292,19 @@ object LocalCommands {
 
     private val NEW_VERBS = "תשלח|תשלחי|שלח|שלחי|תכתוב|תכתבי|כתוב"
 
+    /** "שלח הודעה לאמא" / "תכתוב לדני בוואטסאפ" (בלי תוכן) → שם, כדי לשאול "מה לכתוב?" */
+    private fun dictateTarget(t: String, context: Context): String? {
+        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)"), "").trim()
+        val m = Regex("^(?:$NEW_VERBS)\\s+(?:הודעה\\s+|הודעת\\s+)?ל(\\S+(?:\\s+\\S+)?)$").find(tw) ?: return null
+        if (tw == t && !t.contains("הודעה") && !t.contains("הודעת")) {
+            // "תכתוב לדני" בלי "הודעה"/"וואטסאפ" – רק אם זה מועדף
+            if (Favorites.match(context, m.groupValues[1]) == null) return null
+        }
+        val name = m.groupValues[1].trim()
+        if (name.length < 2 || name.substringAfter(" ", "x").startsWith("ש")) return null
+        return name
+    }
+
     /** "שאני מאחר" → "אני מאחר", אבל "שלום" נשאר */
     private fun dropConnector(body: String): String {
         if (!body.startsWith("ש") || body.length < 3) return body
@@ -306,7 +321,10 @@ object LocalCommands {
     private suspend fun sendToName(rest: String, context: Context, confirm: suspend (String) -> Boolean): String? {
         val words = rest.split(" ").filter { it.isNotBlank() }
         if (words.size < 2) return null
-        if (!WhatsApp.hasContacts(context)) return "כדי לשלוח הודעה חדשה צריך לאשר גישה לאנשי קשר: הגדרות ← הודעות."
+        val anyFav = Favorites.match(context, words[0]) != null ||
+            (words.size > 2 && Favorites.match(context, words.take(2).joinToString(" ")) != null)
+        if (!anyFav && !WhatsApp.hasContacts(context))
+            return "כדי לשלוח הודעה חדשה צריך לאשר גישה לאנשי קשר, או להוסיף מועדפים: הגדרות ← הודעות."
         for (n in listOf(2, 1)) {
             if (words.size <= n) continue
             val name = words.take(n).joinToString(" ")

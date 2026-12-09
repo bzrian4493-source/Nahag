@@ -176,6 +176,7 @@ class DashActions(
     val onOpenLists: (ListKind) -> Unit = {},
     val onOpenBranch: () -> Unit = {},
     val onMorning: () -> Unit = {},
+    val onMessageFavorite: (Favorite) -> Unit = {},
 )
 
 @Composable
@@ -456,6 +457,8 @@ private fun NavCard(a: DashActions, modifier: Modifier = Modifier) {
 @Composable
 private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Modifier) {
     val latest = Live.messages.firstOrNull()
+    val ctx = LocalContext.current
+    val favs = remember { Favorites.all(ctx) }
     DashCard(ChatAccent, ChatDeep, modifier) {
         CardHeader(
             "💬", "הודעות", ChatAccent, badge = if (hasAccess) Live.unread else 0,
@@ -466,6 +469,10 @@ private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Mo
                 !hasAccess -> {
                     Text("כדי לראות הודעות, מוזיקה וניווט", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("צריך לאשר לעוזי גישה להתראות (פעם אחת)", fontSize = 14.sp, color = SubText)
+                }
+                latest == null && favs.isNotEmpty() -> {
+                    Text("אין הודעות חדשות", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("⭐ לחץ על מועדף ואמור מה לכתוב", fontSize = 14.sp, color = SubText)
                 }
                 latest == null -> {
                     Text("אין הודעות חדשות", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)
@@ -487,6 +494,12 @@ private fun ChatCard(hasAccess: Boolean, a: DashActions, modifier: Modifier = Mo
                     BigAction("🔓", "אשר גישה", ChatAccent, Modifier.weight(1f), strong = true, onClick = a.onGrantAccess)
                     Spacer(Modifier.width(10.dp))
                     BigAction("⚙️", "לא נותן לאשר?", ChatAccent, Modifier.weight(1f), onClick = a.onAppInfo)
+                }
+                latest == null && favs.isNotEmpty() -> {
+                    favs.take(3).forEachIndexed { i, f ->
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        BigAction("⭐", f.label, ChatAccent, Modifier.weight(1f), strong = i == 0) { a.onMessageFavorite(f) }
+                    }
                 }
                 latest != null && Live.messages.size > 1 -> {
                     BigAction("📋", "מה פספסתי", ChatAccent, Modifier.weight(1f), strong = true) { a.onAsk("מה פספסתי") }
@@ -2180,6 +2193,81 @@ private fun MessageSettings(prefs: Prefs) {
     }
     Spacer(Modifier.height(10.dp))
     WhatsAppSendSettings()
+    Spacer(Modifier.height(10.dp))
+    FavoritesSettings(prefs)
+}
+
+/** אנשי קשר מועדפים: בחירה מאנשי הקשר, כינוי, הקראה רק ממועדפים, עקיפת שעות שקטות */
+@Composable
+private fun FavoritesSettings(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var favs by remember { mutableStateOf(Favorites.all(ctx)) }
+    var adding by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<WhatsApp.Contact>>(emptyList()) }
+    var favOnly by remember { mutableStateOf(prefs.favOnlyAnnounce) }
+    var favQuiet by remember { mutableStateOf(prefs.favBreakQuiet) }
+    LaunchedEffect(query) {
+        delay(250)
+        results = if (query.trim().length >= 2) WhatsApp.searchContacts(ctx, query) else emptyList()
+    }
+
+    Text("⭐ אנשי קשר מועדפים", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "כינוי = איך אתה קורא להם (\"אמא\", \"אשתי\"). אומרים \"שלח הודעה לאמא\" ועוזי שואל מה לכתוב. " +
+            "במסך הנהיגה – כפתור לכל מועדף.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    favs.forEach { f ->
+        var nick by remember(f) { mutableStateOf(f.nick) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(f.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.phone, fontSize = 12.sp, color = Color.LightGray)
+            }
+            OutlinedTextField(
+                value = nick,
+                onValueChange = { nick = it; Favorites.setNick(ctx, f, it) },
+                label = { Text("כינוי") },
+                singleLine = true,
+                modifier = Modifier.width(120.dp),
+            )
+            TextButton(onClick = { Favorites.remove(ctx, f); favs = Favorites.all(ctx) }) { Text("✕") }
+        }
+    }
+    if (!adding) {
+        OutlinedButton(onClick = { adding = true }) { Text("➕ הוסף מועדף") }
+    } else if (!WhatsApp.hasContacts(ctx)) {
+        Text("קודם לאשר אנשי קשר (למעלה).", fontSize = 14.sp, color = ErrorRed)
+    } else {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("חפש שם באנשי הקשר") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        results.forEach { c ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        Favorites.add(ctx, Favorite(c.name, c.phone))
+                        favs = Favorites.all(ctx)
+                        query = ""
+                        adding = false
+                    }
+                    .padding(vertical = 8.dp),
+            ) {
+                Text("⭐ ${c.name}", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text(c.phone, fontSize = 13.sp, color = Color.LightGray)
+            }
+        }
+        TextButton(onClick = { adding = false; query = "" }) { Text("סגור") }
+    }
+    Spacer(Modifier.height(6.dp))
+    SwitchRow("בנהיגה להקריא רק הודעות ממועדפים", favOnly) { favOnly = it; prefs.favOnlyAnnounce = it }
+    SwitchRow("מועדפים עוקפים שעות שקטות", favQuiet) { favQuiet = it; prefs.favBreakQuiet = it }
 }
 
 /** הודעה חדשה בוואטסאפ: אנשי קשר + שליחה אוטומטית (נגישות) */
