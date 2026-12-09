@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.speech.SpeechRecognizer
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -59,6 +60,15 @@ class Assistant private constructor(private val app: Context) {
     var wakeStatus by mutableStateOf("")
         private set
 
+    /** היסטוריית השיחה (מה נאמר → מה נהג ענה) – למסך העוזר היומי */
+    val history = mutableStateListOf<Pair<String, String>>()
+
+    private fun addHistory(said: String, reply: String) {
+        if (reply.isBlank()) return
+        history.add(said to reply)
+        while (history.size > 40) history.removeAt(0)
+    }
+
     private var job: Job? = null
     private var wakeJob: Job? = null
     private var wakeOnDevice = true
@@ -81,7 +91,8 @@ class Assistant private constructor(private val app: Context) {
      * beep = צפצוף קצר לפני ההקשבה (כשהופעל בלי מגע).
      */
     fun startTurn(firstText: String? = null, beep: Boolean = false) {
-        if (!hasMic()) {
+        // בהקלדה (מצב יומי) לא צריך מיקרופון
+        if (firstText == null && !hasMic()) {
             error = "אין הרשאת מיקרופון – פתח את נהג ולחץ על הכפתור"
             return
         }
@@ -112,9 +123,10 @@ class Assistant private constructor(private val app: Context) {
                 endConversation = false
                 val reply = respond(said) ?: break
                 answer = reply
+                addHistory(said, reply)
                 state = VoiceState.SPEAKING
                 speaker.speak(reply, prefs.speechRate)
-                if (endConversation || prefs.followUpSeconds <= 0) break
+                if (endConversation || prefs.followUpSeconds <= 0 || !hasMic()) break
                 text = null
                 followUp = true
             }
@@ -290,6 +302,7 @@ class Assistant private constructor(private val app: Context) {
         heard = ""
         answer = ""
         error = null
+        history.clear()
     }
 
     // ---------- מצב נהיגה + מילת הפעלה ----------

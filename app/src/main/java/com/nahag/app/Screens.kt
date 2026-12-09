@@ -1,5 +1,8 @@
 package com.nahag.app
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -166,6 +169,7 @@ class DashActions(
     val onGrantAccess: () -> Unit,
     val onAppInfo: () -> Unit,
     val onDismissVoice: () -> Unit,
+    val onAsk: (String) -> Unit,
 )
 
 @Composable
@@ -1116,6 +1120,268 @@ private fun DockIcon(icon: ImageVector, description: String, onClick: () -> Unit
     }
 }
 
+
+
+// ───────────── מצב עוזר יומי ─────────────
+
+private val DayAccent = Color(0xFF8B7CFF)
+private val DayWarm = Color(0xFFFFB86B)
+
+private fun greeting(hour: Int) = when (hour) {
+    in 5..11 -> "בוקר טוב" to "☀️"
+    in 12..16 -> "צהריים טובים" to "🌤️"
+    in 17..20 -> "ערב טוב" to "🌆"
+    else -> "לילה טוב" to "🌙"
+}
+
+@Composable
+fun DailyScreen(
+    state: VoiceState,
+    status: String,
+    heard: String,
+    answer: String,
+    error: String?,
+    history: List<Pair<String, String>>,
+    modeLabel: String,
+    updateBanner: String?,
+    hasAccess: Boolean,
+    a: DashActions,
+) {
+    val now = rememberNow()
+    val cal = remember(now) { java.util.Calendar.getInstance().apply { time = now } }
+    val (hello, sun) = greeting(cal.get(java.util.Calendar.HOUR_OF_DAY))
+    val date = remember(now) { SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(now) }
+    val glow by animateColorAsState(if (state == VoiceState.IDLE) DayAccent else paletteFor(state).a, tween(600), label = "dayGlow")
+    val title = when (state) {
+        VoiceState.IDLE -> "במה אפשר לעזור?"
+        VoiceState.LISTENING -> status.ifBlank { "מקשיב…" }
+        VoiceState.THINKING -> status.ifBlank { "חושב…" }
+        VoiceState.SPEAKING -> "מדבר"
+    }
+    var typed by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    LaunchedEffect(history.size, heard, state) { scroll.animateScrollTo(scroll.maxValue) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0C0A1F), Color(0xFF141233), Color(0xFF0B1224)))),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(glow.copy(alpha = 0.16f), Color.Transparent), radius = 1300f)),
+        )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            // כותרת: ברכה לפי השעה
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$hello $sun", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(date, fontSize = 15.sp, color = SubText)
+                }
+                DockIcon(Icons.Filled.Refresh, "שיחה חדשה", a.onNewConversation)
+                Spacer(Modifier.width(8.dp))
+                DockIcon(Icons.Filled.Settings, "הגדרות", a.onOpenSettings)
+            }
+            Spacer(Modifier.height(6.dp))
+            Chip(modeLabel)
+            if (updateBanner != null) {
+                Spacer(Modifier.height(8.dp))
+                UpdateBanner(updateBanner, a.onUpdate)
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // מידע קצר: וואטסאפ + מה מתנגן
+            Row(Modifier.fillMaxWidth()) {
+                InfoPill(
+                    "💬",
+                    when {
+                        !hasAccess -> "אשר גישה"
+                        Live.unread > 0 -> "${Live.unread} הודעות"
+                        else -> "אין הודעות"
+                    },
+                    ChatAccent,
+                    Modifier.weight(1f),
+                ) {
+                    val m = Live.messages.firstOrNull()
+                    when {
+                        !hasAccess -> a.onGrantAccess()
+                        m != null -> a.onReadMessage(m)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                val t = Live.track
+                InfoPill(
+                    if (t?.playing == true) "⏸" else "🎵",
+                    t?.title?.ifBlank { null } ?: "מוזיקה",
+                    MusicAccent,
+                    Modifier.weight(1.3f),
+                ) { a.onMedia(if (t?.playing == true) Music.Action.PAUSE else Music.Action.PLAY) }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // השיחה
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Glass)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
+                    .padding(14.dp)
+                    .verticalScroll(scroll),
+            ) {
+                if (history.isEmpty() && heard.isBlank() && error == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("אפשר לדבר או להקליד. למשל:", fontSize = 15.sp, color = SubText)
+                    Spacer(Modifier.height(10.dp))
+                    for (row in listOf(
+                        listOf("מה השעה?", "כמה סוללה?"),
+                        listOf("תפעיל מוזיקה", "נווט הביתה"),
+                        listOf("מה מזג האוויר מחר?", "תן לי רעיון לארוחת ערב"),
+                    )) {
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEachIndexed { i, q ->
+                                if (i > 0) Spacer(Modifier.width(8.dp))
+                                Suggestion(q, Modifier.weight(1f)) { a.onAsk(q) }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+                history.forEach { (q, r) ->
+                    Bubble(q, fromUser = true, accent = DayAccent, modifier = Modifier.align(Alignment.Start))
+                    Spacer(Modifier.height(6.dp))
+                    Bubble(r, fromUser = false, accent = DayAccent, modifier = Modifier.align(Alignment.End))
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (state != VoiceState.IDLE && heard.isNotBlank() && history.lastOrNull()?.first != heard) {
+                    Bubble(heard, fromUser = true, accent = DayAccent, modifier = Modifier.align(Alignment.Start))
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (error != null) {
+                    Text(
+                        "⚠️ $error", fontSize = 15.sp, color = Color(0xFFFFB4A8),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x33FF5252))
+                            .padding(12.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // כדור קולי + מצב
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                VoiceOrb(state, 120.dp, a.onMainButton)
+                Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        when (state) {
+                            VoiceState.IDLE -> "לחץ על הכדור ודבר"
+                            VoiceState.LISTENING -> "לחץ כדי לסיים"
+                            VoiceState.THINKING -> "לחץ כדי לבטל"
+                            VoiceState.SPEAKING -> "לחץ כדי לעצור"
+                        },
+                        fontSize = 13.sp, color = SubText,
+                    )
+                }
+            }
+
+            // הקלדה
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    placeholder = { Text("או הקלד כאן…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        if (typed.isNotBlank()) { a.onAsk(typed.trim()); typed = "" }
+                    }),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(DayAccent, Color(0xFF5B8CFF))))
+                        .clickable {
+                            if (typed.isNotBlank()) { a.onAsk(typed.trim()); typed = "" }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Text("➤", fontSize = 22.sp, color = Color.White) }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // מעבר למצב נהיגה
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF0F5A43), Color(0xFF0E4A5A))))
+                    .border(1.dp, Color(0x8800E5A0), RoundedCornerShape(22.dp))
+                    .clickable(onClick = a.onToggleDrive)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🚗", fontSize = 24.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("עבור למצב נהיגה", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("נפתח לבד כשמתחברים לבלוטוס של הרכב", fontSize = 12.sp, color = Color(0xFF9FE8CF))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoPill(emoji: String, text: String, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.4f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 18.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 15.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Suggestion(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 14.sp,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(DayAccent.copy(alpha = 0.16f))
+            .border(1.dp, DayAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    )
+}
 
 @Composable
 fun SettingsScreen(

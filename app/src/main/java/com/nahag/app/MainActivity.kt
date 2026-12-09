@@ -53,6 +53,10 @@ class MainActivity : ComponentActivity() {
             onGrantAccess = { Hub.openAccessSettings(this) },
             onAppInfo = ::showRestrictedHelp,
             onDismissVoice = { assistant.stopAll(); assistant.error = null },
+            onAsk = { text ->
+                if (assistant.state != VoiceState.IDLE) assistant.stopAll()
+                assistant.startTurn(firstText = text)
+            },
         )
     }
 
@@ -103,29 +107,52 @@ class MainActivity : ComponentActivity() {
                             onHandsFreeChanged = { giant = prefs.giantButton; assistant.refreshHandsFree() },
                         )
                     } else {
-                        MainScreen(
-                            state = assistant.state,
-                            status = assistant.status,
-                            heard = assistant.heard,
-                            answer = assistant.answer,
-                            error = assistant.error ?: assistant.speaker.problem,
-                            modeLabel = when {
-                                !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
-                                prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
-                                else -> "🧠 פקודות + בינה מלאכותית"
-                            },
-                            updateBanner = when {
-                                updating -> updateStatus
-                                update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
-                                else -> null
-                            },
-                            driveMode = assistant.driveMode,
-                            wakeWordOn = prefs.wakeWord,
-                            wakeStatus = assistant.wakeStatus,
-                            giant = giant,
-                            hasAccess = hasAccess || Live.connected,
-                            a = dashActions,
-                        )
+                        if (assistant.driveMode) {
+                            MainScreen(
+                                state = assistant.state,
+                                status = assistant.status,
+                                heard = assistant.heard,
+                                answer = assistant.answer,
+                                error = assistant.error ?: assistant.speaker.problem,
+                                modeLabel = when {
+                                    !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
+                                    prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
+                                    else -> "🧠 פקודות + בינה מלאכותית"
+                                },
+                                updateBanner = when {
+                                    updating -> updateStatus
+                                    update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
+                                    else -> null
+                                },
+                                driveMode = assistant.driveMode,
+                                wakeWordOn = prefs.wakeWord,
+                                wakeStatus = assistant.wakeStatus,
+                                giant = giant,
+                                hasAccess = hasAccess || Live.connected,
+                                a = dashActions,
+                            )
+                        } else {
+                            DailyScreen(
+                                state = assistant.state,
+                                status = assistant.status,
+                                heard = assistant.heard,
+                                answer = assistant.answer,
+                                error = assistant.error ?: assistant.speaker.problem,
+                                history = assistant.history,
+                                modeLabel = when {
+                                    !prefs.aiEnabled -> "📴 פקודות מובנות בלבד"
+                                    prefs.activeKey.isBlank() -> "📴 פקודות מובנות (אין מפתח AI)"
+                                    else -> "🧠 פקודות + בינה מלאכותית"
+                                },
+                                updateBanner = when {
+                                    updating -> updateStatus
+                                    update != null -> "🔄 יש גרסה חדשה (${update!!.versionName}) – לחץ לעדכון"
+                                    else -> null
+                                },
+                                hasAccess = hasAccess || Live.connected,
+                                a = dashActions,
+                            )
+                        }
                     }
                 }
             }
