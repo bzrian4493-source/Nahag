@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -138,9 +139,7 @@ fun MainScreen(
 
 @Composable
 fun SettingsScreen(prefs: Prefs, onTestVoice: (Float) -> Unit, onBack: () -> Unit) {
-    var apiKey by remember { mutableStateOf(prefs.apiKey) }
-    var showKey by remember { mutableStateOf(false) }
-    var model by remember { mutableStateOf(prefs.model) }
+    var provider by remember { mutableStateOf(prefs.provider) }
     var rate by remember { mutableStateOf(prefs.speechRate) }
 
     Column(
@@ -156,33 +155,34 @@ fun SettingsScreen(prefs: Prefs, onTestVoice: (Float) -> Unit, onBack: () -> Uni
         }
         Spacer(Modifier.height(16.dp))
 
-        Text("מפתח Claude API", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("יוצרים ב-console.anthropic.com ← API Keys. נשמר רק בטלפון.", fontSize = 14.sp, color = Color.LightGray)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it; prefs.apiKey = it },
-            placeholder = { Text("sk-ant-…") },
-            singleLine = true,
-            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "הסתר מפתח" else "הצג מפתח") }
-
+        Text("מי עונה?", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Choice("Gemini – חינם (מומלץ)", provider == Prefs.GEMINI) { provider = Prefs.GEMINI; prefs.provider = Prefs.GEMINI }
+        Choice("Claude – בתשלום לפי שימוש", provider == Prefs.CLAUDE) { provider = Prefs.CLAUDE; prefs.provider = Prefs.CLAUDE }
         Spacer(Modifier.height(16.dp))
-        Text("מודל", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Prefs.MODELS.forEach { (id, title) ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(selected = model == id, onClick = { model = id; prefs.model = id })
-                    .padding(vertical = 4.dp),
-            ) {
-                RadioButton(selected = model == id, onClick = { model = id; prefs.model = id })
-                Text(title, fontSize = 16.sp)
-            }
+
+        if (provider == Prefs.GEMINI) {
+            KeyAndModel(
+                title = "מפתח Gemini API",
+                hint = "aistudio.google.com ← Get API key ← Create API key.\n" +
+                    "חינם כל עוד לא מחברים חשבון חיוב (Billing). נשמר רק בטלפון.",
+                placeholder = "AIza…",
+                initialKey = prefs.geminiKey,
+                onKey = { prefs.geminiKey = it },
+                models = Prefs.GEMINI_MODELS,
+                initialModel = prefs.geminiModel,
+                onModel = { prefs.geminiModel = it },
+            )
+        } else {
+            KeyAndModel(
+                title = "מפתח Claude API",
+                hint = "console.anthropic.com ← API Keys. כל שאלה עולה כסף. נשמר רק בטלפון.",
+                placeholder = "sk-ant-…",
+                initialKey = prefs.claudeKey,
+                onKey = { prefs.claudeKey = it },
+                models = Prefs.CLAUDE_MODELS,
+                initialModel = prefs.claudeModel,
+                onModel = { prefs.claudeModel = it },
+            )
         }
 
         Spacer(Modifier.height(16.dp))
@@ -200,4 +200,62 @@ fun SettingsScreen(prefs: Prefs, onTestVoice: (Float) -> Unit, onBack: () -> Uni
             Text("סיום", fontSize = 20.sp)
         }
     }
+}
+
+@Composable
+private fun Choice(title: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick)
+            .padding(vertical = 4.dp),
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(title, fontSize = 16.sp)
+    }
+}
+
+/** שדה מפתח + בחירת מודל. key() מבטיח מצב נפרד לכל ספק כשמחליפים. */
+@Composable
+private fun KeyAndModel(
+    title: String,
+    hint: String,
+    placeholder: String,
+    initialKey: String,
+    onKey: (String) -> Unit,
+    models: List<Pair<String, String>>,
+    initialModel: String,
+    onModel: (String) -> Unit,
+) = key(title) {
+    var apiKey by remember { mutableStateOf(initialKey) }
+    var showKey by remember { mutableStateOf(false) }
+    var model by remember { mutableStateOf(initialModel) }
+
+    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(hint, fontSize = 14.sp, color = Color.LightGray)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = { apiKey = it; onKey(it) },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "הסתר מפתח" else "הצג מפתח") }
+
+    Spacer(Modifier.height(8.dp))
+    Text("מודל", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    models.forEach { (id, name) ->
+        Choice(name, model == id) { model = id; onModel(id) }
+    }
+    OutlinedTextField(
+        value = model,
+        onValueChange = { model = it; onModel(it) },
+        label = { Text("שם מודל (אפשר לשנות ידנית)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

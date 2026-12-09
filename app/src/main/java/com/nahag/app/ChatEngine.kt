@@ -1,0 +1,64 @@
+package com.nahag.app
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * מנוע שיחה (Gemini או Claude). כל מנוע שומר היסטוריה בפורמט שלו,
+ * אבל הרצת הכלים והאישור הקולי משותפים – כאן.
+ */
+abstract class ChatEngine(protected val context: Context, protected val tools: List<AssistantTool>) {
+
+    abstract fun reset()
+
+    abstract suspend fun ask(
+        userText: String,
+        confirm: suspend (String) -> Boolean,
+        onStatus: (String) -> Unit,
+    ): String
+
+    /** מחזיר (תוצאה, האם שגיאה). פעולה שדורשת אישור לא תרוץ בלי "כן". */
+    protected suspend fun executeTool(
+        name: String,
+        input: JSONObject,
+        confirm: suspend (String) -> Boolean,
+        onStatus: (String) -> Unit,
+    ): Pair<String, Boolean> {
+        val tool = tools.firstOrNull { it.name == name } ?: return "כלי לא מוכר: $name" to true
+        return try {
+            if (tool.needsConfirmation && !confirm(tool.confirmationPrompt(input))) {
+                "המשתמש לא אישר. הפעולה לא בוצעה. אל תנסה שוב בלי בקשה חדשה." to false
+            } else {
+                withContext(Dispatchers.Main) { onStatus(tool.statusText(input)) }
+                tool.run(input, context) to false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "שגיאה: ${e.message}" to true
+        }
+    }
+
+    protected suspend fun status(onStatus: (String) -> Unit, text: String) =
+        withContext(Dispatchers.Main) { onStatus(text) }
+
+    companion object {
+        const val MAX_TOOL_ROUNDS = 6
+        const val MAX_HISTORY = 24
+
+        val SYSTEM_PROMPT = """
+            אתה "נהג", עוזר קולי אישי למשתמש שנוהג ברכב. כל מה שאתה כותב מוקרא לו בקול.
+            - ענה בעברית, קצר וברור: משפט או שניים, אלא אם ביקשו יותר.
+            - טקסט רגיל בלבד: בלי כוכביות, כותרות, רשימות, אימוג'י או קישורים.
+            - כתוב מספרים, שעות ותאריכים בצורה שנוח לשמוע.
+            - כשצריך מידע מהטלפון – השתמש בכלים. אל תמציא תוצאות.
+            - בטיחות קודם: לעולם אל תציע להסתכל על המסך או להקליד בזמן נהיגה.
+            - פעולות שיוצאות החוצה (שליחת הודעה, חיוג) דורשות אישור קולי שהאפליקציה מבקשת.
+              אם המשתמש לא אישר – אל תנסה שוב בלי בקשה חדשה.
+            - אם משהו לא ברור, שאל שאלה קצרה אחת.
+        """.trimIndent()
+    }
+}

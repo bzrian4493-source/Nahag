@@ -1,0 +1,156 @@
+package com.nahag.app
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+class GeminiApiException(message: String) : Exception(message)
+
+/**
+ * Gemini API (generateContent) עם function calling.
+ * מפתח מ-Google AI Studio בלי חשבון חיוב = חינם לגמרי (עם מכסה יומית/לדקה).
+ * תוכן המודל נשמר בהיסטוריה כמו שהוא – כולל thoughtSignature שחובה להחזיר ב-Gemini 3.
+ */
+class GeminiEngine(
+    context: Context,
+    tools: List<AssistantTool>,
+    private val apiKey: () -> String,
+    private val model: () -> String,
+) : ChatEngine(context, tools) {
+
+    private val history = mutableListOf<JSONObject>()
+
+    override fun reset() = history.clear()
+
+    override suspend fun ask(
+        userText: String,
+        confirm: suspend (String) -> Boolean,
+        onStatus: (String) -> Unit,
+    ): String = withContext(Dispatchers.IO) {
+        trimHistory()
+        val start = history.size
+        try {
+            history.add(textMessage("user", userText))
+            for (round in 0 until MAX_TOOL_ROUNDS) {
+                val content = send()
+                history.add(content.put("role", "model"))
+                val parts = content.optJSONArray("parts") ?: JSONArray()
+
+                val responses = JSONArray()
+                for (i in 0 until parts.length()) {
+                    val call = parts.getJSONObject(i).optJSONObject("functionCall") ?: continue
+                    val name = call.getString("name")
+                    val (out, isError) = executeTool(name, call.optJSONObject("args") ?: JSONObject(), confirm, onStatus)
+                    val response = JSONObject().put(if (isError) "error" else "result", out)
+                    responses.put(
+                        JSONObject().put(
+                            "functionResponse",
+                            JSONObject().put("name", name).put("response", response)
+                                .apply { call.optString("id").takeIf { it.isNotEmpty() }?.let { put("id", it) } }
+                        )
+                    )
+                }
+                if (responses.length() == 0) {
+                    return@withContext textOf(parts).ifBlank { "אין לי תשובה כרגע." }
+                }
+                history.add(JSONObject().put("role", "user").put("parts", responses))
+                status(onStatus, "חושב…")
+            }
+            "הבקשה מסובכת מדי, נסה לפשט אותה."
+        } catch (e: Throwable) {
+            while (history.size > start) history.removeAt(history.lastIndex)
+            throw e
+        }
+    }
+
+    /** מחזיר את ה-content של המועמד הראשון */
+    private fun send(): JSONObject {
+        val body = JSONObject()
+            .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+            .put("contents", JSONArray(history))
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations())))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 1024))
+
+        val m = URLEncoder.encode(model().trim(), "UTF-8")
+        val conn = (URL("$BASE/$m:generateContent").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            doOutput = true
+            setRequestProperty("content-type", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey())
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw GeminiApiException(errorMessage(code, text))
+            val json = JSONObject(text)
+            val cand = json.optJSONArray("candidates")?.optJSONObject(0)
+            val content = cand?.optJSONObject("content")
+            if (content == null) {
+                val reason = json.optJSONObject("promptFeedback")?.optString("blockReason")
+                    ?: cand?.optString("finishReason") ?: ""
+                throw GeminiApiException("Gemini לא החזיר תשובה $reason".trim())
+            }
+            return content
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun declarations(): JSONArray = JSONArray().apply {
+        tools.forEach { t ->
+            val d = JSONObject().put("name", t.name).put("description", t.description)
+            // Gemini לא אוהב אובייקט בלי שדות – כלי בלי פרמטרים נשלח בלי parameters
+            val props = t.inputSchema.optJSONObject("properties")
+            if (props != null && props.length() > 0) d.put("parameters", t.inputSchema)
+            put(d)
+        }
+    }
+
+    private fun errorMessage(code: Int, body: String): String {
+        val detail = runCatching { JSONObject(body).getJSONObject("error").getString("message") }.getOrDefault("")
+        return when {
+            code == 429 -> "נגמרה המכסה החינמית של Gemini לעכשיו. נסה שוב עוד דקה, או מחר"
+            detail.contains("API key", ignoreCase = true) -> "מפתח Gemini לא תקין. בדוק בהגדרות"
+            code == 403 -> "למפתח Gemini אין הרשאה"
+            code == 404 -> "המודל של Gemini לא נמצא. בדוק את שם המודל בהגדרות"
+            code >= 500 -> "השרת של Gemini עמוס. נסה שוב עוד רגע"
+            else -> "שגיאה מ-Gemini ($code) $detail".trim()
+        }
+    }
+
+    private fun textMessage(role: String, text: String) =
+        JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", text)))
+
+    private fun textOf(parts: JSONArray): String = buildString {
+        for (i in 0 until parts.length()) {
+            val p = parts.getJSONObject(i)
+            if (p.optBoolean("thought")) continue
+            p.optString("text").takeIf { it.isNotEmpty() }?.let { append(it).append(' ') }
+        }
+    }.trim()
+
+    /** ההיסטוריה חייבת להתחיל בהודעת טקסט של המשתמש (לא בתשובת כלי) */
+    private fun trimHistory() {
+        while (history.size > MAX_HISTORY) history.removeAt(0)
+        while (history.isNotEmpty() && !isUserText(history[0])) history.removeAt(0)
+    }
+
+    private fun isUserText(m: JSONObject): Boolean {
+        if (m.optString("role") != "user") return false
+        val p = m.optJSONArray("parts")?.optJSONObject(0) ?: return false
+        return p.has("text")
+    }
+
+    companion object {
+        private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+    }
+}

@@ -1,6 +1,6 @@
 # נהג (Nahag) – עוזר קולי לנהיגה
 
-אפליקציית Android: לוחצים על כפתור גדול → מדברים בעברית → Claude עונה בקול.
+אפליקציית Android: לוחצים על כפתור גדול → מדברים בעברית → Gemini (חינם, ברירת מחדל) או Claude (בתשלום) עונה בקול.
 המשתמש עובד **מהטלפון בלבד**, רוצה תשובות **בעברית**, קצרות, צעד אחר צעד.
 
 ## בנייה
@@ -16,19 +16,24 @@
 - `Screens.kt` – Compose: מסך ראשי (כפתור עגול) + מסך הגדרות. RTL מאולץ.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
-- `ClaudeClient.kt` – HttpURLConnection + org.json ל-`/v1/messages` (בלי ספריות רשת).
-- `Assistant.kt` – לולאת tool use, היסטוריה בזיכרון (24 הודעות), system prompt.
+- `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
+- `GeminiEngine.kt` – Gemini `generateContent` + function calling. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+  כלי בלי פרמטרים נשלח בלי `parameters`.
+- `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
+- כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
 - `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL`.
-- `Prefs.kt` – SharedPreferences `nahag`: `api_key`, `model`, `speech_rate`. רשימת מודלים.
+- `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
+  `api_key`+`model` (Claude), `speech_rate`.
 
 ## כללים קבועים
+- **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
 - **כל פעולה שיוצאת החוצה (SMS, חיוג, הודעה) = `needsConfirmation = true`** + `confirmationPrompt`.
   ברירת מחדל באישור היא "לא". אסור לעקוף.
 - תשובות קצרות וטקסט נקי להקראה (ה-system prompt + `Speaker.cleanForSpeech`).
 - כלי חדש: מחלקה שמממשת `AssistantTool` → להוסיף ל-`Tools.ALL` → הרשאות במניפסט + בקשה בזמן ריצה.
 
 ## מפת דרכים
-1. ✅ שלד: כפתור → דיבור → Claude + tools → הקראה.
+1. ✅ שלד: כפתור → דיבור → Gemini/Claude + tools → הקראה.
 2. שיחות / SMS / ניווט Waze (`waze://?q=...`) + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
    + מענה אוטומטי "אני נוהג, אחזור אליך" (ניתן לכיבוי).
 3. תזכורות ויומן.

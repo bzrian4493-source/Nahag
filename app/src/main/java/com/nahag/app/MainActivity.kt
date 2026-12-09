@@ -31,7 +31,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private lateinit var speaker: Speaker
     private lateinit var speech: SpeechInput
-    private lateinit var assistant: Assistant
+    private lateinit var gemini: GeminiEngine
+    private lateinit var claude: ClaudeEngine
+    private val engine: ChatEngine get() = if (prefs.provider == Prefs.CLAUDE) claude else gemini
 
     private var state by mutableStateOf(VoiceState.IDLE)
     private var status by mutableStateOf("")
@@ -52,9 +54,10 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(this)
         speaker = Speaker(this)
         speech = SpeechInput(this)
-        assistant = Assistant(applicationContext, Tools.ALL)
+        gemini = GeminiEngine(applicationContext, Tools.ALL, { prefs.geminiKey }, { prefs.geminiModel })
+        claude = ClaudeEngine(applicationContext, Tools.ALL, { prefs.claudeKey }, { prefs.claudeModel })
 
-        if (prefs.apiKey.isBlank()) showSettings = true
+        if (prefs.activeKey.isBlank()) showSettings = true
 
         setContent {
             NahagTheme {
@@ -88,7 +91,7 @@ class MainActivity : ComponentActivity() {
     private fun onMainButton() {
         when (state) {
             VoiceState.IDLE -> {
-                if (prefs.apiKey.isBlank()) {
+                if (prefs.activeKey.isBlank()) {
                     error = "צריך להזין מפתח API במסך ההגדרות"
                     showSettings = true
                     return
@@ -118,10 +121,8 @@ class MainActivity : ComponentActivity() {
                 answer = ""
                 state = VoiceState.THINKING
                 status = "חושב…"
-                val reply = assistant.ask(
+                val reply = engine.ask(
                     userText = text,
-                    apiKey = prefs.apiKey,
-                    model = prefs.model,
                     confirm = { prompt -> confirmByVoice(prompt) },
                     onStatus = { status = it },
                 )
@@ -169,14 +170,15 @@ class MainActivity : ComponentActivity() {
 
     private fun newConversation() {
         stopAll()
-        assistant.reset()
+        gemini.reset()
+        claude.reset()
         heard = ""
         answer = ""
         error = null
     }
 
     private fun friendlyError(e: Exception): String = when (e) {
-        is SpeechException, is ClaudeApiException -> e.message ?: "שגיאה"
+        is SpeechException, is ClaudeApiException, is GeminiApiException -> e.message ?: "שגיאה"
         is SocketTimeoutException -> "החיבור איטי מדי. נסה שוב"
         is IOException -> "אין חיבור לאינטרנט"
         else -> "משהו השתבש: ${e.message ?: e.javaClass.simpleName}"
