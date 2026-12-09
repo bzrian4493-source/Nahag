@@ -993,7 +993,7 @@ private fun VoiceCard(
 
 
 @Composable
-private fun Bubble(text: String, fromUser: Boolean, accent: Color, modifier: Modifier = Modifier) {
+private fun Bubble(text: String, fromUser: Boolean, accent: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
     val shape = if (fromUser) RoundedCornerShape(20.dp, 6.dp, 20.dp, 20.dp)
     else RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)
     Column(
@@ -1005,7 +1005,12 @@ private fun Bubble(text: String, fromUser: Boolean, accent: Color, modifier: Mod
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(if (fromUser) "אתה" else "עוזי", fontSize = 12.sp, color = if (fromUser) SubText else accent, fontWeight = FontWeight.Bold)
-        Text(text, fontSize = if (fromUser) 17.sp else 21.sp, color = Color.White, lineHeight = if (fromUser) 22.sp else 28.sp)
+        Text(
+            text,
+            fontSize = if (compact) 16.sp else if (fromUser) 17.sp else 21.sp,
+            color = Color.White,
+            lineHeight = if (compact) 23.sp else if (fromUser) 22.sp else 28.sp,
+        )
     }
 }
 
@@ -1246,13 +1251,13 @@ fun DailyScreen(
                     QuietSuggestions(a)
                 } else {
                     history.forEach { (q, r) ->
-                        Bubble(q, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start))
+                        Bubble(q, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start), compact = true)
                         Spacer(Modifier.height(6.dp))
-                        Bubble(r, fromUser = false, accent = Gold, modifier = Modifier.align(Alignment.End))
+                        Bubble(r, fromUser = false, accent = Gold, modifier = Modifier.align(Alignment.End), compact = true)
                         Spacer(Modifier.height(14.dp))
                     }
                     if (busy && heard.isNotBlank() && history.lastOrNull()?.first != heard) {
-                        Bubble(heard, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start))
+                        Bubble(heard, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start), compact = true)
                     }
                     if (error != null) {
                         Text("⚠️ $error", fontSize = 15.sp, color = Color(0xFFFFB4A8), modifier = Modifier.padding(vertical = 8.dp))
@@ -1261,76 +1266,63 @@ fun DailyScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // מיקרופון זהב + מצב
+            // סרגל תחתון: מיקרופון זהב + הקלדה (שליחה זהובה בתוך השדה)
+            if (busy) {
+                Text(title, fontSize = 14.sp, color = Gold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GoldOrb(state, 96.dp, a.onMainButton)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text(
-                        when (state) {
-                            VoiceState.IDLE -> "לחץ ודבר"
-                            VoiceState.LISTENING -> "לחץ כדי לסיים"
-                            VoiceState.THINKING -> "לחץ כדי לבטל"
-                            VoiceState.SPEAKING -> "לחץ כדי לעצור"
-                        },
-                        fontSize = 13.sp, color = LuxMuted,
-                    )
-                }
+                GoldOrb(state, 76.dp, a.onMainButton)
+                Spacer(Modifier.width(6.dp))
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    placeholder = { Text(if (busy) "לחץ על הכדור כדי לעצור" else "במה אפשר לעזור?", color = LuxMuted) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Gold.copy(alpha = 0.7f),
+                        unfocusedBorderColor = Gold.copy(alpha = 0.22f),
+                        cursorColor = Gold,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = Color(0x0AFFFFFF),
+                        unfocusedContainerColor = Color(0x0AFFFFFF),
+                    ),
+                    trailingIcon = {
+                        Box(
+                            Modifier
+                                .padding(end = 6.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Color(0xFFF0D9A8), Gold, Color(0xFFB08A4E))))
+                                .clickable { send() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            @Suppress("DEPRECATION")
+                            Icon(Icons.Filled.Send, contentDescription = "שלח", tint = LuxInk, modifier = Modifier.size(19.dp))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    modifier = Modifier.weight(1f),
+                )
             }
             Spacer(Modifier.height(10.dp))
-            // הקלדה – כפתור שליחה זהוב בתוך השדה
-            OutlinedTextField(
-                value = typed,
-                onValueChange = { typed = it },
-                placeholder = { Text("או הקלד כאן…", color = LuxMuted) },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Gold.copy(alpha = 0.7f),
-                    unfocusedBorderColor = Gold.copy(alpha = 0.22f),
-                    cursorColor = Gold,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedContainerColor = Color(0x0AFFFFFF),
-                    unfocusedContainerColor = Color(0x0AFFFFFF),
-                ),
-                trailingIcon = {
-                    Box(
-                        Modifier
-                            .padding(end = 6.dp)
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Color(0xFFF0D9A8), Gold, Color(0xFFB08A4E))))
-                            .clickable { send() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        @Suppress("DEPRECATION")
-                        Icon(Icons.Filled.Send, contentDescription = "שלח", tint = LuxInk, modifier = Modifier.size(20.dp))
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(10.dp))
-            // מעבר למצב נהיגה
+            // מעבר למצב נהיגה – שורה דקה
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.16f), Gold.copy(alpha = 0.04f))))
-                    .border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.14f), Gold.copy(alpha = 0.03f))))
+                    .border(1.dp, Gold.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
                     .clickable(onClick = a.onToggleDrive)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🚗", fontSize = 26.sp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("עבור למצב נהיגה", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("נפתח אוטומטית בחיבור לבלוטוס של הרכב", fontSize = 12.sp, color = LuxMuted)
-                }
+                Text("🚗", fontSize = 20.sp)
+                Spacer(Modifier.width(12.dp))
+                Text("עבור למצב נהיגה", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                Text("נפתח לבד ברכב", fontSize = 12.sp, color = LuxMuted)
             }
         }
     }
@@ -1475,9 +1467,13 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
             when {
                 !hasAccess -> "לחץ לאישור גישה"
                 Live.unread == 0 -> "אין חדשות"
-                else -> "${Live.unread} שלא נקראו"
+                else -> {
+                    val p = Live.messages.filter { !it.group }.sumOf { it.count }
+                    val g = Live.messages.filter { it.group }.sumOf { it.count }
+                    listOfNotNull(if (p > 0) "$p מאנשים" else null, if (g > 0) "$g בקבוצות" else null).joinToString(" · ")
+                }
             },
-            highlight = hasAccess && Live.unread > 0,
+            highlight = hasAccess && Live.messages.any { !it.group },
         ) {
             when {
                 !hasAccess -> a.onGrantAccess()

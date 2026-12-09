@@ -33,6 +33,8 @@ data class ChatMsg(
     val time: Long,
     val reply: Notification.Action?,
     val pkg: String = "com.whatsapp",
+    /** קבוצה (לא שיחה פרטית) */
+    val group: Boolean = false,
 )
 
 /** מה שאפליקציית הניווט מציגה בהתראה שלה (Google Maps: חץ + מרחק + זמן הגעה) */
@@ -245,20 +247,23 @@ class NahagNotificationListener : NotificationListenerService() {
             null
         }
         val msgs = style?.messages.orEmpty()
+        var group = style?.isGroupConversation == true
         if (msgs.isNotEmpty()) {
             val last = msgs.last()
             val person = last.person?.name?.toString()
             val conv = style?.conversationTitle?.toString()
+            if (conv != null && person != null && conv != person) group = true
             sender = when {
-                person != null && conv != null && conv != person -> "$person ב$conv"
-                else -> person ?: conv ?: sender
+                person != null && conv != null && conv != person -> "${Messages.cleanName(person)} ב${Messages.cleanName(conv)}"
+                else -> Messages.cleanName(person ?: conv ?: sender)
             }
             text = last.text?.toString().orEmpty()
             count = msgs.size
         }
+        sender = Messages.cleanName(sender).ifBlank { sender }
         if (sender.isBlank() || text.isBlank()) return null
         val reply = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
-        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName)
+        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName, group)
     }
 
     private fun isNavigation(sbn: StatusBarNotification): Boolean {

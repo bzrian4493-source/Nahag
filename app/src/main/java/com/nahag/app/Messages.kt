@@ -28,6 +28,13 @@ object Messages {
     )
     val DEFAULT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
 
+    /** "חרדי חריש ⚙️ (68 הודעות)" → "חרדי חריש" – בלי אימוג'י ובלי מונה */
+    fun cleanName(raw: String): String = raw
+        .replace(Regex("\\(\\s*\\d+\\s*(?:הודעות|הודעה|messages?|new messages?)\\s*\\)"), "")
+        .replace(Regex("[\\p{So}\\p{Sk}\\p{Cs}\\x{FE0F}\\x{200D}~]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim().trim('-', '·', ',', ':').trim()
+
     fun label(pkg: String): String = KNOWN.firstOrNull { it.first == pkg }?.second ?: "הודעות"
 
     /** האפליקציות מ-KNOWN שמותקנות בטלפון (וואטסאפ תמיד מוצג) */
@@ -74,6 +81,8 @@ object Messages {
         val fav = Favorites.isFavorite(ctx, m.sender)
         val quiet = isQuiet(prefs)
         if (quiet && !(fav && prefs.favBreakQuiet)) return false // נשמר בהתראות, נכנס ל"מה פספסתי", בלי חלון ובלי קול
+        // קבוצות לא מוקראות בנהיגה (רק אם זה מועדף) – נכנסות ל"מה פספסתי"
+        if (m.group && !fav) return !assistant.driveMode
         if (assistant.driveMode && prefs.msgAnnounce && (fav || !prefs.favOnlyAnnounce)) {
             val now = System.currentTimeMillis()
             // לא יותר מפעם בדקה לאותו צ'אט (קבוצות פעילות)
@@ -96,25 +105,36 @@ object Messages {
     fun missedSummary(ctx: Context): String {
         if (!Hub.hasAccess(ctx)) return "אין לי גישה להתראות. פתח את עוזי ולחץ 'אשר גישה' בכרטיס ההודעות."
         val prefs = Prefs(ctx)
-        val all = Live.messages
         val calls = CallsLog.missed(ctx).let { l ->
             if (l.isEmpty()) "" else " שיחות שלא נענו: " + l.take(3).joinToString(", ") { it.name } + "."
         }
+        val all = Live.messages
         if (all.isEmpty()) return "אין הודעות חדשות.$calls"
         val inDrive = Assistant.get(ctx).driveMode && driveStart > 0
         val list = if (inDrive) all.filter { it.time >= driveStart }.ifEmpty { all } else all
-        val total = list.sumOf { it.count }
-        val head = when {
-            inDrive && list !== all -> "בזמן הנסיעה הגיעו ${count(total)} מ${people(list.size)}"
-            else -> "יש ${count(total)} שלא נקראו מ${people(list.size)}"
+        // קודם אנשים (מועדפים בראש), אחר כך קבוצות – רק כמה
+        val people = list.filter { !it.group }
+            .sortedByDescending { if (Favorites.isFavorite(ctx, it.sender)) 1 else 0 }
+        val groups = list.filter { it.group }
+        val parts = mutableListOf<String>()
+        if (people.isNotEmpty()) {
+            val names = people.take(4).joinToString(", ") { if (it.count > 1) "${it.sender} ${it.count}" else it.sender }
+            val more = if (people.size > 4) " ועוד ${people.size - 4}" else ""
+            parts += "מאנשים: $names$more."
         }
-        val names = list.take(5).joinToString(", ") { if (it.count > 1) "${it.sender} ${it.count}" else it.sender }
-        val more = if (list.size > 5) " ועוד ${list.size - 5}" else ""
-        val sb = StringBuilder("$head: $names$more.")
-        if (!prefs.msgPrivacy && total <= 3) {
-            for (m in list.take(3)) sb.append(" ${m.sender} כתב: ${short(m.text, 160)}.")
-        } else {
-            sb.append(" כדי לשמוע, אמור: מה כתב ${list.first().sender.substringBefore(" ב")}.")
+        if (groups.isNotEmpty()) {
+            val g = groups.sumOf { it.count }
+            parts += if (groups.size == 1) "בקבוצה ${groups.first().sender.substringAfter(" ב")}: ${count(g)}."
+            else "ועוד ${count(g)} ב-${groups.size} קבוצות."
+        }
+        val head = if (inDrive && list !== all) "בזמן הנסיעה:" else ""
+        val sb = StringBuilder(listOf(head, parts.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" "))
+        if (people.isNotEmpty()) {
+            if (!prefs.msgPrivacy && people.size <= 2) {
+                for (m in people.take(2)) sb.append(" ${m.sender} כתב: ${short(m.text, 160)}.")
+            } else {
+                sb.append(" לשמוע? אמור: מה כתב ${people.first().sender}.")
+            }
         }
         return sb.toString() + calls
     }

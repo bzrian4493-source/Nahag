@@ -100,6 +100,7 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
         /** מסיר סימני עיצוב שהמודל אולי השאיר, כדי שלא יוקראו */
         fun cleanForSpeech(s: String): String =
             s.replace(Regex("[*#_`>|~]"), " ")
+                .replace(Regex("[\\p{So}\\p{Cs}\\x{FE0F}\\x{200D}]"), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
     }
