@@ -42,6 +42,10 @@ class Assistant private constructor(private val app: Context) {
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val scope = MainScope()
 
+    init {
+        App.ctx = app
+    }
+
     var state by mutableStateOf(VoiceState.IDLE)
         private set
     var status by mutableStateOf("")

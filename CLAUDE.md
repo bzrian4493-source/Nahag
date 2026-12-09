@@ -64,7 +64,13 @@
   `Assistant.announce` לא מדבר בשעות שקטות (גם פניות סניף). `missedSummary` ("מה פספסתי" – מ-`driveStart`),
   `find(name)`, `eta()` – זמן הגעה מהתראת הניווט (שעה HH:mm או "X דק'"). כלים: missed_messages / read_message /
   reply_message (אישור) / reply_on_my_way (אישור). פקודות: `LocalCommands.messageCommand` (אחרי פניות סניף).
-  שליחה רק למי שיש ממנו התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה.
+  תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה.
+- `WhatsApp.kt` – הודעה **חדשה** בוואטסאפ לאיש קשר: `findContact` (READ_CONTACTS, מדויק→מתחיל→מכיל, נייד קודם),
+  `normalize` (05x → 9725x), `send` פותח `api.whatsapp.com/send?phone=&text=` בחבילת וואטסאפ. אם `WaSendService`
+  (AccessibilityService, `res/xml/wa_send_service.xml`, רק com.whatsapp/w4b) מופעל – לוחץ "שלח" **רק** כש-`pending`
+  (נקבע אחרי "כן", 15 שניות) ורק אם תיבת `id/entry` מכילה בדיוק את הטקסט שאושר; אחר כך מחזיר את MainActivity בנהיגה.
+  אחרת המשתמש לוחץ. כלי send_whatsapp (אישור). פקודות: "שלח הודעה/וואטסאפ לX ש…", ו"תגיד/תשלח לX ש…" כשאין
+  מ-X התראה (`sendToName`, `dropConnector`). `App.ctx` – context ל-confirmationPrompt. הגדרות: `WhatsAppSendSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
   (זמן נסיעה **בלי פקקים**). מיקום = `getLastKnownLocation` (ACCESS_COARSE_LOCATION, בלי GPS ברקע), אחרת כתובת הבית.

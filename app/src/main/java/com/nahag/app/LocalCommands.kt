@@ -18,7 +18,7 @@ object LocalCommands {
         "נווט ל ואז יעד, תפעיל מוזיקה, נגן ואז שיר או זמר, שיר הבא, תנמיך, " +
         "תזכיר לי מחר בשמונה ואז מה, מה יש לי היום, מה התזכורות שלי, " +
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
-        "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, " +
+        "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא שאני מאחר, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
@@ -252,11 +252,18 @@ object LocalCommands {
         if (t == "תקריא" || t == "תקריא את ההודעה" || t == "מה כתבו" || t == "תקריא הודעה")
             return run(ReadMessageTool, JSONObject().put("name", ""), context, confirm)
 
+        // "שלח הודעה לאמא שאני מאחר" / "תשלח וואטסאפ לדני כהן אני בדרך" → איש קשר
+        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)"), "").trim()
+        val saidWhatsApp = tw != t || t.contains("הודעה") || t.contains("הודעת")
+        if (saidWhatsApp) Regex("^(?:$NEW_VERBS)\\s+(?:הודעה\\s+|הודעת\\s+)?ל(.+)$").find(tw)?.let { m0 ->
+            return sendToName(m0.groupValues[1].trim(), context, confirm)
+        }
+
         // "תגיד לדני שאני בדרך" / "תענה לו שאני מאחר" / "תענה שאני בדרך"
-        val m = Regex("^($SEND_VERBS)(?:\\s+ל(\\S+(?:\\s+\\S+)?))?\\s+ש(.+)$").find(t) ?: return null
+        val m = Regex("^($SEND_VERBS)(?:\\s+ל(\\S+(?:\\s+\\S+)?))?\\s+ש(.+)$").find(tw) ?: return null
         val verb = m.groupValues[1]
         var name = m.groupValues[2].trim()
-        val body = m.groupValues[3].trim()
+        val body = dropConnector("ש" + m.groupValues[3].trim())
         val pronoun = name in setOf("ו", "ה", "הם", "הן", "אחרון", "אחרונה")
         if (pronoun) name = ""
         if (name.isEmpty()) {
@@ -265,16 +272,53 @@ object LocalCommands {
         } else if (name.length < 2) {
             return null // "תגיד לי ש…"
         } else if (Messages.find(name) == null) {
-            // אולי השם הוא מילה אחת והשנייה כבר חלק מהמשפט
             val first = name.substringBefore(" ")
-            if (first.length < 2 || Messages.find(first) == null) return null
-            name = first
+            if (first.length >= 2 && Messages.find(first) != null) {
+                name = first
+            } else {
+                // אין ממנו הודעה – הודעה חדשה בוואטסאפ לאיש קשר (רק "תגיד/תשלח/תכתוב", לא "תענה")
+                if (verb.contains("ענ")) return null
+                return sendToName(m.groupValues[2].trim() + " " + body, context, confirm)
+            }
         }
         val target = Messages.find(name) ?: return null
         if (target.reply == null) return "אי אפשר לענות ל${target.sender} מכאן."
         val onWay = body.startsWith("אני בדרך") || body.startsWith("אני כבר בדרך") || body == "אני מגיע" || body == "אני מגיעה"
         return if (onWay) run(OnMyWayTool, JSONObject().put("name", name), context, confirm)
         else run(ReplyMessageTool, JSONObject().put("name", name).put("text", body), context, confirm)
+    }
+
+    private val NEW_VERBS = "תשלח|תשלחי|שלח|שלחי|תכתוב|תכתבי|כתוב"
+
+    /** "שאני מאחר" → "אני מאחר", אבל "שלום" נשאר */
+    private fun dropConnector(body: String): String {
+        if (!body.startsWith("ש") || body.length < 3) return body
+        val after = body.substring(1)
+        val ok = listOf(
+            "אני", "אנחנו", "ה", "את", "אתם", "אתה", "תבוא", "תבואי", "תתקשר", "תתקשרי", "תחזור", "תחזרי", "תקנה", "תקני",
+            "תביא", "תביאי", "יש", "אין", "לא", "צריך", "כבר", "מחר", "היום", "הוא", "היא", "זה", "אגיע", "נגיע",
+            "אחזור", "אתקשר", "אאחר", "נתראה", "בסדר", "הכל", "הכול",
+        )
+        return if (ok.any { after.startsWith(it) }) after else body
+    }
+
+    /** "דני כהן שאני בדרך" / "אמא אני מאחר" → איש קשר + הודעה → send_whatsapp (עם אישור). null = לא נמצא. */
+    private suspend fun sendToName(rest: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        val words = rest.split(" ").filter { it.isNotBlank() }
+        if (words.size < 2) return null
+        if (!WhatsApp.hasContacts(context)) return "כדי לשלוח הודעה חדשה צריך לאשר גישה לאנשי קשר: הגדרות ← הודעות."
+        for (n in listOf(2, 1)) {
+            if (words.size <= n) continue
+            val name = words.take(n).joinToString(" ")
+            var body = words.drop(n).joinToString(" ")
+            // אם שני המילים הראשונות הן שם אבל המילה השנייה היא כבר "שאני…" – ננסה מילה אחת
+            if (n == 2 && words[1].startsWith("ש") && words[1].length > 2) continue
+            if (WhatsApp.findContact(context, name) == null) continue
+            body = dropConnector(body)
+            if (body.isBlank()) return "מה לכתוב ל$name?"
+            return run(SendWhatsAppTool, JSONObject().put("name", name).put("text", body), context, confirm)
+        }
+        return "לא מצאתי את ${words.first()} באנשי הקשר."
     }
 
     // ───── פתקים ורשימת קניות ─────

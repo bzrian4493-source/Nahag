@@ -54,6 +54,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -2175,6 +2177,50 @@ private fun MessageSettings(prefs: Prefs) {
         Text("בלי הקראה ובלי חלון הודעה (גם פניות סניף). ההודעות נשמרות ל\"מה פספסתי\".", fontSize = 14.sp, color = Color.LightGray)
         TimeChips("מ-", from, listOf("20:00", "21:00", "22:00", "23:00", "00:00")) { from = it; prefs.quietFrom = it }
         TimeChips("עד", to, listOf("05:00", "06:00", "07:00", "08:00", "09:00")) { to = it; prefs.quietTo = it }
+    }
+    Spacer(Modifier.height(10.dp))
+    WhatsAppSendSettings()
+}
+
+/** הודעה חדשה בוואטסאפ: אנשי קשר + שליחה אוטומטית (נגישות) */
+@Composable
+private fun WhatsAppSendSettings() {
+    val ctx = LocalContext.current
+    var contacts by remember { mutableStateOf(WhatsApp.hasContacts(ctx)) }
+    var auto by remember { mutableStateOf(WhatsApp.autoSendOn(ctx)) }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contacts = it }
+    LaunchedEffect(Unit) {
+        while (true) {
+            contacts = WhatsApp.hasContacts(ctx)
+            auto = WhatsApp.autoSendOn(ctx)
+            delay(1500)
+        }
+    }
+    Text("✉️ הודעה חדשה בוואטסאפ", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "גם למי שלא כתב לך: \"שלח הודעה לאמא שאני מאחר\", \"תכתוב בוואטסאפ לדני כהן שאני בדרך\". " +
+            "עוזי מוצא את השם באנשי הקשר, מקריא ושואל \"כן או לא?\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    if (contacts) {
+        Text("✅ גישה לאנשי קשר", fontSize = 14.sp)
+    } else {
+        OutlinedButton(onClick = { askContacts.launch(android.Manifest.permission.READ_CONTACTS) }) { Text("👤 אשר אנשי קשר") }
+    }
+    if (auto) {
+        Text("✅ שליחה אוטומטית פעילה – עוזי לוחץ \"שלח\" לבד", fontSize = 14.sp)
+    } else {
+        Text(
+            "בלי שליחה אוטומטית – וואטסאפ ייפתח עם ההודעה כתובה ותצטרך ללחוץ שלח. " +
+                "להפעלה: לחץ למטה ← \"עוזי – שליחה אוטומטית בוואטסאפ\" ← הפעל. " +
+                "אם זה אפור/חסום: \"פרטי האפליקציה\" ← ⋮ למעלה ← \"אפשר הגדרות מוגבלות\", ואז שוב.",
+            fontSize = 14.sp, color = Color.LightGray,
+        )
+        Row {
+            OutlinedButton(onClick = { WhatsApp.openAccessibilitySettings(ctx) }) { Text("🤖 הפעל שליחה אוטומטית") }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = { Hub.openAppInfo(ctx) }) { Text("פרטי האפליקציה") }
+        }
     }
 }
 
