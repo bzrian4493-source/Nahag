@@ -79,6 +79,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -1255,54 +1261,146 @@ fun DailyScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // סרגל תחתון: מיקרופון + הקלדה
-            if (busy) {
-                Text(title, fontSize = 14.sp, color = Gold, modifier = Modifier.padding(bottom = 6.dp))
-            }
+            // מיקרופון זהב + מצב
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                VoiceOrb(state, 72.dp, a.onMainButton)
-                Spacer(Modifier.width(6.dp))
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    placeholder = { Text(if (busy) title else "במה אפשר לעזור?", color = LuxMuted) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Gold.copy(alpha = 0.7f),
-                        unfocusedBorderColor = Hairline,
-                        cursorColor = Gold,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    modifier = Modifier.weight(1f),
-                )
-                if (typed.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Color(0xFFE9CE9A), Gold)))
-                            .clickable { send() },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("➤", fontSize = 18.sp, color = LuxInk) }
+                GoldOrb(state, 96.dp, a.onMainButton)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(
+                        when (state) {
+                            VoiceState.IDLE -> "לחץ ודבר"
+                            VoiceState.LISTENING -> "לחץ כדי לסיים"
+                            VoiceState.THINKING -> "לחץ כדי לבטל"
+                            VoiceState.SPEAKING -> "לחץ כדי לעצור"
+                        },
+                        fontSize = 13.sp, color = LuxMuted,
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // מעבר למצב נהיגה – קישור עדין
-            Text(
-                "🚗  מצב נהיגה",
-                fontSize = 14.sp, color = Gold, letterSpacing = 0.5.sp, textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                    .clickable(onClick = a.onToggleDrive)
-                    .padding(vertical = 12.dp),
+            Spacer(Modifier.height(10.dp))
+            // הקלדה – כפתור שליחה זהוב בתוך השדה
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                placeholder = { Text("או הקלד כאן…", color = LuxMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Gold.copy(alpha = 0.7f),
+                    unfocusedBorderColor = Gold.copy(alpha = 0.22f),
+                    cursorColor = Gold,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedContainerColor = Color(0x0AFFFFFF),
+                    unfocusedContainerColor = Color(0x0AFFFFFF),
+                ),
+                trailingIcon = {
+                    Box(
+                        Modifier
+                            .padding(end = 6.dp)
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFF0D9A8), Gold, Color(0xFFB08A4E))))
+                            .clickable { send() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        @Suppress("DEPRECATION")
+                        Icon(Icons.Filled.Send, contentDescription = "שלח", tint = LuxInk, modifier = Modifier.size(20.dp))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(10.dp))
+            // מעבר למצב נהיגה
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.16f), Gold.copy(alpha = 0.04f))))
+                    .border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                    .clickable(onClick = a.onToggleDrive)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🚗", fontSize = 26.sp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("עבור למצב נהיגה", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("נפתח אוטומטית בחיבור לבלוטוס של הרכב", fontSize = 12.sp, color = LuxMuted)
+                }
+            }
+        }
+    }
+}
+
+/** כדור זכוכית זהוב עם מיקרופון – פועם כשמקשיב, מסתובב כשחושב */
+@Composable
+private fun GoldOrb(state: VoiceState, size: Dp, onClick: () -> Unit) {
+    val inf = rememberInfiniteTransition(label = "gold")
+    val pulse by inf.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (state == VoiceState.LISTENING) 1200 else 3000, easing = LinearEasing)),
+        label = "pulse",
+    )
+    val breathe by inf.animateFloat(
+        0.97f, 1.03f,
+        infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathe",
+    )
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "spin")
+    val light = Color(0xFFF6E3B8)
+    Box(
+        Modifier.size(size).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2f
+            val core = r * 0.58f * (if (state == VoiceState.IDLE) breathe else 1f)
+            drawCircle(Brush.radialGradient(listOf(Gold.copy(alpha = 0.30f), Color.Transparent), center, r), r)
+            val strength = when (state) { VoiceState.LISTENING -> 0.8f; VoiceState.IDLE -> 0.35f; else -> 0.2f }
+            for (i in 0 until 2) {
+                val f = (pulse + i * 0.5f) % 1f
+                drawCircle(Gold.copy(alpha = (1f - f) * strength), core + (r - core) * f, style = Stroke(1.5f))
+            }
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFF3A2E1C), Color(0xFF1A140C)),
+                    center = Offset(center.x, center.y + core * 0.2f), radius = core * 1.2f,
+                ),
+                core,
+            )
+            drawCircle(
+                Brush.radialGradient(listOf(Gold.copy(alpha = 0.55f), Color.Transparent), center = Offset(center.x, center.y + core * 0.55f), radius = core),
+                core,
+            )
+            drawCircle(Brush.sweepGradient(listOf(light, Gold, Color(0xFF8C6A35), Gold, light)), core, style = Stroke(2.5f))
+            drawOval(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), startY = center.y - core * 0.9f, endY = center.y - core * 0.15f),
+                topLeft = Offset(center.x - core * 0.62f, center.y - core * 0.88f),
+                size = Size(core * 1.24f, core * 0.7f),
+            )
+            if (state == VoiceState.THINKING) {
+                drawArc(
+                    Gold, spin, 80f, false, topLeft = Offset(center.x - core - 6f, center.y - core - 6f),
+                    size = Size((core + 6f) * 2, (core + 6f) * 2), style = Stroke(3f, cap = StrokeCap.Round),
+                )
+            }
+            val w = core * 0.34f
+            val h = core * 0.62f
+            val top = center.y - core * 0.48f
+            val micColor = if (state == VoiceState.IDLE) light else Color.White
+            drawRoundRect(micColor, topLeft = Offset(center.x - w / 2, top), size = Size(w, h), cornerRadius = CornerRadius(w / 2, w / 2))
+            val arcR = w * 0.95f
+            drawArc(
+                micColor, 0f, 180f, false,
+                topLeft = Offset(center.x - arcR, top + h - arcR * 1.05f),
+                size = Size(arcR * 2, arcR * 2), style = Stroke(core * 0.07f, cap = StrokeCap.Round),
+            )
+            val stemTop = top + h + arcR * 0.95f
+            drawLine(micColor, Offset(center.x, stemTop), Offset(center.x, stemTop + core * 0.16f), core * 0.07f, StrokeCap.Round)
         }
     }
 }
@@ -1373,7 +1471,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
             )
         }
         GlanceRow(
-            "💬", "הודעות",
+            Icons.Outlined.Email, "הודעות",
             when {
                 !hasAccess -> "לחץ לאישור גישה"
                 Live.unread == 0 -> "אין חדשות"
@@ -1388,7 +1486,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
         }
         GlanceDivider()
         GlanceRow(
-            "📅", "היום",
+            Icons.Outlined.DateRange, "היום",
             when {
                 today.isNotEmpty() -> today.first() + if (today.size > 1) "  +${today.size - 1}" else ""
                 !hasCalendar -> "לחץ לחיבור היומן"
@@ -1398,7 +1496,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
         if (branch != null) {
             GlanceDivider()
             GlanceRow(
-                "🏪", "פניות סניף",
+                Icons.Outlined.Notifications, "פניות סניף",
                 if (branch.open == 0) "אין פתוחות" else "${branch.open} פתוחות" +
                     (if (branch.complaints > 0) " · ${branch.complaints} תלונות" else ""),
                 highlight = branch.complaints > 0,
@@ -1407,7 +1505,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
         }
         GlanceDivider()
         GlanceRow(
-            "🛒", "רשימות",
+            Icons.Outlined.ShoppingCart, "רשימות",
             listOfNotNull(
                 if (shop > 0) "קניות $shop" else "קניות",
                 if (notes > 0) "פתקים $notes" else null,
@@ -1415,7 +1513,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
         ) { a.onOpenLists(ListKind.SHOPPING) }
         if (track != null && track.title.isNotBlank()) {
             GlanceDivider()
-            GlanceRow("🎵", if (track.playing) "מתנגן" else "מושהה", track.title) {
+            GlanceRow(Icons.Outlined.PlayArrow, if (track.playing) "מתנגן" else "מושהה", track.title) {
                 a.onMedia(if (track.playing) Music.Action.PAUSE else Music.Action.PLAY)
             }
         }
@@ -1424,7 +1522,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
 }
 
 @Composable
-private fun GlanceRow(emoji: String, label: String, value: String, highlight: Boolean = false, onClick: () -> Unit) {
+private fun GlanceRow(icon: ImageVector, label: String, value: String, highlight: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1433,9 +1531,10 @@ private fun GlanceRow(emoji: String, label: String, value: String, highlight: Bo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(Color(0x0FFFFFFF)),
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Gold.copy(alpha = 0.08f))
+                .border(1.dp, Gold.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text(emoji, fontSize = 16.sp) }
+        ) { Icon(icon, contentDescription = label, tint = Gold, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(label, fontSize = 12.sp, color = LuxMuted)
