@@ -100,11 +100,13 @@
   אוטומטי: בחיבור לרכב 5:00–11:00 פעם ביום (`morning_on_car`, `brief_day`) במקום "מוכן לנסיעה", ואז מוזיקה.
   התראה יומית `morning_time` ("HH:mm") → `MorningReceiver` → התראה → `ACTION_MORNING` מקריא. כלים: get_weather, morning_briefing.
   "סע הביתה" / "נווט לעבודה" → הכתובות השמורות (`LocalCommands`).
+  `commuteTo(home)` + `CommuteTool` (commute_time): "זמן נסיעה לעבודה" / "כמה זמן הביתה" – פקודה מובנית ב-`dailyCommand`.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
-- `GeminiEngine.kt` – Gemini `generateContent` + function calling. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+- `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
+  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
