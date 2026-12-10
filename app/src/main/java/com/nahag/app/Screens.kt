@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
@@ -406,36 +407,62 @@ private fun NavCard(a: DashActions, modifier: Modifier = Modifier) {
             },
         )
         if (nav != null) {
+            val turn = remember(nav) { NavText.parse(nav) }
+            // פנייה הבאה – בסגנון Android Auto: חץ גדול, מרחק, הוראה, רחוב
             Row(
                 Modifier.weight(1f).fillMaxWidth().clickable(onClick = a.onOpenNav),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(104.dp)
+                        .fillMaxHeight(0.9f)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                        .widthIn(max = 128.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(NavAccent.copy(alpha = 0.16f)),
+                        .background(Brush.linearGradient(listOf(NavAccent.copy(alpha = 0.28f), NavAccent.copy(alpha = 0.08f))))
+                        .border(1.dp, NavAccent.copy(alpha = 0.45f), RoundedCornerShape(26.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     val bmp = nav.arrow
                     if (bmp != null) {
-                        Image(bmp.asImageBitmap(), contentDescription = "כיוון", modifier = Modifier.size(80.dp))
+                        Image(bmp.asImageBitmap(), contentDescription = "כיוון", modifier = Modifier.fillMaxSize(0.78f))
                     } else {
-                        ArrowGlyph(Modifier.size(64.dp), NavAccent)
+                        ArrowGlyph(Modifier.fillMaxSize(0.6f), NavAccent)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        nav.title.ifBlank { "בניווט" },
-                        fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                        maxLines = 2, lineHeight = 34.sp, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (nav.text.isNotBlank()) {
-                        Text(nav.text, fontSize = 17.sp, color = Color(0xFFD5E6F0), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (turn.distance.isNotBlank()) {
+                        Text(turn.distance, fontSize = 38.sp, fontWeight = FontWeight.Bold, color = NavAccent, maxLines = 1, lineHeight = 40.sp)
                     }
-                    if (nav.sub.isNotBlank()) {
-                        Text(nav.sub, fontSize = 15.sp, color = NavAccent, maxLines = 1, fontWeight = FontWeight.Medium)
+                    Text(
+                        turn.instruction.ifBlank { "בניווט" },
+                        fontSize = if (turn.distance.isBlank()) 28.sp else 21.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        maxLines = 2, lineHeight = if (turn.distance.isBlank()) 32.sp else 25.sp, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (turn.street.isNotBlank()) {
+                        Text(turn.street, fontSize = 16.sp, color = Color(0xFFCFC8BA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            // הגעה / זמן שנותר
+            if (turn.eta != null || turn.remain.isNotBlank()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(NavAccent.copy(alpha = 0.08f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (turn.eta != null) {
+                        Text("הגעה ", fontSize = 14.sp, color = SubText)
+                        Text(turn.eta, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (turn.remain.isNotBlank()) {
+                        Text(turn.remain, fontSize = 16.sp, color = NavAccent, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
                 }
             }

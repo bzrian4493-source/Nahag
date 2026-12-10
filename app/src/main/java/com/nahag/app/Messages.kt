@@ -254,3 +254,42 @@ object OnMyWayTool : AssistantTool {
         else "נשלח ל${m.sender}: $text."
     }
 }
+
+
+/** פירוק התראת הניווט (Waze / Google Maps) לכרטיס בסגנון Android Auto */
+object NavText {
+    data class Turn(
+        val distance: String,     // "300 מ'" / "1.2 ק"מ"
+        val instruction: String,  // "פנה ימינה לרחוב הרצל"
+        val street: String,
+        val eta: String?,         // "18:45"
+        val remain: String,       // "12 דק' · 5.3 ק"מ"
+    )
+
+    private val DIST = Regex("(\\d+(?:[.,]\\d+)?)\\s*(ק\"מ|ק״מ|קמ|km|מטר|מ'|מ׳|מ(?=\\s|$)|m\\b|ft|mi)")
+    private val MIN = Regex("(\\d+)\\s*(?:דק|min)")
+    private val HR = Regex("(\\d+)\\s*(?:שע|hr|h\\b)")
+
+    fun parse(nav: NavInfo): Turn {
+        val title = nav.title.trim()
+        val text = nav.text.trim()
+        val sub = nav.sub.trim()
+        // מרחק לפנייה: קודם בכותרת, אחר כך בטקסט
+        val dm = DIST.find(title) ?: DIST.find(text)
+        val distance = dm?.value?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+        val inTitle = dm != null && title.contains(dm.value)
+        var instruction = (if (inTitle) title.replace(dm!!.value, "") else title)
+            .replace(Regex("^[\\s·,\\-–]+|[\\s·,\\-–]+$"), "").trim()
+        var street = if (dm != null && !inTitle) text.replace(dm.value, "").replace(Regex("^[\\s·,\\-–]+|[\\s·,\\-–]+$"), "").trim() else text
+        if (instruction.isBlank()) { instruction = street; street = "" }
+        // זמן ומרחק שנותרו – בדרך כלל ב-subText ("12 דק' · 5.3 ק"מ · 18:45")
+        val rem = mutableListOf<String>()
+        val src = sub
+        val h = HR.find(src)?.groupValues?.get(1)?.toIntOrNull()
+        val m = MIN.find(src)?.groupValues?.get(1)?.toIntOrNull()
+        if (h != null && h > 0) rem += if (h == 1) "שעה" else "$h שעות"
+        if (m != null) rem += "$m דק'"
+        DIST.findAll(src).firstOrNull()?.let { rem += it.value }
+        return Turn(distance, instruction, street, Messages.eta(), rem.joinToString(" · "))
+    }
+}

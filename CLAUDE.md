@@ -34,7 +34,7 @@
 - **שני מצבים** (MainActivity בוחר לפי `assistant.driveMode`): 🚗 נהיגה = `MainScreen` (דשבורד, DriveService ברקע,
   נפתח לבד בחיבור לרכב, "היי עוזי" רק כאן) / 🏠 עוזר יומי = `DailyScreen` (ברכה לפי שעה, `assistant.history` בבועות,
   הצעות, הקלדה → `DashActions.onAsk` → `startTurn(firstText)` בלי צורך במיקרופון, כפתור "עבור למצב נהיגה").
-- `Screens.kt` – Compose: מצב נהיגה = **דשבורד נהיגה** (שחור-זהב, `GoldOrb`): `NavCard` (35%, זהב) / `ChatCard` (33%, שמפניה) /
+- `Screens.kt` – Compose: מצב נהיגה = **דשבורד נהיגה** (שחור-זהב, `GoldOrb`): `NavCard` (35%, זהב; בניווט – בסגנון Android Auto: חץ, מרחק, הוראה, רחוב + פס הגעה/נותר, מ-`NavText.parse` ב-Messages.kt) / `ChatCard` (33%, שמפניה) /
   `MusicCard` (מג'נטה, פקדים תמיד LTR) + `VoiceBar` למטה (מיקרופון קטן, מצב נהיגה, הגדרות). לרוחב: ניווט משמאל,
   וואטסאפ+מוזיקה מימין. `VoiceSheet` עולה מלמטה כשמדברים עם נהג (נשאר 7 שניות אחרי תשובה), `IncomingSheet` –
   הודעה חדשה: השמע/השב/התעלם (נעלם אחרי 25 שניות). כל הפעולות דרך `DashActions` (MainActivity).
