@@ -1692,6 +1692,8 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
         DailyHelperSettings(prefs)
         Spacer(Modifier.height(24.dp))
+        DiagSettings()
+        Spacer(Modifier.height(24.dp))
         BranchSettings(prefs)
         Spacer(Modifier.height(24.dp))
         MorningSettings(prefs, locationGranted, onRequestLocation)
@@ -2498,6 +2500,44 @@ private fun DailyHelperSettings(prefs: Prefs) {
             "שלושה כפתורים: 🎤 דבר עם עוזי, 💬 מה פספסתי, 🚗 איפה חניתי.",
         fontSize = 13.sp, color = Color.LightGray,
     )
+}
+
+// ───────────── יומן תקלות ─────────────
+
+@Composable
+private fun DiagSettings() {
+    val ctx = LocalContext.current
+    var text by remember { mutableStateOf(DiagLog.report(ctx) + "\n" + DiagLog.read().lines().takeLast(40).joinToString("\n")) }
+    Text("🧾 יומן תקלות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "עוזי רושם כאן כל שאלה (מובנה או AI וכמה זמן לקח), שגיאות וקריסות. נשמר רק בטלפון. " +
+            "כשמשהו לא עובד – לחץ \"שתף\" ושלח לי במקום צילום מסך.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text.ifBlank { "אין עדיין רישומים." },
+        fontSize = 12.sp, color = Color(0xFFD6D6DE), lineHeight = 16.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0x14FFFFFF))
+            .verticalScroll(rememberScrollState())
+            .padding(10.dp),
+    )
+    Spacer(Modifier.height(6.dp))
+    Row {
+        OutlinedButton(onClick = { DiagLog.share(ctx) }) { Text("📤 שתף") }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = {
+            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("עוזי", DiagLog.shareText(ctx)))
+            android.widget.Toast.makeText(ctx, "הועתק", android.widget.Toast.LENGTH_SHORT).show()
+        }) { Text("📋 העתק") }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = { DiagLog.clear(); text = DiagLog.report(ctx) }) { Text("נקה") }
+    }
 }
 
 // ───────────── הודעות ─────────────

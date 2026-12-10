@@ -575,6 +575,7 @@ class MicWidget : AppWidgetProvider() {
                     val ids = m.getAppWidgetIds(ComponentName(app, MicWidget::class.java))
                     if (ids.isNotEmpty()) m.updateAppWidget(ids, views(app, withBranch = false))
                 } catch (e: Exception) {
+                    DiagLog.error("ווידג'ט", e)
                 }
             }.start()
         }

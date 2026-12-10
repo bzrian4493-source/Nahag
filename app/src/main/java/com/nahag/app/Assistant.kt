@@ -44,6 +44,7 @@ class Assistant private constructor(private val app: Context) {
 
     init {
         App.ctx = app
+        DiagLog.init(app)
     }
 
     var state by mutableStateOf(VoiceState.IDLE)
@@ -318,6 +319,7 @@ class Assistant private constructor(private val app: Context) {
                 throw e
             } catch (e: Exception) {
                 val msg = friendlyError(e)
+                DiagLog.error("סבב", e)
                 error = msg
                 state = VoiceState.SPEAKING
                 speaker.speak(msg, prefs.speechRate)
@@ -337,6 +339,17 @@ class Assistant private constructor(private val app: Context) {
      * null = אין מה להגיד (למשל "עצור").
      */
     private suspend fun respond(text: String): String? {
+        val t0 = System.currentTimeMillis()
+        var route = "מובנה"
+        return try {
+            respondInner(text) { route = it }
+        } finally {
+            val sec = (System.currentTimeMillis() - t0) / 100 / 10.0
+            DiagLog.log(if (sec >= 8) "🐢" else "💬", "\"${text.take(60)}\" → $route · $sec ש'")
+        }
+    }
+
+    private suspend fun respondInner(text: String, setRoute: (String) -> Unit): String? {
         val confirm: suspend (String) -> Boolean = { prompt -> confirmByVoice(prompt) }
         LocalCommands.handle(text, app, confirm)?.let { r ->
             when (r.action) {
@@ -352,7 +365,10 @@ class Assistant private constructor(private val app: Context) {
             !prefs.aiEnabled -> LocalCommands.NOT_UNDERSTOOD
             prefs.activeKey.isBlank() -> "בשביל שאלות חופשיות צריך מפתח בינה מלאכותית בהגדרות. " + LocalCommands.HELP
             !isOnline() -> "אין אינטרנט, אז רק פקודות מובנות. " + LocalCommands.HELP
-            else -> engine.ask(userText = text, confirm = confirm, onStatus = { status = it })
+            else -> {
+                setRoute("AI (${prefs.provider})")
+                engine.ask(userText = text, confirm = confirm, onStatus = { status = it; DiagLog.log("   ↳", it) })
+            }
         }
     }
 
@@ -398,6 +414,7 @@ class Assistant private constructor(private val app: Context) {
     fun changeDriveMode(on: Boolean) {
         if (driveMode == on) return
         driveMode = on
+        DiagLog.log("🚗", if (on) "מצב נהיגה הופעל" else "מצב נהיגה כובה")
         DriveDnd.apply(app, on)
         trackJob?.cancel()
         trackJob = null
@@ -468,6 +485,7 @@ class Assistant private constructor(private val app: Context) {
                     continue
                 }
                 failures++
+                if (failures <= 3) DiagLog.log("🎤 היי עוזי", "שגיאה ${e.code}: ${e.message}")
                 wakeStatus = when (e.code) {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                         "⚠️ \"היי עוזי\" בלי אינטרנט צריך עברית אופליין – ראה הגדרות"

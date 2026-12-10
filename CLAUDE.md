@@ -121,6 +121,9 @@
 - `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
   הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
+- `DiagLog.kt` – יומן תקלות (`filesDir/diag.log`, ~400 שורות): `Assistant.respond` רושם כל שאלה → מובנה/AI + שניות
+  (🐢 מעל 8ש', סטטוס כלים של ה-AI ב-"↳"), שגיאות סבב, שגיאות "היי עוזי", מצב נהיגה, ווידג'ט, קריסות (UncaughtExceptionHandler).
+  `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
   `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
