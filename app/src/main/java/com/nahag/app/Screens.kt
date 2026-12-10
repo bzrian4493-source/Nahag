@@ -1254,13 +1254,13 @@ fun DailyScreen(
                 Spacer(Modifier.height(10.dp))
                 UpdateBanner(updateBanner, a.onUpdate)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
 
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
                 GlanceCard(hasAccess, hasCalendar, a)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(14.dp))
                 FavoritesStrip(a)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(14.dp))
                 if (history.isEmpty() && !busy && error == null) {
                     QuietSuggestions(a)
                 } else {
@@ -1452,7 +1452,7 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
             .background(LuxSurface)
             .border(1.dp, Hairline, shape),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("תמונת מצב", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             Text(
                 "סיכום ›", fontSize = 13.sp, color = Gold,
@@ -1520,11 +1520,11 @@ private fun GlanceRow(icon: ImageVector, label: String, value: String, highlight
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Gold.copy(alpha = 0.08f))
+            Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Gold.copy(alpha = 0.08f))
                 .border(1.dp, Gold.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, contentDescription = label, tint = Gold, modifier = Modifier.size(20.dp)) }
@@ -1551,7 +1551,7 @@ private fun FavoritesStrip(a: DashActions) {
     val ctx = LocalContext.current
     val favs = remember { Favorites.all(ctx) }
     Text("מועדפים", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         favs.forEach { f ->
             FavAvatar(f.label.trim().take(1), f.label) { a.onMessageFavorite(f) }
@@ -1564,20 +1564,20 @@ private fun FavoritesStrip(a: DashActions) {
 @Composable
 private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.width(70.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
-                .size(58.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(if (dim) Color.Transparent else Color(0x22D9B77E))
                 .border(1.dp, if (dim) Hairline else Gold.copy(alpha = 0.7f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(initial, fontSize = 22.sp, fontWeight = FontWeight.Light, color = if (dim) LuxMuted else Gold)
+            Text(initial, fontSize = 20.sp, fontWeight = FontWeight.Light, color = if (dim) LuxMuted else Gold)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(label, fontSize = 12.sp, color = if (dim) LuxMuted else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1589,7 +1589,7 @@ private fun QuietSuggestions(a: DashActions) {
     val list = if (evening) listOf("מה יש לי מחר?", "סיכום ערב", "מה פספסתי?", "תעיר אותי מחר בשבע")
     else listOf("מה יש לי היום?", "מה פספסתי?", "זמן נסיעה לעבודה", "מה מזג האוויר?")
     Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         list.forEach { q ->
             Text(
@@ -1598,7 +1598,7 @@ private fun QuietSuggestions(a: DashActions) {
                     .clip(RoundedCornerShape(20.dp))
                     .border(1.dp, Hairline, RoundedCornerShape(20.dp))
                     .clickable { a.onAsk(q) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
             )
             Spacer(Modifier.width(8.dp))
         }
