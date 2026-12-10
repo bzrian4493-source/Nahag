@@ -86,6 +86,7 @@ import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -183,6 +184,7 @@ class DashActions(
     val onAsk: (String) -> Unit,
     val onConnectCalendar: () -> Unit,
     val onOpenLists: (ListKind) -> Unit = {},
+    val onOpenTasks: () -> Unit = {},
     val onOpenBranch: () -> Unit = {},
     val onMorning: () -> Unit = {},
     val onMessageFavorite: (Favorite) -> Unit = {},
@@ -1497,6 +1499,20 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
             )
         }
         GlanceDivider()
+        val tv = Tasks.version
+        val tasksToday = remember(tv, minute) { Tasks.today(ctx) }
+        val openTasks = tasksToday.filter { !it.done }
+        GlanceRow(
+            Icons.Outlined.CheckCircle, "משימות היום",
+            when {
+                tasksToday.isEmpty() -> "אין משימות – לחץ להוספה"
+                openTasks.isEmpty() -> "הכל בוצע ✓ (${tasksToday.size})"
+                else -> "${tasksToday.size - openTasks.size}/${tasksToday.size} · הבאה: ${Tasks.label(openTasks.first())}"
+            },
+            highlight = openTasks.any { it.important || Tasks.overdue(it) },
+            onClick = a.onOpenTasks,
+        )
+        GlanceDivider()
         GlanceRow(
             Icons.Outlined.ShoppingCart, "רשימות",
             listOfNotNull(
@@ -1586,8 +1602,8 @@ private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onCl
 @Composable
 private fun QuietSuggestions(a: DashActions) {
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
-    val list = if (evening) listOf("מה יש לי מחר?", "סיכום ערב", "מה פספסתי?", "תעיר אותי מחר בשבע")
-    else listOf("מה יש לי היום?", "מה פספסתי?", "זמן נסיעה לעבודה", "מה מזג האוויר?")
+    val list = if (evening) listOf("מה סדר היום מחר?", "סיכום ערב", "מה נשאר לי להיום?", "מה פספסתי?")
+    else listOf("מה סדר היום?", "מה המשימות להיום?", "מה פספסתי?", "זמן נסיעה לעבודה")
     Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -2847,5 +2863,159 @@ private fun MorningSettings(prefs: Prefs, locationGranted: Boolean, onRequestLoc
     }
     if (prefs.workAddress.isBlank()) {
         Text("לזמן נסיעה לעבודה – שמור כתובת עבודה בהגדרות ← ניווט.", fontSize = 13.sp, color = Color.LightGray)
+    }
+}
+
+
+// ───────────── משימות וסדר יום ─────────────
+
+@Composable
+fun TasksScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val v = Tasks.version
+    var typed by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf(0) } // 0 היום, 1 מחר, -1 בלי תאריך
+    var important by remember { mutableStateOf(false) }
+    val today = remember(v) { Tasks.today(ctx) }
+    val tomorrow = remember(v) { Tasks.forDay(ctx, Tasks.dayKey(1)) }
+    val later = remember(v) { Tasks.later(ctx) }
+    val undated = remember(v) { Tasks.undated(ctx) }
+
+    fun add() {
+        val text = typed.trim()
+        if (text.isEmpty()) return
+        val p = Tasks.parse(text, if (target == -1) "" else Tasks.dayKey(target))
+        Tasks.add(ctx, p.text.ifBlank { text }, p.day, p.minute, p.important || important)
+        typed = ""
+        important = false
+    }
+
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LuxInk, Color(0xFF111118), Color(0xFF0C0C12))))) {
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 18.dp, vertical = 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה", tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("המשימות שלי", fontSize = 26.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    val open = today.count { !it.done }
+                    Text(
+                        if (today.isEmpty()) "אין משימות להיום" else "היום: ${today.size - open} מתוך ${today.size} בוצעו",
+                        fontSize = 13.sp, color = Gold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // הוספה
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                placeholder = { Text("משימה חדשה… (אפשר: מחר בעשר להתקשר לבנק)", color = LuxMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Gold.copy(alpha = 0.7f), unfocusedBorderColor = Gold.copy(alpha = 0.25f),
+                    cursorColor = Gold, focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                trailingIcon = {
+                    Box(
+                        Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFF0D9A8), Gold, Color(0xFFB08A4E))))
+                            .clickable { add() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("+", fontSize = 22.sp, color = LuxInk, fontWeight = FontWeight.Bold) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                for ((k, label) in listOf(0 to "היום", 1 to "מחר", -1 to "בלי תאריך")) {
+                    val sel = target == k
+                    Text(
+                        label, fontSize = 14.sp, color = if (sel) LuxInk else Color(0xFFD6D6DE),
+                        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (sel) Gold else Color.Transparent)
+                            .border(1.dp, if (sel) Gold else Hairline, RoundedCornerShape(16.dp))
+                            .clickable { target = k }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+                Text(
+                    if (important) "★ חשוב" else "☆ חשוב", fontSize = 14.sp, color = Gold,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { important = !important }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                TaskSection("היום", today, ctx)
+                TaskSection("מחר", tomorrow, ctx)
+                TaskSection("בהמשך", later, ctx, showDay = true)
+                TaskSection("בלי תאריך", undated, ctx)
+                if (today.isEmpty() && tomorrow.isEmpty() && later.isEmpty() && undated.isEmpty()) {
+                    Text(
+                        "אין עדיין משימות. אפשר להקליד למעלה, או לומר לעוזי:\n" +
+                            "\"תוסיף משימה להיום ספירת מזומן\"\n\"תוסיף משימה למחר בעשר להתקשר לבנק, חשוב\"\n" +
+                            "\"מה סדר היום?\" · \"סיימתי ספירת מזומן\" · \"תעביר את הבנק למחר\"",
+                        fontSize = 14.sp, color = LuxMuted, lineHeight = 22.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSection(title: String, list: List<Task>, ctx: android.content.Context, showDay: Boolean = false) {
+    if (list.isEmpty()) return
+    Text(title, fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp))
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(LuxSurface).border(1.dp, Hairline, shape)) {
+        list.forEachIndexed { i, t ->
+            if (i > 0) Box(Modifier.padding(start = 52.dp).fillMaxWidth().height(1.dp).background(Hairline))
+            Row(
+                Modifier.fillMaxWidth().clickable { Tasks.setDone(ctx, t.id, !t.done) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape)
+                        .background(if (t.done) Gold else Color.Transparent)
+                        .border(1.5.dp, if (t.done) Gold else Gold.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { if (t.done) Text("✓", fontSize = 15.sp, color = LuxInk, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        t.text, fontSize = 16.sp,
+                        color = if (t.done) LuxMuted else Color.White,
+                        textDecoration = if (t.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    )
+                    val meta = listOfNotNull(
+                        if (showDay) Tasks.dayName(t.day) else null,
+                        if (t.minute >= 0) Tasks.hm(t.minute) else null,
+                        if (Tasks.overdue(t)) "מאתמול" else null,
+                    )
+                    if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 12.sp, color = if (Tasks.overdue(t)) Color(0xFFFFB4A8) else Gold)
+                }
+                Text(
+                    if (t.important) "★" else "☆", fontSize = 18.sp, color = Gold,
+                    modifier = Modifier.clip(CircleShape).clickable { Tasks.toggleImportant(ctx, t.id) }.padding(6.dp),
+                )
+                if (!t.done && t.day != Tasks.dayKey(1)) {
+                    Text(
+                        "מחר", fontSize = 12.sp, color = LuxMuted,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { Tasks.moveTo(ctx, t.id, Tasks.dayKey(1)) }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                    )
+                }
+                Text(
+                    "✕", fontSize = 15.sp, color = LuxMuted,
+                    modifier = Modifier.clip(CircleShape).clickable { Tasks.remove(ctx, t.id) }.padding(6.dp),
+                )
+            }
+        }
     }
 }

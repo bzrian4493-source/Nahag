@@ -382,6 +382,7 @@ object Evening {
             SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(tomorrow.time) + "."
         parts += withContext(Dispatchers.IO) { Agenda.summary(ctx, 1) }
         weatherJob.await()?.let { parts += it }
+        Tasks.eveningLine(ctx)?.let { parts += it }
         CallsLog.missed(ctx).takeIf { it.isNotEmpty() }?.let { l ->
             parts += "היום לא ענית ל" + l.take(3).joinToString(", ") { it.name } + "."
         }
@@ -508,9 +509,14 @@ class MicWidget : AppWidgetProvider() {
             } catch (e: Exception) {
                 emptyList()
             }
+            val openTasks = Tasks.openToday(ctx)
+            val tasksText = if (openTasks.isEmpty()) null else "✓ ${openTasks.size} משימות" + " (${openTasks.first().text})"
             v.setTextViewText(
                 R.id.val_today,
-                if (today.isEmpty()) "היום פנוי" else today.first() + if (today.size > 1) "  +${today.size - 1}" else "",
+                listOfNotNull(
+                    if (today.isEmpty()) null else today.first() + if (today.size > 1) " +${today.size - 1}" else "",
+                    tasksText,
+                ).joinToString(" · ").ifBlank { "היום פנוי" },
             )
 
             // פניות סניף
@@ -550,7 +556,7 @@ class MicWidget : AppWidgetProvider() {
                 if (fav != null) pi(ctx, 3, ACTION_ASK, "שלח הודעה ל${fav.label}") else pi(ctx, 3, ACTION_LISTEN),
             )
             v.setOnClickPendingIntent(R.id.row_msgs, pi(ctx, 4, ACTION_ASK, "מה פספסתי"))
-            v.setOnClickPendingIntent(R.id.row_today, pi(ctx, 5, ACTION_ASK, "מה יש לי היום"))
+            v.setOnClickPendingIntent(R.id.row_today, pi(ctx, 5, ACTION_ASK, "מה סדר היום"))
             v.setOnClickPendingIntent(R.id.row_branch, pi(ctx, 6, ACTION_ASK, "מה הדחוף בסניף"))
             v.setOnClickPendingIntent(R.id.row_park, pi(ctx, 7, ACTION_ASK, "מי התקשר אליי"))
             v.setOnClickPendingIntent(

@@ -53,6 +53,12 @@
   פריט שסומן = done, `splitItems` מפצל "חלב ולחם וביצים"), כלים: add_to_list / get_list / remove_from_list /
   clear_list (אישור). פקודות מובנות ב-`LocalCommands.listCommand` (לפני היומן): "תוסיף X לרשימת הקניות", "צריך לקנות X",
   "קניתי X", "מה ברשימה", "תרשום פתק…", "תמחק את הרשימה". מסך `ListsScreen` (קניות/פתקים) נפתח מ-`ListsRow` בעוזר היומי.
+- `Tasks.kt` – **משימות וסדר יום** (המשתמש רוצה עוזר אישי מקצועי לניהול היום): `Task` (text, day yyyyMMdd/"" , minute, important,
+  done, reminderId) ב-`tasks_v1`; פתוחות מימים קודמים נחשבות להיום ("מאתמול"); עם שעה → גם `Reminders.add`. `Tasks.parse` (היום/מחר/
+  מחרתיים/ביום X/בלי תאריך, שעה דרך `HebrewTime`, "חשוב/דחוף"). `dayPlan` = יומן+תזכורות+משימות לפי שעה. `briefLine` נכנס ל-`Agenda.summary`
+  (בוקר / "מה יש לי היום"), `eveningLine` לסיכום הערב. כלים: add_task / list_tasks / complete_task / move_task / delete_task (אישור) / day_plan.
+  פקודות: `LocalCommands.taskCommand` (לפני תזכורות; הוספה על הטקסט עם פסיקים – כמה משימות). מסך `TasksScreen` (שורת "משימות היום"
+  ב-`GlanceCard` → `DashActions.onOpenTasks`), ווידג'ט מציג משימות בשורת "היום".
 - `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
   `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
   בדיקת חתימת BranchInbox (`CERT`); הצד שלה בודק את חתימת נהג. `BranchReceiver` – שידור `com.nahag.app.BRANCH_EVENT`

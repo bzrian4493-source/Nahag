@@ -293,8 +293,17 @@ object Agenda {
         evs.forEach { e -> parts += if (e.allDay) "${e.title}, כל היום" else "ב-${hm(e.begin)} ${e.title}" }
         rems.forEach { r -> parts += "תזכורת ב-${hm(r.at)}: ${r.text}" }
         val noCal = if (!hasCalendar(ctx)) " (היומן לא מחובר – אפשר לחבר במסך העוזר היומי)" else ""
-        return if (parts.isEmpty()) "אין לך כלום $day$noCal."
+        // משימות
+        val tasks = when (offsetDays) {
+            0 -> Tasks.briefLine(ctx)
+            1 -> Tasks.forDay(ctx, Tasks.dayKey(1)).filter { !it.done }.takeIf { it.isNotEmpty() }?.let { l ->
+                (if (l.size == 1) "משימה למחר: " else "${l.size} משימות למחר: ") + Lists.joinHe(l.take(4).map { Tasks.label(it) }) + "."
+            }
+            else -> null
+        }
+        val base = if (parts.isEmpty()) "אין לך פגישות $day$noCal."
         else "$day יש לך ${parts.size} דברים: " + parts.joinToString(". ") + "." + noCal
+        return if (tasks != null) "$base $tasks" else base
     }
 }
 

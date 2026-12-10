@@ -96,5 +96,6 @@ object Tools {
         WhatsAppCallTool, PhoneCallTool,
         MissedCallsTool, CallBackTool, AlarmTool, TimerTool, WhereParkedTool, NavToCarTool, SaveParkingTool,
         SendLocationTool, ContactNumberTool, EveningTool, CommuteTool,
+        AddTaskTool, ListTasksTool, CompleteTaskTool, MoveTaskTool, DeleteTaskTool, DayPlanTool,
     )
 }

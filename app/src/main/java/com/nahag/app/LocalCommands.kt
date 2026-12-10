@@ -21,6 +21,7 @@ object LocalCommands {
         "תוסיף חלב לרשימת הקניות, מה ברשימה, תרשום פתק ואז מה, " +
         "מה פספסתי, מה כתב ואז שם, תגיד לו שאני בדרך, שלח הודעה לאמא, שלח הודעה לאמא שאני מאחר, " +
         "תתקשר לאמא, תתקשר לאמא בוואטסאפ, שיחת וידאו עם אמא, מי התקשר אליי, תחזיר לו צלצול, " +
+        "תוסיף משימה למחר בעשר להתקשר לבנק, מה המשימות להיום, סיימתי בנק, תעביר את הבנק למחר, מה סדר היום, " +
         "תעיר אותי מחר בשש, טיימר לעשר דקות, איפה חניתי, נווט לרכב, סיכום ערב, " +
         "מה המספר של דני, תשלח לאמא את המיקום שלי, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
@@ -49,6 +50,9 @@ object LocalCommands {
         if (t.contains("שיחה חדשה") || t == "תתחיל מחדש") return Result("בסדר, מתחילים שיחה חדשה.", Action.NEW_CONVERSATION)
         if (t.contains("מה אתה יודע") || t.contains("מה את יודעת") || t == "עזרה" || t.contains("מה אפשר"))
             return Result(HELP)
+
+        // משימות וסדר יום
+        taskCommand(t, raw, context, confirm)?.let { return Result(it) }
 
         // תזכורות ויומן
         if (isReminderRequest(t)) {
@@ -312,6 +316,67 @@ object LocalCommands {
         val name = m.groupValues[1].trim()
         if (name.length < 2 || name.substringAfter(" ", "x").startsWith("ש")) return null
         return name
+    }
+
+    // ───── משימות וסדר יום ─────
+
+    private val ADD_TASK = Regex(
+        "^(?:תוסיף|תוסיפי|הוסף|תרשום|תרשמי|תכניס|תשים|רשום)(?: לי)? (?:משימה|משימות|מטלה|מטלות|למשימות|לרשימת המשימות|לסדר היום|לסדר יום)(?: חדשה| חדשות)?(?: ש)?:?\\s+(.+)$"
+    )
+    private val ADD_TASK2 = Regex("^(?:תוסיף|תוסיפי|הוסף|תרשום|תכניס|רשום)(?: לי)? (.+?) (?:למשימות|לרשימת המשימות|לסדר היום)(.*)$")
+
+    /** null = לא פקודת משימות */
+    private suspend fun taskCommand(t: String, raw: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        // הוספה: "תוסיף משימה למחר בשמונה להתקשר לבנק", "תוסיף לי משימות להיום ספירת מזומן, בנק"
+        // (על הטקסט עם הפסיקים – כדי לפצל כמה משימות)
+        val tr = raw.replace(Regex("[?!.״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+        val addText = ADD_TASK.find(tr)?.groupValues?.get(1)
+            ?: ADD_TASK2.find(tr)?.let { it.groupValues[1] + " " + it.groupValues[2] }
+            ?: Regex("^משימה(?: חדשה)?:? (.+)$").find(tr)?.groupValues?.get(1)
+        if (addText != null) {
+            // כמה משימות: מופרדות בפסיק או "וגם"; היום/שעה שנאמרו בהתחלה חלים על כולן
+            val first = Tasks.parse(addText)
+            val parts = first.text.split(Regex("\\s*[,،;]\\s*|\\s+וגם\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return "מה המשימה?"
+            val added = parts.map { p -> Tasks.add(context, p, first.day, if (parts.size == 1) first.minute else -1, first.important) }
+            val where = Tasks.dayName(first.day).let { if (it == "בלי תאריך") "לרשימה (בלי תאריך)" else "ל$it" }
+            return if (added.size == 1) "הוספתי $where: ${Tasks.label(added[0])}." + (if (added[0].reminderId != 0) " אזכיר לך בזמן." else "")
+            else "הוספתי $where ${added.size} משימות: ${Lists.joinHe(added.map { it.text })}."
+        }
+
+        // סדר יום
+        if (t.contains("סדר יום") || t.contains("סדר היום") || t.contains("מה התוכנית") || t.contains("מה התכנית") ||
+            t.contains("תכנן לי את") || t.contains("איך נראה היום") || t.contains("איך נראה מחר")
+        ) return run(DayPlanTool, JSONObject().put("day", if (t.contains("מחר")) "מחר" else "היום"), context, confirm)
+
+        // רשימה
+        if (t.contains("משימות") && (t.startsWith("מה") || t.startsWith("אילו") || t.startsWith("איזה") || t.startsWith("תקריא") || t == "משימות" || t.startsWith("כמה")) ||
+            t.contains("מה נשאר לי") || t.contains("מה נשאר להיום") || t.contains("מה נשאר לעשות") || t.contains("מה יש לי לעשות")
+        ) return run(ListTasksTool, JSONObject().put("day", if (t.contains("מחר")) "מחר" else if (t.contains("כל המשימות")) "הכל" else "היום"), context, confirm)
+
+        // בוצע: "סיימתי ספירת מזומן", "תסמן את הבנק כבוצע"
+        Regex("^(?:סיימתי|עשיתי|ביצעתי|גמרתי|בוצע|בוצעה|תסמן(?: את)?|סמן(?: את)?)(?: עם)? (.+?)(?: כבוצע| כבוצעה| כגמור| בוצע)?$").find(t)?.let { m ->
+            val q = m.groupValues[1].trim()
+            if (Tasks.find(context, q) == null) return null
+            return run(CompleteTaskTool, JSONObject().put("query", q), context, confirm)
+        }
+
+        // העברה: "תעביר את הבנק למחר", "תדחה את ספירת מזומן ליום חמישי"
+        Regex("^(?:תעביר|העבר|תדחה|דחה|תזיז|תדחי)(?: את)? (?:המשימה )?(.+?) (?:ל|אל )(מחרתיים|מחר|היום|יום \\S+|ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)$").find(t)?.let { m ->
+            val q = m.groupValues[1].trim()
+            if (Tasks.find(context, q) == null) return null
+            val w = m.groupValues[2].let { if (it.startsWith("יום")) "ב$it" else if (it in setOf("מחר", "מחרתיים", "היום")) it else "ביום $it" }
+            return run(MoveTaskTool, JSONObject().put("query", q).put("when", w), context, confirm)
+        }
+
+        // מחיקה: "תמחק את המשימה בנק"
+        Regex("^(?:תמחק|מחק|תוריד|הורד)(?: את)? (?:ה)?משימה (.+)$").find(t)?.let { m ->
+            return run(DeleteTaskTool, JSONObject().put("query", m.groupValues[1].trim()), context, confirm)
+        }
+        Regex("^(?:תמחק|מחק|תוריד|הורד)(?: את)? (.+?) מ(?:ה)?משימות$").find(t)?.let { m ->
+            return run(DeleteTaskTool, JSONObject().put("query", m.groupValues[1].trim()), context, confirm)
+        }
+        return null
     }
 
     // ───── עוזר יומי ─────

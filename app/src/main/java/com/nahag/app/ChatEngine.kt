@@ -71,6 +71,9 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
               reply_message (תשובה למי ששלח), reply_on_my_way ("תגיד לדני שאני בדרך" – כולל זמן הגעה מהניווט).
               הודעה חדשה בוואטסאפ למי שלא כתב עכשיו (לפי אנשי הקשר): send_whatsapp. name יכול להיות כינוי של מועדף
               ("אמא", "אשתי") – העבר אותו כמו שנאמר.
+            - משימות וסדר יום (אתה עוזר אישי מקצועי – עזור לו לנהל את היום): add_task (כמה משימות = כמה קריאות),
+              list_tasks, complete_task, move_task, delete_task (אישור), day_plan (פגישות+תזכורות+משימות לפי שעה).
+              כשמבקשים לתכנן את היום – קרא day_plan והצע סדר עדיפויות קצר.
             - יומיום: missed_calls ("מי התקשר"), call_back ("תחזיר לו צלצול", אישור), set_alarm (שעה 0-23; בלי בוקר/ערב = בוקר),
               set_timer (בשניות), where_parked / navigate_to_car / save_parking, send_location (אישור), contact_number,
               evening_summary ("סיכום ערב", "מה מחכה לי מחר").
