@@ -171,10 +171,15 @@ object Morning {
     }
 
     /** "לעבודה בערך 25 דקות נסיעה (בלי פקקים)". null = אין כתובת / כבר שם / אין חיבור */
-    fun commute(ctx: Context): String? {
-        val work = geocode(ctx, Prefs(ctx).workAddress) ?: return null
-        val from = lastLocation(ctx) ?: geocode(ctx, Prefs(ctx).homeAddress) ?: return null
-        if (distKm(from, work) < 1.5) return null
+    fun commute(ctx: Context): String? = commuteTo(ctx, home = false)
+
+    /** זמן נסיעה מהמיקום הנוכחי לעבודה / הביתה (OSRM, חינם, בלי פקקים). null = אין כתובת / כבר שם / אין חיבור */
+    fun commuteTo(ctx: Context, home: Boolean): String? {
+        val prefs = Prefs(ctx)
+        val work = geocode(ctx, if (home) prefs.homeAddress else prefs.workAddress) ?: return null
+        val from = lastLocation(ctx) ?: (if (home) geocode(ctx, prefs.workAddress) else geocode(ctx, prefs.homeAddress)) ?: return null
+        if (distKm(from, work) < 1.5) return if (home) "אתה כבר ליד הבית." else "אתה כבר ליד העבודה."
+        val where = if (home) "הביתה" else "לעבודה"
         return try {
             val o = JSONObject(get(
                 "https://router.project-osrm.org/route/v1/driving/" +
@@ -183,7 +188,7 @@ object Morning {
             val sec = o.getJSONArray("routes").getJSONObject(0).getDouble("duration")
             val min = Math.max(1, Math.round(sec / 60.0).toInt())
             val t = if (min < 60) "$min דקות" else "${min / 60} שעות ו-${min % 60} דקות"
-            "לעבודה בערך $t נסיעה, בלי פקקים. לפקקים אמור: סע לעבודה."
+            "$where בערך $t נסיעה, בלי פקקים. לזמן עם פקקים אמור: סע ${if (home) "הביתה" else "לעבודה"}."
         } catch (e: Exception) {
             null
         }
@@ -346,5 +351,24 @@ object MorningTool : AssistantTool {
         val t = Morning.build(context)
         Morning.markBriefed(context)
         return t
+    }
+}
+
+
+/** "זמן נסיעה לעבודה" / "כמה זמן הביתה" – בלי בינה מלאכותית, מהיר */
+object CommuteTool : AssistantTool {
+    override val name = "commute_time"
+    override val description = "זמן נסיעה משוער מהמיקום הנוכחי לעבודה או הביתה (בלי פקקים)."
+    override val inputSchema: JSONObject = JSONObject().put("type", "object").put(
+        "properties", JSONObject().put("to", JSONObject().put("type", "string").put("enum", org.json.JSONArray().put("work").put("home"))),
+    )
+    override fun statusText(input: JSONObject) = "מחשב זמן נסיעה…"
+    override suspend fun run(input: JSONObject, context: Context): String {
+        val home = input.optString("to") == "home"
+        val p = Prefs(context)
+        if ((if (home) p.homeAddress else p.workAddress).isBlank())
+            return "עוד לא שמרתי כתובת ${if (home) "בית" else "עבודה"}. אפשר להוסיף בהגדרות."
+        return withContext(Dispatchers.IO) { withTimeoutOrNull(9000) { Morning.commuteTo(context, home) } }
+            ?: "לא הצלחתי לחשב עכשיו. אמור: סע ${if (home) "הביתה" else "לעבודה"}, ו-Waze יראה את הזמן עם פקקים."
     }
 }

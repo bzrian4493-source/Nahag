@@ -369,6 +369,14 @@ object LocalCommands {
         if (t in setOf("חניתי כאן", "חניתי פה", "תשמור חניה", "תשמור חנייה", "תשמור איפה חניתי", "תזכור איפה חניתי", "תזכור שחניתי כאן"))
             return run(SaveParkingTool, JSONObject(), context, confirm)
 
+        // זמן נסיעה – בלי AI
+        if (Regex("(?:זמן נסיעה|כמה זמן (?:נסיעה )?|מתי אגיע|תוך כמה זמן אגיע|כמה זמן לוקח להגיע) ?(?:ל|אל )?(?:ה)?(עבודה|בית|הביתה)").containsMatchIn(t) ||
+            t.contains("כמה זמן לעבודה") || t.contains("כמה זמן הביתה")
+        ) {
+            val home = t.contains("בית")
+            return run(CommuteTool, JSONObject().put("to", if (home) "home" else "work"), context, confirm)
+        }
+
         // סיכום ערב
         if (t.contains("סיכום ערב") || t.contains("סיכום לילה") || t.contains("מה מחכה לי מחר") || t == "לילה טוב" || t == "מה מחר")
             return run(EveningTool, JSONObject(), context, confirm)

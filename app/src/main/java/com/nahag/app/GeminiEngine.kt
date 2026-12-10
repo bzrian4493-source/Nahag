@@ -68,19 +68,29 @@ class GeminiEngine(
         }
     }
 
+    /** לבטל "חשיבה" של המודל (מהיר בהרבה). נכבה לבד אם המודל לא תומך */
+    @Volatile
+    private var noThinking = true
+
     /** מחזיר את ה-content של המועמד הראשון */
     private fun send(): JSONObject {
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
             .put("contents", JSONArray(history))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations())))
-            .put("generationConfig", JSONObject().put("maxOutputTokens", 1024))
+            .put(
+                "generationConfig",
+                JSONObject().put("maxOutputTokens", 1024).apply {
+                    // בלי "חשיבה" – תשובה מהירה. אם המודל לא תומך – שולחים שוב בלי (noThinking = false)
+                    if (noThinking) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                },
+            )
 
         val m = URLEncoder.encode(model().trim(), "UTF-8")
         val conn = (URL("$BASE/$m:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 60_000
+            connectTimeout = 10_000
+            readTimeout = 30_000
             doOutput = true
             setRequestProperty("content-type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey())
@@ -90,6 +100,10 @@ class GeminiEngine(
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code == 400 && noThinking && text.contains("thinking", ignoreCase = true)) {
+                noThinking = false
+                return send()
+            }
             if (code !in 200..299) throw GeminiApiException(errorMessage(code, text))
             val json = JSONObject(text)
             val cand = json.optJSONArray("candidates")?.optJSONObject(0)
