@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
         overlayGranted = Settings.canDrawOverlays(this)
         hasAccess = Hub.hasAccess(this)
         calendarGranted = Agenda.hasCalendar(this)
+        MicWidget.refresh(this, force = true)
         locationGranted = Morning.hasLocation(this)
     }
 

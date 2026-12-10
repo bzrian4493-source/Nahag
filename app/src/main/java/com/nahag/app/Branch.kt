@@ -116,6 +116,7 @@ object Branch {
             )
         }
         withContext(Dispatchers.Main) { summary = s }
+        MicWidget.refresh(ctx)
         return s
     }
 

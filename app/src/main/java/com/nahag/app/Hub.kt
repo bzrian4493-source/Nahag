@@ -226,8 +226,10 @@ class NahagNotificationListener : NotificationListenerService() {
         val all = all()
         val apps = Hub.chatApps(this)
         val chats = all.filter { it.packageName in apps }.mapNotNull(::parseChat).sortedByDescending { it.time }
+        val changed = Live.unread != chats.sumOf { it.count }
         Live.messages = chats
         Live.unread = chats.sumOf { it.count }
+        if (changed) MicWidget.refresh(this)
         Live.nav = all.filter { it.packageName in Hub.NAV_APPS && isNavigation(it) }
             .maxByOrNull { it.postTime }
             ?.let(::parseNav)

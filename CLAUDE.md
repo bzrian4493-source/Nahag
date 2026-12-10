@@ -89,8 +89,10 @@
   contact_number / evening_summary (`Evening.build`; "סיכום" אחרי 17:00 וכפתור הסיכום = ערב). `Places`: מיקום אחרון
   (ACCESS_FINE_LOCATION, בלי GPS ברקע), `track` כל 30 שניות בנהיגה (`Assistant.trackJob`), `onCarDisconnected` מ-
   `CarBluetoothReceiver` → `parked`; כתובת מ-Nominatim (`Morning.get`). `DriveDnd` (`drive_dnd`): בנהיגה
-  `requestInterruptionFilter(PRIORITY)` דרך ה-listener, ביציאה מחזיר (רק אם היה ALL). `MicWidget` (layout `widget_mic`,
-  `xml/widget_info`): 🎤 → `ACTION_LISTEN`, 💬/🚗 → `ACTION_ASK` + text → `startTurn`. פקודות: `LocalCommands.dailyCommand`.
+  `requestInterruptionFilter(PRIORITY)` דרך ה-listener, ביציאה מחזיר (רק אם היה ALL). `MicWidget` (layout `widget_mic`, 4×3, שחור-זהב,
+  `xml/widget_info`): כותרת + שורות הודעות/היום/סניף/חניה+שיחות (לחיצה = `ACTION_ASK` עם שאלה) + 🎤 → `ACTION_LISTEN`,
+  💬/🚗 → `ACTION_ASK`. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
+  חניה, `MainActivity.onResume`; `onUpdate` (כל 30 דק') גם מרענן את פניות הסניף. פקודות: `LocalCommands.dailyCommand`.
   הגדרות: `DailyHelperSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
