@@ -18,8 +18,8 @@ object Messages {
 
     /** אפליקציות הודעות מוכרות: חבילה → שם */
     val KNOWN = listOf(
-        "com.whatsapp" to "וואטסאפ",
         "com.whatsapp.w4b" to "וואטסאפ עסקי",
+        "com.whatsapp" to "וואטסאפ",
         "com.google.android.apps.messaging" to "הודעות SMS (Google)",
         "com.samsung.android.messaging" to "הודעות SMS (סמסונג)",
         "org.telegram.messenger" to "טלגרם",
@@ -114,7 +114,7 @@ object Messages {
         val list = if (inDrive) all.filter { it.time >= driveStart }.ifEmpty { all } else all
         // קודם אנשים (מועדפים בראש), אחר כך קבוצות – רק כמה
         val people = list.filter { !it.group }
-            .sortedByDescending { if (Favorites.isFavorite(ctx, it.sender)) 1 else 0 }
+            .sortedByDescending { (if (Favorites.isFavorite(ctx, it.sender)) 2 else 0) + (if (it.pkg == "com.whatsapp.w4b") 1 else 0) }
         val groups = list.filter { it.group }
         val parts = mutableListOf<String>()
         if (people.isNotEmpty()) {

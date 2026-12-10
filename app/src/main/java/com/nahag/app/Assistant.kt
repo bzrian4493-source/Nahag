@@ -45,6 +45,7 @@ class Assistant private constructor(private val app: Context) {
     init {
         App.ctx = app
         DiagLog.init(app)
+        WhatsApp.ensureBusinessShown(app)
     }
 
     var state by mutableStateOf(VoiceState.IDLE)
@@ -419,8 +420,8 @@ class Assistant private constructor(private val app: Context) {
         trackJob?.cancel()
         trackJob = null
         if (on) {
-            // מיקום אחרון בזמן נסיעה – ל"איפה חניתי?"
-            trackJob = scope.launch {
+            // מיקום אחרון בזמן נסיעה – ל"איפה חניתי?" (רק אם הופעל בהגדרות)
+            if (prefs.trackParking) trackJob = scope.launch {
                 while (true) {
                     try { Places.track(app) } catch (e: Exception) { }
                     delay(30_000)
@@ -472,6 +473,11 @@ class Assistant private constructor(private val app: Context) {
                 delay(3000)
                 continue
             }
+            if (prefs.wakeOnlyCharging && !Power.charging(app)) {
+                wakeStatus = "🔋 \"היי עוזי\" רק בטעינה – לחץ על המיקרופון"
+                delay(10_000)
+                continue
+            }
             wakeStatus = "😴 ישן – אמור \"היי עוזי\""
             val started = System.currentTimeMillis()
             val text = try {
@@ -495,6 +501,7 @@ class Assistant private constructor(private val app: Context) {
                 continue
             } finally {
                 muteBeep(false)
+                Power.addListening(app, System.currentTimeMillis() - started)
             }
             if (text == null) {
                 // נגמר מהר בלי דיבור (רעש ברכב) – לא להתחיל מחדש כל שנייה

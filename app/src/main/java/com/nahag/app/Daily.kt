@@ -581,3 +581,42 @@ class MicWidget : AppWidgetProvider() {
         }
     }
 }
+
+
+/** סוללה: האם בטעינה, וכמה דקות "היי עוזי" הקשיב היום (הדבר שהכי צורך סוללה בעוזי) */
+object Power {
+    fun charging(ctx: Context): Boolean {
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return true
+        return bm.isCharging
+    }
+
+    fun level(ctx: Context): Int =
+        ctx.getSystemService(android.os.BatteryManager::class.java)
+            ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+
+    private fun key() = "listen_" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
+    fun addListening(ctx: Context, ms: Long) {
+        if (ms <= 0) return
+        val sp = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
+        sp.edit().putLong(key(), sp.getLong(key(), 0) + ms).apply()
+    }
+
+    fun listeningMinutesToday(ctx: Context): Int =
+        (ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).getLong(key(), 0) / 60_000).toInt()
+
+    /** פותח את דף הסוללה של עוזי בהגדרות הטלפון */
+    fun openAppBattery(ctx: Context) {
+        val tries = listOf(
+            Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL").setData(Uri.parse("package:" + ctx.packageName)),
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+        )
+        for (i in tries) {
+            try {
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: Exception) {
+            }
+        }
+    }
+}

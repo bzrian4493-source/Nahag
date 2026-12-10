@@ -50,12 +50,30 @@ object WhatsApp {
     fun hasContacts(ctx: Context) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    fun installedPkg(ctx: Context): String? = PKGS.firstOrNull {
-        try {
-            ctx.packageManager.getPackageInfo(it, 0)
-            true
-        } catch (e: PackageManager.NameNotFoundException) {
-            false
+    private fun isInstalled(ctx: Context, pkg: String) = try {
+        ctx.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** וואטסאפ לשליחה/שיחות: לפי ההגדרה, ברירת מחדל וואטסאפ עסקי (המשתמש עובד בעיקר עליו) */
+    fun installedPkg(ctx: Context): String? {
+        val order = when (Prefs(ctx).waApp) {
+            "wa" -> listOf("com.whatsapp", "com.whatsapp.w4b")
+            else -> listOf("com.whatsapp.w4b", "com.whatsapp")
+        }
+        return order.firstOrNull { isInstalled(ctx, it) }
+    }
+
+    /** וואטסאפ עסקי תמיד בין האפליקציות שמוצגות ומוקראות (פעם אחת, למי שבחר קודם בלי) */
+    fun ensureBusinessShown(ctx: Context) {
+        val sp = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
+        if (sp.getBoolean("w4b_added", false)) return
+        sp.edit().putBoolean("w4b_added", true).apply()
+        if (isInstalled(ctx, "com.whatsapp.w4b")) {
+            val p = Prefs(ctx)
+            p.chatApps = p.chatApps + "com.whatsapp.w4b"
         }
     }
 

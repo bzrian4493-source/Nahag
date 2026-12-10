@@ -2486,6 +2486,8 @@ private fun DailyHelperSettings(prefs: Prefs) {
             "אפשר גם לומר: \"חניתי כאן\".",
         fontSize = 13.sp, color = Color.LightGray,
     )
+    var track by remember { mutableStateOf(prefs.trackParking) }
+    SwitchRow("לשמור איפה חניתי (מיקום בנסיעה)", track) { track = it; prefs.trackParking = it }
     Spacer(Modifier.height(6.dp))
     SwitchRow("נא לא להפריע אוטומטי בנהיגה", dnd) { dnd = it; prefs.setBool("drive_dnd", it) }
     Text(
@@ -2493,6 +2495,19 @@ private fun DailyHelperSettings(prefs: Prefs) {
             "ביציאה מהרכב – חוזר לרגיל. צריך גישה להתראות (כבר אישרת לוואטסאפ).",
         fontSize = 13.sp, color = Color.LightGray,
     )
+    Spacer(Modifier.height(6.dp))
+    // סוללה
+    var onlyCharging by remember { mutableStateOf(prefs.wakeOnlyCharging) }
+    val mins = remember { Power.listeningMinutesToday(ctx) }
+    val level = remember { Power.level(ctx) }
+    Text("🔋 סוללה", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "היום \"היי עוזי\" הקשיב $mins דקות" + (if (level >= 0) " · סוללה $level%" else "") +
+            ". זה מה שהכי צורך סוללה בעוזי, ורק במצב נהיגה. מחוץ לרכב עוזי כמעט לא עושה כלום ברקע.",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
+    SwitchRow("\"היי עוזי\" רק כשהטלפון בטעינה", onlyCharging) { onlyCharging = it; prefs.wakeOnlyCharging = it }
+    OutlinedButton(onClick = { Power.openAppBattery(ctx) }) { Text("📊 כמה סוללה עוזי לקח (הגדרות הטלפון)") }
     Spacer(Modifier.height(6.dp))
     Text("📱 ווידג'ט במסך הבית", fontSize = 16.sp, fontWeight = FontWeight.Bold)
     Text(
@@ -2690,6 +2705,22 @@ private fun WhatsAppSendSettings() {
         }
     }
     Text("✉️ הודעה חדשה בוואטסאפ", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    var waApp by remember { mutableStateOf(Prefs(ctx).waApp) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("שליחה ושיחות דרך:", fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
+        for ((key, label) in listOf("" to "💼 עסקי", "wa" to "💬 רגיל")) {
+            val sel = waApp == key || (key == "" && waApp == "w4b")
+            Text(
+                label, fontSize = 14.sp, color = if (sel) Color.Black else Color.White,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (sel) ChatAccent else Color(0x22FFFFFF))
+                    .clickable { waApp = key; Prefs(ctx).waApp = key }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
     Text(
         "גם למי שלא כתב לך: \"שלח הודעה לאמא שאני מאחר\", \"תכתוב בוואטסאפ לדני כהן שאני בדרך\". " +
             "עוזי מוצא את השם באנשי הקשר, מקריא ושואל \"כן או לא?\".",

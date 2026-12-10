@@ -69,6 +69,8 @@
   תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה, `ChatMsg.group` = קבוצה (לא מוקראת בנהיגה אלא אם
   מועדף; ב"מה פספסתי" אנשים קודם וקבוצות כמספר). `cleanName` מסיר אימוג'י ו"(N הודעות)"; `Speaker.cleanForSpeech` מסיר אימוג'י.
 - `WhatsApp.kt` – הודעה **חדשה** בוואטסאפ לאיש קשר: `findContact` (READ_CONTACTS, מדויק→מתחיל→מכיל, נייד קודם),
+  **וואטסאפ עסקי במרכז** (המשתמש עובד בעיקר עליו): `installedPkg` מעדיף w4b (`wa_app`: ""/w4b = עסקי, "wa" = רגיל),
+  `ensureBusinessShown` מוסיף w4b ל-`chat_apps` פעם אחת, "מה פספסתי" ממיין מועדפים ואז עסקי. "בוואטסאפ עסקי" מזוהה בפקודות.
   `normalize` (05x → 9725x), `send` פותח `api.whatsapp.com/send?phone=&text=` בחבילת וואטסאפ. אם `WaSendService`
   (AccessibilityService, `res/xml/wa_send_service.xml`, רק com.whatsapp/w4b) מופעל – לוחץ "שלח" **רק** כש-`pending`
   (נקבע אחרי "כן", 15 שניות) ורק אם תיבת `id/entry` מכילה בדיוק את הטקסט שאושר; אחר כך מחזיר את MainActivity בנהיגה.
@@ -93,7 +95,8 @@
   `xml/widget_info`): כותרת + שורות הודעות/היום/סניף/שיחות שלא נענו (לחיצה = `ACTION_ASK` עם שאלה) + 🎤 → `ACTION_LISTEN`,
   💬 → `ACTION_ASK`, כפתור שלישי = המועדף הראשון ("שלח הודעה לX" → הכתבה). חניה לא חשובה למשתמש – לא בווידג'ט/הצעות. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
   חניה, `MainActivity.onResume`; `onUpdate` (כל 30 דק') גם מרענן את פניות הסניף. פקודות: `LocalCommands.dailyCommand`.
-  הגדרות: `DailyHelperSettings`.
+  `Power`: `charging`, `level`, דקות הקשבה של "היי עוזי" ביום (`listen_yyyyMMdd`), `openAppBattery`. חיסכון: `track_parking`
+  (ברירת מחדל כבוי – בלי מעקב מיקום ושמירת חניה), `wake_charging` ("היי עוזי" רק בטעינה). הגדרות: `DailyHelperSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,
   קניות). הכל חינם בלי מפתח: Open-Meteo (מזג אוויר), Nominatim (כתובת→קואורדינטות, נשמר ב-`geo|כתובת`), OSRM
   (זמן נסיעה **בלי פקקים**). מיקום = `getLastKnownLocation` (ACCESS_COARSE_LOCATION, בלי GPS ברקע), אחרת כתובת הבית.

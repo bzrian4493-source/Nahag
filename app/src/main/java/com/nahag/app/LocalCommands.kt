@@ -264,7 +264,7 @@ object LocalCommands {
             return run(ReadMessageTool, JSONObject().put("name", ""), context, confirm)
 
         // "שלח הודעה לאמא שאני מאחר" / "תשלח וואטסאפ לדני כהן אני בדרך" → איש קשר
-        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)"), "").trim()
+        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?:\\s+(?:עסקי|ביזנס))?(?=\\s|$)"), "").trim()
         val saidWhatsApp = tw != t || t.contains("הודעה") || t.contains("הודעת")
         if (saidWhatsApp) Regex("^(?:$NEW_VERBS)\\s+(?:הודעה\\s+|הודעת\\s+)?ל(.+)$").find(tw)?.let { m0 ->
             return sendToName(m0.groupValues[1].trim(), context, confirm)
@@ -303,7 +303,7 @@ object LocalCommands {
 
     /** "שלח הודעה לאמא" / "תכתוב לדני בוואטסאפ" (בלי תוכן) → שם, כדי לשאול "מה לכתוב?" */
     private fun dictateTarget(t: String, context: Context): String? {
-        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)"), "").trim()
+        val tw = t.replace(Regex("\\s+(?:ב|ל)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?:\\s+(?:עסקי|ביזנס))?(?=\\s|$)"), "").trim()
         val m = Regex("^(?:$NEW_VERBS)\\s+(?:הודעה\\s+|הודעת\\s+)?ל(\\S+(?:\\s+\\S+)?)$").find(tw) ?: return null
         if (tw == t && !t.contains("הודעה") && !t.contains("הודעת")) {
             // "תכתוב לדני" בלי "הודעה"/"וואטסאפ" – רק אם זה מועדף
@@ -397,7 +397,7 @@ object LocalCommands {
 
     // ───── שיחות ─────
 
-    private val WA_WORDS = Regex("\\s+(?:ב|דרך |דרך ה|ב)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?=\\s|$)")
+    private val WA_WORDS = Regex("\\s+(?:ב|דרך |דרך ה|ב)?(?:וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|וטסאפ|ואטסאפ)(?:\\s+(?:עסקי|ביזנס))?(?=\\s|$)")
     private val VIDEO_WORDS = Regex("\\s+(?:ב)?(?:שיחת )?(?:וידאו|וידיאו|ווידאו|ווידיאו)(?=\\s|$)")
 
     /** "תתקשר לאמא" (טלפון) / "תתקשר לאמא בוואטסאפ" / "שיחת וידאו עם דני". null = לא פקודת שיחה. */

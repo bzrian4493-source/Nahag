@@ -59,6 +59,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_MEDIA, true)
         set(v) = sp.edit().putBoolean(KEY_MEDIA, v).apply()
 
+    /** שמירת מיקום בזמן נסיעה ל"איפה חניתי?" (ברירת מחדל כבוי – חוסך סוללה) */
+    var trackParking: Boolean
+        get() = sp.getBoolean("track_parking", false)
+        set(v) = sp.edit().putBoolean("track_parking", v).apply()
+
+    /** "היי עוזי" רק כשהטלפון בטעינה (חוסך סוללה) */
+    var wakeOnlyCharging: Boolean
+        get() = sp.getBoolean("wake_charging", false)
+        set(v) = sp.edit().putBoolean("wake_charging", v).apply()
+
+    /** איזה וואטסאפ לשליחה ושיחות: "w4b" עסקי / "wa" רגיל / "" אוטומטי (עסקי אם מותקן) */
+    var waApp: String
+        get() = str("wa_app", "")
+        set(v) = put("wa_app", v)
+
     /** בלי צליל "ביפ" בזמן ההמתנה ל"היי עוזי" */
     var quietWake: Boolean
         get() = sp.getBoolean("quiet_wake", true)
