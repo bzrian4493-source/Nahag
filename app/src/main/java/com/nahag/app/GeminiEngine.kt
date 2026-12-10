@@ -85,14 +85,15 @@ class GeminiEngine(
         for ((i, m) in chain.withIndex()) {
             for (attempt in 0..1) {
                 try {
-                    val c = sendWith(m)
+                    val c = sendWith(m, fallback = i > 0)
                     if (i > 0 || attempt > 0) DiagLog.log("✅ Gemini", "הצליח עם $m (ניסיון ${attempt + 1})")
                     return c
                 } catch (e: GeminiBusy) {
                     last = e
                     DiagLog.log("⚠️ Gemini", "$m → ${e.code} ${e.detail.take(120)}")
-                    if (e.code == 429 || attempt == 1) break
-                    Thread.sleep(1500)
+                    // 503 עם המודל הראשי – ישר לגיבוי (לא לחכות שוב 20 שניות)
+                    if (e.code == 429 || e.code == 400 || attempt == 1 || i == 0) break
+                    Thread.sleep(1000)
                 }
             }
         }
@@ -100,10 +101,29 @@ class GeminiEngine(
     }
 
     /** מחזיר את ה-content של המועמד הראשון */
-    private fun sendWith(modelName: String): JSONObject {
+    /** מודל גיבוי: בלי thoughtSignature/thought של מודל אחר (אחרת 400 "invalid argument") */
+    private fun cleanContents(): JSONArray {
+        val out = JSONArray()
+        for (c in history) {
+            val copy = JSONObject(c.toString())
+            val parts = copy.optJSONArray("parts") ?: JSONArray()
+            val np = JSONArray()
+            for (i in 0 until parts.length()) {
+                val p = parts.optJSONObject(i) ?: continue
+                if (p.optBoolean("thought", false)) continue
+                p.remove("thoughtSignature")
+                p.remove("thought_signature")
+                if (p.length() > 0) np.put(p)
+            }
+            if (np.length() > 0) out.put(copy.put("parts", np))
+        }
+        return out
+    }
+
+    private fun sendWith(modelName: String, fallback: Boolean = false): JSONObject {
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
-            .put("contents", JSONArray(history))
+            .put("contents", if (fallback) cleanContents() else JSONArray(history))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations())))
             .put(
                 "generationConfig",
@@ -129,7 +149,11 @@ class GeminiEngine(
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             if (code == 400 && noThinking && text.contains("thinking", ignoreCase = true)) {
                 noThinking = false
-                return sendWith(modelName)
+                return sendWith(modelName, fallback)
+            }
+            if (code == 400 && fallback) {
+                // מודל הגיבוי לא קיבל את הבקשה – לנסות את הבא
+                throw GeminiBusy(code, errorMessage(code, text), text.take(160))
             }
             if (code == 429 || code >= 500) {
                 val detail = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("")

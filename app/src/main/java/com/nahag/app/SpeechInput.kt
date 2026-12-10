@@ -136,6 +136,9 @@ class SpeechInput(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 // בלי אינטרנט: זיהוי על המכשיר (צריך חבילת עברית אופליין מורדת)
                 if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                // לסיים מהר אחרי שמפסיקים לדבר (לא להמשיך "להקשיב" עוד הרבה)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
             }
             r.startListening(intent)
         }

@@ -360,7 +360,7 @@ object CommuteTool : AssistantTool {
     override val name = "commute_time"
     override val description = "זמן נסיעה משוער מהמיקום הנוכחי לעבודה או הביתה (בלי פקקים)."
     override val inputSchema: JSONObject = JSONObject().put("type", "object").put(
-        "properties", JSONObject().put("to", JSONObject().put("type", "string").put("enum", org.json.JSONArray().put("work").put("home"))),
+        "properties", JSONObject().put("to", JSONObject().put("type", "string").put("description", "work = לעבודה, home = הביתה")),
     )
     override fun statusText(input: JSONObject) = "מחשב זמן נסיעה…"
     override suspend fun run(input: JSONObject, context: Context): String {

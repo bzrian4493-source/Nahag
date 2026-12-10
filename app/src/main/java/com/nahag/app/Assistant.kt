@@ -112,7 +112,8 @@ class Assistant private constructor(private val app: Context) {
                     state = VoiceState.LISTENING
                     status = if (followUp) "ממשיך להקשיב… אפשר להמשיך לדבר" else ""
                     heard = ""
-                    val wait = if (followUp) prefs.followUpSeconds * 1000L else 0L
+                    // אם לא מתחילים לדבר תוך 6 שניות – מפסיקים להקשיב
+                    val wait = if (followUp) prefs.followUpSeconds * 1000L else 6_000L
                     speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait) { heard = it }
                         ?.takeIf { it.isNotBlank() }
                 }

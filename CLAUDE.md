@@ -23,7 +23,8 @@
   `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
   בלולאת ההמתנה `muteBeep` (`quiet_wake`, ברירת מחדל כן) משתיק STREAM_SYSTEM/NOTIFICATION, ו-MUSIC רק אם לא מתנגן
   כלום – ומחזיר ב-finally של כל הקשבה; `quickEmpty` – השהיה הולכת וגדלה כשההקשבה נגמרת מהר בלי דיבור.
-- `WakeWord.kt` – זיהוי "היי עוזי" בטקסט + הבקשה שאחריו. חובה פנייה (היי/הי/hey/hi) לפני השם – "נהג" לבד לא מעיר.
+- `WakeWord.kt` – זיהוי "היי עוזי" בטקסט + הבקשה שאחריו. "עוזי" לבד מעיר רק כמילה ראשונה (`SOLO`); "נהג" חייב פנייה (היי/הי).
+  הקשבה רגילה: מפסיקה אחרי 6ש' בלי דיבור; `SpeechInput` מבקש סוף אחרי 1.2ש' שקט.
 - `DriveService.kt` – מצב נהיגה: Foreground Service (microphone; specialUse רק כגיבוי כשאנדרואיד חוסם),
   MediaSession לכפתור Play/Pause (רבע שנייה שקט כדי לקבל את הכפתורים), התראה "לחץ להפעלה" כשאי אפשר לבד.
   `CarBluetoothReceiver` – ACL_CONNECTED/DISCONNECTED של הרכב שנבחר → `carConnected()` (פותח את המסך אם יש
@@ -110,8 +111,9 @@
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
-  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. 5xx → ניסיון חוזר אחרי 1.5ש', ואז (וגם ב-429) מודלי גיבוי
-  חינמיים `FALLBACK_MODELS` (flash-lite-latest, 2.5-flash, 2.0-flash); כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. עומס במודל הראשי → ישר למודלי גיבוי
+  חינמיים `FALLBACK_MODELS` (flash-lite-latest, 2.5-flash, 2.0-flash), שנשלחים בלי thoughtSignature (`cleanContents`, אחרת 400);
+  400 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
