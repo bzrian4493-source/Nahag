@@ -77,7 +77,8 @@
   אחרת המשתמש לוחץ. כלי send_whatsapp (אישור). פקודות: "שלח הודעה/וואטסאפ לX ש…", ו"תגיד/תשלח לX ש…" כשאין
   מ-X התראה (`sendToName`, `dropConnector`). `App.ctx` – context ל-confirmationPrompt. הגדרות: `WhatsAppSendSettings`.
   **מועדפים** (`Favorites`, JSON ב-`favorites`: name/phone/nick, `label` = כינוי או שם): `findContact` בודק אותם
-  קודם (עובד גם בלי READ_CONTACTS), `isFavorite(sender)`; `fav_only` = בנהיגה להקריא רק ממועדפים, `fav_quiet` =
+  קודם (עובד גם בלי READ_CONTACTS), `isFavorite(sender)`; `HebName.norm` (בלי ו/י באמצע/סוף מילה, אותיות סופיות) – התאמה כשהזיהוי
+  הקולי כותב אחרת ("אישתי"="אשתי"), גם `fuzzyContacts` באנשי הקשר כשאין התאמת LIKE; `fav_only` = בנהיגה להקריא רק ממועדפים, `fav_quiet` =
   עוקפים שעות שקטות (`announce(force)`). הכתבה: "שלח הודעה לאמא" (בלי תוכן) → `LocalCommands.dictateTarget` →
   `Action.DICTATE` → `Assistant.dictateMessage` ("מה לכתוב?" → הקשבה → אישור → send_whatsapp). כפתורי ⭐ ב-`ChatCard`
   כשאין הודעות → `DashActions.onMessageFavorite` → `messageByVoice`. הגדרות: `FavoritesSettings`.

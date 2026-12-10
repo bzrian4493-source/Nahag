@@ -342,11 +342,15 @@ class Assistant private constructor(private val app: Context) {
     private suspend fun respond(text: String): String? {
         val t0 = System.currentTimeMillis()
         var route = "מובנה"
+        var reply: String? = null
         return try {
-            respondInner(text) { route = it }
+            respondInner(text) { route = it }.also { reply = it }
         } finally {
             val sec = (System.currentTimeMillis() - t0) / 100 / 10.0
-            DiagLog.log(if (sec >= 8) "🐢" else "💬", "\"${text.take(60)}\" → $route · $sec ש'")
+            DiagLog.log(
+                if (sec >= 8) "🐢" else "💬",
+                "\"${text.take(60)}\" → $route · $sec ש'" + (reply?.let { " · ${it.take(70)}" } ?: ""),
+            )
         }
     }
 

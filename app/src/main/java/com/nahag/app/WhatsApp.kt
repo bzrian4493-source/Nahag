@@ -126,6 +126,7 @@ object WhatsApp {
         } catch (e: Exception) {
             return null
         }
+        if (rows.isEmpty()) rows += fuzzyContacts(ctx, q)
         if (rows.isEmpty()) return null
         fun mobile(c: Contact) = normalize(c.phone)?.startsWith("9725") == true
         val best = rows.sortedWith(
@@ -136,6 +137,31 @@ object WhatsApp {
             )
         ).first()
         return best
+    }
+
+    /** אין התאמה מדויקת – משווים בכתיב "מנורמל" (בלי ו/י, אותיות סופיות) מול כל אנשי הקשר */
+    private fun fuzzyContacts(ctx: Context, q: String): List<Contact> {
+        val n = HebName.norm(q)
+        if (n.length < 2) return emptyList()
+        val out = mutableListOf<Contact>()
+        try {
+            ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null,
+            )?.use { c ->
+                var seen = 0
+                while (c.moveToNext() && seen < 5000 && out.size < 20) {
+                    seen++
+                    val name = c.getString(0) ?: continue
+                    val num = c.getString(1) ?: continue
+                    val nn = HebName.norm(name)
+                    if (nn == n || nn.startsWith("$n ") || nn.split(" ").any { it == n }) out += Contact(name, num)
+                }
+            }
+        } catch (e: Exception) {
+        }
+        return out
     }
 
     /** חיפוש אנשי קשר לבחירת מועדפים (שם + טלפון, בלי כפילויות) */
@@ -500,6 +526,13 @@ object Favorites {
             list.firstOrNull { it.nick.isNotBlank() && (it.nick.contains(x, true) || x.contains(it.nick, true)) }?.let { return it }
             list.firstOrNull { it.name.contains(x, true) }?.let { return it }
         }
+        // כתיב שונה מהזיהוי הקולי: "אישתי" = "אשתי", "יוסי" = "יוסף"…
+        for (x in listOfNotNull(q, q2)) {
+            val n = HebName.norm(x)
+            if (n.length < 2) continue
+            list.firstOrNull { it.nick.isNotBlank() && HebName.norm(it.nick) == n }?.let { return it }
+            list.firstOrNull { HebName.norm(it.name) == n || HebName.norm(it.name).startsWith("$n ") }?.let { return it }
+        }
         return null
     }
 
@@ -510,6 +543,21 @@ object Favorites {
         return all(ctx).any { f ->
             f.name.equals(s, true) || (f.nick.isNotBlank() && f.nick.equals(s, true)) ||
                 (s.length >= 3 && f.name.startsWith(s, true)) || (f.name.length >= 3 && s.startsWith(f.name, true))
+        }
+    }
+}
+
+
+/** השוואת שמות בעברית כשהזיהוי הקולי כותב אחרת ("אישתי"/"אשתי", "שירן"/"שירן ") */
+object HebName {
+    fun norm(s: String): String {
+        val t = s.trim().lowercase()
+            .replace('ך', 'כ').replace('ם', 'מ').replace('ן', 'נ').replace('ף', 'פ').replace('ץ', 'צ')
+            .replace(Regex("[\"'׳״\\-.]"), "")
+            .replace(Regex("\\s+"), " ")
+        // אמות קריאה (ו/י) באמצע ובסוף מילה – הזיהוי הקולי מוסיף/משמיט אותן
+        return t.split(" ").joinToString(" ") { w ->
+            if (w.length <= 1) w else w.first() + w.substring(1).replace("י", "").replace("ו", "")
         }
     }
 }
