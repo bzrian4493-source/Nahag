@@ -138,6 +138,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("msg_privacy", true)
         set(v) = sp.edit().putBoolean("msg_privacy", v).apply()
 
+    /** רק הודעות מאנשים פרטיים – בלי קבוצות (ברירת מחדל: כן) */
+    var hideGroups: Boolean
+        get() = sp.getBoolean("hide_groups", true)
+        set(v) = sp.edit().putBoolean("hide_groups", v).apply()
+
     /** בנהיגה להקריא רק הודעות ממועדפים */
     var favOnlyAnnounce: Boolean
         get() = sp.getBoolean("fav_only", false)

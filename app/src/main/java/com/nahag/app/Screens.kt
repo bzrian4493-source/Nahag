@@ -2608,6 +2608,8 @@ private fun MessageSettings(prefs: Prefs) {
         }
     }
     Spacer(Modifier.height(6.dp))
+    var hideGroups by remember { mutableStateOf(prefs.hideGroups) }
+    SwitchRow("רק אנשים פרטיים – בלי קבוצות", hideGroups) { hideGroups = it; prefs.hideGroups = it }
     SwitchRow("להקריא הודעה חדשה בנהיגה", announce) { announce = it; prefs.msgAnnounce = it }
     SwitchRow("מצב פרטיות – רק שם השולח", privacy) { privacy = it; prefs.msgPrivacy = it }
     Text(

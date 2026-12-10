@@ -197,6 +197,7 @@ class NahagNotificationListener : NotificationListenerService() {
         rescan()
         if (sbn.packageName in Hub.chatApps(this)) {
             val m = parseChat(sbn) ?: return
+            if (m.group && Prefs(this).hideGroups && !Favorites.isFavorite(this, m.sender)) return
             val sig = m.sender + "|" + m.text
             if (sig != lastIncoming && System.currentTimeMillis() - m.time < 20_000) {
                 lastIncoming = sig
@@ -225,7 +226,10 @@ class NahagNotificationListener : NotificationListenerService() {
     private fun rescan() {
         val all = all()
         val apps = Hub.chatApps(this)
-        val chats = all.filter { it.packageName in apps }.mapNotNull(::parseChat).sortedByDescending { it.time }
+        val hideGroups = Prefs(this).hideGroups
+        val chats = all.filter { it.packageName in apps }.mapNotNull(::parseChat)
+            .filter { !hideGroups || !it.group || Favorites.isFavorite(this, it.sender) }
+            .sortedByDescending { it.time }
         val changed = Live.unread != chats.sumOf { it.count }
         Live.messages = chats
         Live.unread = chats.sumOf { it.count }
@@ -249,7 +253,10 @@ class NahagNotificationListener : NotificationListenerService() {
             null
         }
         val msgs = style?.messages.orEmpty()
-        var group = style?.isGroupConversation == true
+        var group = style?.isGroupConversation == true ||
+            ex.getBoolean("android.isGroupConversation", false) ||
+            !ex.getCharSequence("android.conversationTitle").isNullOrBlank() ||
+            (msgs.isEmpty() && (sender.contains(" @ ") || Regex("^.+: .+").matches(sender)))
         if (msgs.isNotEmpty()) {
             val last = msgs.last()
             val person = last.person?.name?.toString()

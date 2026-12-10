@@ -73,8 +73,9 @@
   `Assistant.announce` לא מדבר בשעות שקטות (גם פניות סניף). `missedSummary` ("מה פספסתי" – מ-`driveStart`),
   `find(name)`, `eta()` – זמן הגעה מהתראת הניווט (שעה HH:mm או "X דק'"). כלים: missed_messages / read_message /
   reply_message (אישור) / reply_on_my_way (אישור). פקודות: `LocalCommands.messageCommand` (אחרי פניות סניף).
-  תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה, `ChatMsg.group` = קבוצה (לא מוקראת בנהיגה אלא אם
-  מועדף; ב"מה פספסתי" אנשים קודם וקבוצות כמספר). `cleanName` מסיר אימוג'י ו"(N הודעות)"; `Speaker.cleanForSpeech` מסיר אימוג'י.
+  תשובה דרך התראה עם "השב" (RemoteInput). `ChatMsg.pkg` = האפליקציה, `ChatMsg.group` = קבוצה (MessagingStyle group/conversationTitle/
+  "android.isGroupConversation"). **`hide_groups` (ברירת מחדל כן) – המשתמש רוצה רק אנשים פרטיים:** קבוצות מסוננות כבר ב-`rescan`
+  וב-`onNotificationPosted` (חוץ ממועדף). `cleanName` מסיר אימוג'י ו"(N הודעות)"; `Speaker.cleanForSpeech` מסיר אימוג'י.
 - `WhatsApp.kt` – הודעה **חדשה** בוואטסאפ לאיש קשר: `findContact` (READ_CONTACTS, מדויק→מתחיל→מכיל, נייד קודם),
   **וואטסאפ עסקי במרכז** (המשתמש עובד בעיקר עליו): `installedPkg` מעדיף w4b (`wa_app`: ""/w4b = עסקי, "wa" = רגיל),
   `ensureBusinessShown` מוסיף w4b ל-`chat_apps` פעם אחת, "מה פספסתי" ממיין מועדפים ואז עסקי. "בוואטסאפ עסקי" מזוהה בפקודות.
