@@ -109,7 +109,8 @@
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
-  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. 5xx → ניסיון חוזר אחרי 1.5ש', ואז (וגם ב-429) מודלי גיבוי
+  חינמיים `FALLBACK_MODELS` (flash-lite-latest, 2.5-flash, 2.0-flash); כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.

@@ -11,6 +11,9 @@ import java.net.URLEncoder
 
 class GeminiApiException(message: String) : Exception(message)
 
+/** עומס / מכסה – שווה לנסות שוב או מודל אחר */
+private class GeminiBusy(val code: Int, message: String, val detail: String) : Exception(message)
+
 /**
  * Gemini API (generateContent) עם function calling.
  * מפתח מ-Google AI Studio בלי חשבון חיוב = חינם לגמרי (עם מכסה יומית/לדקה).
@@ -72,8 +75,32 @@ class GeminiEngine(
     @Volatile
     private var noThinking = true
 
-    /** מחזיר את ה-content של המועמד הראשון */
+    /**
+     * שולח עם המודל שנבחר; בעומס (5xx) מנסה שוב אחרי רגע, ואם עדיין עמוס / נגמרה המכסה (429) –
+     * עובר למודל חינמי אחר. כל ניסיון נרשם ביומן התקלות.
+     */
     private fun send(): JSONObject {
+        val chain = (listOf(model().trim()) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
+        var last: GeminiBusy? = null
+        for ((i, m) in chain.withIndex()) {
+            for (attempt in 0..1) {
+                try {
+                    val c = sendWith(m)
+                    if (i > 0 || attempt > 0) DiagLog.log("✅ Gemini", "הצליח עם $m (ניסיון ${attempt + 1})")
+                    return c
+                } catch (e: GeminiBusy) {
+                    last = e
+                    DiagLog.log("⚠️ Gemini", "$m → ${e.code} ${e.detail.take(120)}")
+                    if (e.code == 429 || attempt == 1) break
+                    Thread.sleep(1500)
+                }
+            }
+        }
+        throw GeminiApiException(last?.message ?: "השרת של Gemini עמוס. נסה שוב עוד רגע")
+    }
+
+    /** מחזיר את ה-content של המועמד הראשון */
+    private fun sendWith(modelName: String): JSONObject {
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
             .put("contents", JSONArray(history))
@@ -86,7 +113,7 @@ class GeminiEngine(
                 },
             )
 
-        val m = URLEncoder.encode(model().trim(), "UTF-8")
+        val m = URLEncoder.encode(modelName, "UTF-8")
         val conn = (URL("$BASE/$m:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -102,9 +129,16 @@ class GeminiEngine(
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             if (code == 400 && noThinking && text.contains("thinking", ignoreCase = true)) {
                 noThinking = false
-                return send()
+                return sendWith(modelName)
             }
-            if (code !in 200..299) throw GeminiApiException(errorMessage(code, text))
+            if (code == 429 || code >= 500) {
+                val detail = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("")
+                throw GeminiBusy(code, errorMessage(code, text), detail)
+            }
+            if (code !in 200..299) {
+                DiagLog.log("❌ Gemini", "$modelName → $code ${text.take(160)}")
+                throw GeminiApiException(errorMessage(code, text))
+            }
             val json = JSONObject(text)
             val cand = json.optJSONArray("candidates")?.optJSONObject(0)
             val content = cand?.optJSONObject("content")
@@ -165,6 +199,9 @@ class GeminiEngine(
     }
 
     companion object {
+        /** מודלים חינמיים לגיבוי כשהמודל שנבחר עמוס */
+        private val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.0-flash")
+
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models"
     }
 }
