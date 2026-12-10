@@ -90,8 +90,8 @@
   (ACCESS_FINE_LOCATION, בלי GPS ברקע), `track` כל 30 שניות בנהיגה (`Assistant.trackJob`), `onCarDisconnected` מ-
   `CarBluetoothReceiver` → `parked`; כתובת מ-Nominatim (`Morning.get`). `DriveDnd` (`drive_dnd`): בנהיגה
   `requestInterruptionFilter(PRIORITY)` דרך ה-listener, ביציאה מחזיר (רק אם היה ALL). `MicWidget` (layout `widget_mic`, 4×3, שחור-זהב,
-  `xml/widget_info`): כותרת + שורות הודעות/היום/סניף/חניה+שיחות (לחיצה = `ACTION_ASK` עם שאלה) + 🎤 → `ACTION_LISTEN`,
-  💬/🚗 → `ACTION_ASK`. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
+  `xml/widget_info`): כותרת + שורות הודעות/היום/סניף/שיחות שלא נענו (לחיצה = `ACTION_ASK` עם שאלה) + 🎤 → `ACTION_LISTEN`,
+  💬 → `ACTION_ASK`, כפתור שלישי = המועדף הראשון ("שלח הודעה לX" → הכתבה). חניה לא חשובה למשתמש – לא בווידג'ט/הצעות. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
   חניה, `MainActivity.onResume`; `onUpdate` (כל 30 דק') גם מרענן את פניות הסניף. פקודות: `LocalCommands.dailyCommand`.
   הגדרות: `DailyHelperSettings`.
 - `Morning.kt` – סיכום בוקר (`Morning.build`: ברכה+תאריך, מזג אוויר, `Agenda.summary`, זמן נסיעה לעבודה, פניות סניף,

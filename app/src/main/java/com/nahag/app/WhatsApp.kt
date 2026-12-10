@@ -453,6 +453,7 @@ object Favorites {
         val arr = JSONArray()
         list.forEach { arr.put(JSONObject().put("name", it.name).put("phone", it.phone).put("nick", it.nick)) }
         sp(ctx).edit().putString("favorites", arr.toString()).apply()
+        MicWidget.refresh(ctx, force = true)
     }
 
     fun add(ctx: Context, f: Favorite) {

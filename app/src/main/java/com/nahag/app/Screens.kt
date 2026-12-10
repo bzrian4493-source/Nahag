@@ -1586,8 +1586,8 @@ private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onCl
 @Composable
 private fun QuietSuggestions(a: DashActions) {
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
-    val list = if (evening) listOf("מה יש לי מחר?", "סיכום ערב", "תעיר אותי מחר בשבע", "איפה חניתי?")
-    else listOf("מה יש לי היום?", "מה פספסתי?", "טיימר לעשר דקות", "מה מזג האוויר?")
+    val list = if (evening) listOf("מה יש לי מחר?", "סיכום ערב", "מה פספסתי?", "תעיר אותי מחר בשבע")
+    else listOf("מה יש לי היום?", "מה פספסתי?", "זמן נסיעה לעבודה", "מה מזג האוויר?")
     Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {

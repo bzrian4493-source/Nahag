@@ -529,19 +529,30 @@ class MicWidget : AppWidgetProvider() {
                 },
             )
 
-            // חניה + שיחות שלא נענו
-            val park = Places.parked(ctx)?.let { "חנית ${ago(it.third)}" }
-            val calls = CallsLog.missed(ctx).sumOf { it.count }.takeIf { it > 0 }?.let { if (it == 1) "שיחה שלא נענתה" else "$it שיחות שלא נענו" }
-            v.setTextViewText(R.id.val_park, listOfNotNull(park, calls).joinToString(" · ").ifBlank { "אין חניה שמורה" })
+            // שיחות שלא נענו
+            val missed = CallsLog.missed(ctx)
+            val calls = missed.sumOf { it.count }.takeIf { it > 0 }?.let { n ->
+                (if (n == 1) "שיחה שלא נענתה" else "$n שיחות שלא נענו") + " · " + missed.take(2).joinToString(", ") { it.name }
+            }
+            v.setTextViewText(
+                R.id.val_park,
+                calls ?: if (CallsLog.hasAccess(ctx)) "אין שיחות שלא נענו" else "לאישור: הגדרות ← עוזר יומי",
+            )
+            // כפתור שלישי: המועדף הראשון ("שלח הודעה לאשתי" → עוזי שואל מה לכתוב)
+            val fav = Favorites.all(ctx).firstOrNull()
+            v.setTextViewText(R.id.widget_parked, if (fav != null) "✉️ ${fav.label}" else "⭐ מועדף")
 
             // לחיצות
             v.setOnClickPendingIntent(R.id.widget_mic, pi(ctx, 1, ACTION_LISTEN))
             v.setOnClickPendingIntent(R.id.widget_missed, pi(ctx, 2, ACTION_ASK, "מה פספסתי"))
-            v.setOnClickPendingIntent(R.id.widget_parked, pi(ctx, 3, ACTION_ASK, "איפה חניתי"))
+            v.setOnClickPendingIntent(
+                R.id.widget_parked,
+                if (fav != null) pi(ctx, 3, ACTION_ASK, "שלח הודעה ל${fav.label}") else pi(ctx, 3, ACTION_LISTEN),
+            )
             v.setOnClickPendingIntent(R.id.row_msgs, pi(ctx, 4, ACTION_ASK, "מה פספסתי"))
             v.setOnClickPendingIntent(R.id.row_today, pi(ctx, 5, ACTION_ASK, "מה יש לי היום"))
             v.setOnClickPendingIntent(R.id.row_branch, pi(ctx, 6, ACTION_ASK, "מה הדחוף בסניף"))
-            v.setOnClickPendingIntent(R.id.row_park, pi(ctx, 7, ACTION_ASK, if (calls != null) "מי התקשר אליי" else "איפה חניתי"))
+            v.setOnClickPendingIntent(R.id.row_park, pi(ctx, 7, ACTION_ASK, "מי התקשר אליי"))
             v.setOnClickPendingIntent(
                 R.id.widget_header,
                 PendingIntent.getActivity(

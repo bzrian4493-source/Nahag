@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wa_send_description">עוזי לוחץ \"שלח\" בוואטסאפ רק אחרי שאמרת \"כן\" להודעה שהוא הקריא לך. הוא לא קורא שום דבר אחר במסך.</string>
-    <string name="widget_description">עוזי – הודעות, היום, פניות סניף וחניה, וכפתור לדבר</string>
+    <string name="widget_description">עוזי – הודעות, היום, פניות סניף ושיחות, וכפתור לדבר</string>
 </resources>
