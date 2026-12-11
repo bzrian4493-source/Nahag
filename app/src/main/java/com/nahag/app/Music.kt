@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -107,23 +108,24 @@ object Music {
 
     private suspend fun play(context: Context, audio: AudioManager, pkg: String): String {
         if (pkg.isBlank()) return NO_APP
-        delay(800) // זיהוי הדיבור לפעמים עוצר את המוזיקה לרגע
+        delay(300) // זיהוי הדיבור לפעמים עוצר את המוזיקה לרגע
         if (audio.isMusicActive) return "המוזיקה כבר מתנגנת"
-        val name = label(context, pkg)
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return "${label(context, pkg)} לא מותקנת"
         sendKey(context, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
-        delay(1500)
-        if (audio.isMusicActive) return "מנגן"
-        // האפליקציה לא רצה – פותחים אותה ומנסים שוב
-        val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return "$name לא מותקנת"
-        try {
-            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: Exception) {
-            return "לא הצלחתי לפתוח את $name"
+        // עונים מיד. אם תוך שנייה וחצי לא התחיל – פותחים את האפליקציה ושולחים שוב, ברקע
+        val app = context.applicationContext
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            delay(1500)
+            if (audio.isMusicActive) return@launch
+            try {
+                app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                return@launch
+            }
+            delay(2500)
+            if (!audio.isMusicActive) sendKey(app, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
         }
-        delay(3000)
-        sendKey(context, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
-        delay(1500)
-        return if (audio.isMusicActive) "מנגן ב$name" else "פתחתי את $name"
+        return "מנגן"
     }
 
     /**
@@ -170,7 +172,7 @@ object Music {
     }
 
     private suspend fun key(context: Context, audio: AudioManager, pkg: String, code: Int, done: String): String {
-        delay(800) // מחכים שהמוזיקה תחזור אחרי ההקשבה
+        delay(300) // מחכים שהמוזיקה תחזור אחרי ההקשבה
         when {
             // מוזיקה מתנגנת – הכפתור יגיע לאפליקציה שמנגנת עכשיו
             audio.isMusicActive -> {
