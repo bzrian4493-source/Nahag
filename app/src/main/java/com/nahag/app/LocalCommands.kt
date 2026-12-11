@@ -333,6 +333,9 @@ object LocalCommands {
     )
     private val ADD_TASK2 = Regex("^(?:תוסיף|תוסיפי|הוסף|תרשום|תכניס|רשום)(?: לי)? (.+?) (?:למשימות|לרשימת המשימות|לסדר היום)(.*)$")
 
+    private val TASK_WORD = Regex("(?:^|\\s)(?:ה|ל|את ה)?(?:משימות|משימה|מטלות|מטלה|משימות יומיות)(?:\\s|$)")
+    private val TASK_ACTION = Regex("^(?:תוסיף|תוסיפי|הוסף|תרשום|תרשמי|תכניס|תשים|רשום|תמחק|מחק|תוריד|הורד|תעביר|העבר|תדחה|דחה|תזיז|סיימתי|עשיתי|ביצעתי|גמרתי|תסמן|סמן|בוצע)\\s")
+
     /** null = לא פקודת משימות */
     private suspend fun taskCommand(t: String, raw: String, context: Context, confirm: suspend (String) -> Boolean): String? {
         // הוספה: "תוסיף משימה למחר בשמונה להתקשר לבנק", "תוסיף לי משימות להיום ספירת מזומן, בנק"
@@ -357,10 +360,12 @@ object LocalCommands {
             t.contains("תכנן לי את") || t.contains("איך נראה היום") || t.contains("איך נראה מחר")
         ) return run(DayPlanTool, JSONObject().put("day", if (t.contains("מחר")) "מחר" else "היום"), context, confirm)
 
-        // רשימה
-        if (t.contains("משימות") && (t.startsWith("מה") || t.startsWith("אילו") || t.startsWith("איזה") || t.startsWith("תקריא") || t == "משימות" || t.startsWith("כמה")) ||
-            t.contains("מה נשאר לי") || t.contains("מה נשאר להיום") || t.contains("מה נשאר לעשות") || t.contains("מה יש לי לעשות")
-        ) return run(ListTasksTool, JSONObject().put("day", if (t.contains("מחר")) "מחר" else if (t.contains("כל המשימות")) "הכל" else "היום"), context, confirm)
+        // רשימה – כל שאלה/בקשה על משימות שאינה הוספה/מחיקה/העברה/סימון:
+        // "תן לי איזה משימות יש לי לעשות היום", "תקריא לי את המשימות", "משימות יומיות", "יש לי משימות?"
+        val askTasks = TASK_WORD.containsMatchIn(t) && !TASK_ACTION.containsMatchIn(t)
+        if (askTasks || t.contains("מה נשאר לי") || t.contains("מה נשאר להיום") || t.contains("מה נשאר לעשות") ||
+            t.contains("יש לי לעשות") || t.contains("צריך לעשות היום") || t.contains("אני צריך לעשות")
+        ) return run(ListTasksTool, JSONObject().put("day", if (t.contains("מחר")) "מחר" else if (t.contains("כל המשימות") || t.contains("כל המטלות")) "הכל" else "היום"), context, confirm)
 
         // בוצע: "סיימתי ספירת מזומן", "תסמן את הבנק כבוצע"
         Regex("^(?:סיימתי|עשיתי|ביצעתי|גמרתי|בוצע|בוצעה|תסמן(?: את)?|סמן(?: את)?)(?: עם)? (.+?)(?: כבוצע| כבוצעה| כגמור| בוצע)?$").find(t)?.let { m ->
