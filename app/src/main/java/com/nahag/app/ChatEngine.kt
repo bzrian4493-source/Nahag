@@ -77,12 +77,14 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
             - יומיום: missed_calls ("מי התקשר"), call_back ("תחזיר לו צלצול", אישור), set_alarm (שעה 0-23; בלי בוקר/ערב = בוקר),
               set_timer (בשניות), where_parked / navigate_to_car / save_parking, send_location (אישור), contact_number,
               evening_summary ("סיכום ערב", "מה מחכה לי מחר").
+            - זיכרון: "תזכור ש…" → remember_fact. תזכורת כשמגיעים למקום ("כשאגיע לסניף תזכיר לי…") → place_reminder.
             - שיחות: whatsapp_call ("תתקשר לאמא בוואטסאפ", video=true לשיחת וידאו), phone_call ("תתקשר לאמא" בלי וואטסאפ).
         """.trimIndent()
 
         /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */
         val SYSTEM_PROMPT: String
-            get() = BASE_PROMPT + Persona.promptAddon(App.ctx).let { if (it.isBlank()) "" else "\n$it" } + "\n- עכשיו: " +
+            get() = BASE_PROMPT + Persona.promptAddon(App.ctx).let { if (it.isBlank()) "" else "\n$it" } +
+                Memory.promptAddon(App.ctx).let { if (it.isBlank()) "" else "\n$it" } + "\n- עכשיו: " +
                 java.text.SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", java.util.Locale("he", "IL")).format(java.util.Date()) +
                 " (שעון מקומי)."
     }

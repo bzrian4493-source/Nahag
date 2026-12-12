@@ -209,6 +209,10 @@ fun MainScreen(
     hasAccess: Boolean,
     a: DashActions,
 ) {
+    if (Hud.on) {
+        HudScreen(state, a.onMainButton)
+        return
+    }
     val glow by animateColorAsState(if (state == VoiceState.IDLE) Color(0xFFD9B77E) else Color(0xFFF0D9A8), tween(600), label = "glow")
     val title = when (state) {
         VoiceState.IDLE -> "לחץ ודבר"
@@ -773,6 +777,15 @@ private fun VoiceBar(state: VoiceState, title: String, hint: String, driveMode: 
                 )
             }
         }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .border(1.dp, Color(0x55D9B77E), CircleShape)
+                .clickable { Hud.on = true },
+            contentAlignment = Alignment.Center,
+        ) { Text("🪟", fontSize = 18.sp) }
         Spacer(Modifier.width(8.dp))
         DockIcon(Icons.Filled.Settings, "הגדרות", a.onOpenSettings)
     }

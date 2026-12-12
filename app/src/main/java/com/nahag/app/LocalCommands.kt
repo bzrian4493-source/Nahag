@@ -50,6 +50,12 @@ object LocalCommands {
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
         CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
 
+        // מצב HUD (שמשה)
+        Hud.command(t)?.let { return Result(it) }
+        // תזכורות לפי מקום + שמירת מקומות, זיכרון אישי
+        PlaceAlerts.command(t, context)?.let { return Result(it) }
+        Memory.command(t, context, confirm)?.let { return Result(it) }
+
         // דוח מצב / מי אתה
         if (t in setOf("דוח מצב", "סטטוס", "תמונת מצב", "עדכון מצב", "סטטוס מערכות", "תן לי דוח מצב", "תן לי תמונת מצב", "מה הסטטוס", "דו״ח מצב", "דוח"))
             return Result(Persona.statusReport(context))

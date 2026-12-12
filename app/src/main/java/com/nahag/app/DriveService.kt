@@ -257,6 +257,7 @@ class CarBluetoothReceiver : BroadcastReceiver() {
             BluetoothDevice.ACTION_ACL_CONNECTED -> DriveService.carConnected(context)
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 if (Prefs(context).trackParking) Places.onCarDisconnected(context) // "איפה חניתי?"
+                Thread { try { PlaceAlerts.onArrive(context.applicationContext) } catch (e: Exception) { DiagLog.error("הגעה", e) } }.start()
                 DriveService.stop(context)
             }
         }
