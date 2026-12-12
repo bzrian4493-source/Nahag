@@ -1970,109 +1970,206 @@ fun SettingsScreen(
     var aiOn by remember { mutableStateOf(prefs.aiEnabled) }
     var rate by remember { mutableStateOf(prefs.speechRate) }
 
-    Column(
-        modifier = Modifier
+    var open by remember { mutableStateOf<String?>(null) }
+    fun toggle(id: String) { open = if (open == id) null else id }
+
+    Box(
+        Modifier
             .fillMaxSize()
-            .systemBarsPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
+            .background(Brush.verticalGradient(listOf(LuxInk, Color(0xFF111118), Color(0xFF0C0C12)))),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה") }
-            Text("הגדרות", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(16.dp))
-
-        Text("פקודות מובנות – תמיד פעילות, בלי אינטרנט", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(LocalCommands.HELP, fontSize = 14.sp, color = Color.LightGray)
-        Spacer(Modifier.height(16.dp))
-        HebrewSpeechSettings()
-        Spacer(Modifier.height(16.dp))
-        NavSettings(prefs)
-        Spacer(Modifier.height(16.dp))
-
-        PersonaSettings()
-        Spacer(Modifier.height(24.dp))
-        HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
-        Spacer(Modifier.height(24.dp))
-
-        MusicSettings(prefs)
-        Spacer(Modifier.height(24.dp))
-        MessageSettings(prefs)
-        Spacer(Modifier.height(24.dp))
-        DailyHelperSettings(prefs)
-        Spacer(Modifier.height(24.dp))
-        DiagSettings()
-        Spacer(Modifier.height(24.dp))
-        BranchSettings(prefs)
-        Spacer(Modifier.height(24.dp))
-        MorningSettings(prefs, locationGranted, onRequestLocation)
-        Spacer(Modifier.height(24.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("בינה מלאכותית לשאלות חופשיות", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Switch(checked = aiOn, onCheckedChange = { aiOn = it; prefs.aiEnabled = it })
-        }
-        Text("רק כשאין פקודה מובנית מתאימה, ויש אינטרנט.", fontSize = 14.sp, color = Color.LightGray)
-        Spacer(Modifier.height(8.dp))
-
-        if (aiOn) {
-        Text("מי עונה?", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Choice("Gemini – חינם (מומלץ)", provider == Prefs.GEMINI) { provider = Prefs.GEMINI; prefs.provider = Prefs.GEMINI }
-        Choice("Claude – בתשלום לפי שימוש", provider == Prefs.CLAUDE) { provider = Prefs.CLAUDE; prefs.provider = Prefs.CLAUDE }
-        Spacer(Modifier.height(16.dp))
-
-        if (provider == Prefs.GEMINI) {
-            KeyAndModel(
-                title = "מפתח Gemini API",
-                hint = "aistudio.google.com ← Get API key ← Create API key.\n" +
-                    "חינם כל עוד לא מחברים חשבון חיוב (Billing). נשמר רק בטלפון.",
-                placeholder = "AIza…",
-                initialKey = prefs.geminiKey,
-                onKey = { prefs.geminiKey = it },
-                models = Prefs.GEMINI_MODELS,
-                initialModel = prefs.geminiModel,
-                onModel = { prefs.geminiModel = it },
-            )
-        } else {
-            KeyAndModel(
-                title = "מפתח Claude API",
-                hint = "console.anthropic.com ← API Keys. כל שאלה עולה כסף. נשמר רק בטלפון.",
-                placeholder = "sk-ant-…",
-                initialKey = prefs.claudeKey,
-                onKey = { prefs.claudeKey = it },
-                models = Prefs.CLAUDE_MODELS,
-                initialModel = prefs.claudeModel,
-                onModel = { prefs.claudeModel = it },
-            )
-        }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text("מהירות דיבור: ${"%.1f".format(rate)}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Slider(
-            value = rate,
-            onValueChange = { rate = it },
-            onValueChangeFinished = { prefs.speechRate = rate },
-            valueRange = 0.6f..1.6f,
-        )
-        OutlinedButton(onClick = { onTestVoice(rate) }) { Text("🔊 בדיקת קול") }
-
-        Spacer(Modifier.height(24.dp))
-        Text("עדכונים", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("גרסה מותקנת: $versionName", fontSize = 16.sp, color = Color.LightGray)
-        if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 16.sp)
-        Row {
-            OutlinedButton(onClick = onCheckUpdate) { Text("בדוק עדכון") }
-            if (updateAvailable) {
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onUpdate) { Text("עדכן עכשיו") }
+        HudGridStatic()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // כותרת
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GhostIcon(Icons.AutoMirrored.Filled.ArrowBack, "חזרה", onBack)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("הגדרות", fontSize = 30.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(HoloCyan))
+                        Spacer(Modifier.width(6.dp))
+                        Text("עוזי $versionName", fontSize = 12.sp, color = HoloCyan.copy(alpha = 0.85f), letterSpacing = 1.sp)
+                    }
+                }
             }
-        }
+            if (updateAvailable) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Gold.copy(alpha = 0.15f))
+                        .border(1.dp, Gold.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).clickable(onClick = onUpdate)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("⬆️  יש גרסה חדשה – לחץ לעדכון", fontSize = 16.sp, color = Gold, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
 
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text("סיום", fontSize = 20.sp)
+            SettingsGroupLabel("עוזי")
+            SettingsSection("🦾", "אישיות וקול", "פנייה, מהירות דיבור, משקפיים", open == "persona", { toggle("persona") }) {
+                PersonaSettings()
+                Spacer(Modifier.height(14.dp))
+                Text("מהירות דיבור: ${"%.1f".format(rate)}", fontSize = 15.sp, color = Color.White)
+                Slider(
+                    value = rate,
+                    onValueChange = { rate = it },
+                    onValueChangeFinished = { prefs.speechRate = rate },
+                    valueRange = 0.6f..1.6f,
+                )
+                OutlinedButton(onClick = { onTestVoice(rate) }) { Text("🔊 בדיקת קול") }
+            }
+            SettingsSection("🧠", "בינה מלאכותית", if (aiOn) (if (provider == Prefs.GEMINI) "Gemini – חינם" else "Claude – בתשלום") else "כבויה – רק פקודות מובנות", open == "ai", { toggle("ai") }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("שאלות חופשיות", fontSize = 16.sp, color = Color.White, modifier = Modifier.weight(1f))
+                    Switch(checked = aiOn, onCheckedChange = { aiOn = it; prefs.aiEnabled = it })
+                }
+                Text("רק כשאין פקודה מובנית מתאימה, ויש אינטרנט.", fontSize = 13.sp, color = LuxMuted)
+                if (aiOn) {
+                    Spacer(Modifier.height(10.dp))
+                    Choice("Gemini – חינם (מומלץ)", provider == Prefs.GEMINI) { provider = Prefs.GEMINI; prefs.provider = Prefs.GEMINI }
+                    Choice("Claude – בתשלום לפי שימוש", provider == Prefs.CLAUDE) { provider = Prefs.CLAUDE; prefs.provider = Prefs.CLAUDE }
+                    Spacer(Modifier.height(12.dp))
+                    if (provider == Prefs.GEMINI) {
+                        KeyAndModel(
+                            title = "מפתח Gemini API",
+                            hint = "aistudio.google.com ← Get API key ← Create API key.\n" +
+                                "חינם כל עוד לא מחברים חשבון חיוב (Billing). נשמר רק בטלפון.",
+                            placeholder = "AIza…",
+                            initialKey = prefs.geminiKey,
+                            onKey = { prefs.geminiKey = it },
+                            models = Prefs.GEMINI_MODELS,
+                            initialModel = prefs.geminiModel,
+                            onModel = { prefs.geminiModel = it },
+                        )
+                    } else {
+                        KeyAndModel(
+                            title = "מפתח Claude API",
+                            hint = "console.anthropic.com ← API Keys. כל שאלה עולה כסף. נשמר רק בטלפון.",
+                            placeholder = "sk-ant-…",
+                            initialKey = prefs.claudeKey,
+                            onKey = { prefs.claudeKey = it },
+                            models = Prefs.CLAUDE_MODELS,
+                            initialModel = prefs.claudeModel,
+                            onModel = { prefs.claudeModel = it },
+                        )
+                    }
+                }
+            }
+            SettingsSection("🎤", "זיהוי דיבור", "עברית, עבודה בלי אינטרנט", open == "speech", { toggle("speech") }) {
+                HebrewSpeechSettings()
+            }
+
+            SettingsGroupLabel("בדרכים")
+            SettingsSection("🚗", "ידיים חופשיות", "רכב, \"היי עוזי\", כפתורים בהגה", open == "hands", { toggle("hands") }) {
+                HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
+            }
+            SettingsSection("🧭", "ניווט ומקומות", "כתובות בית ועבודה, דשבורד", open == "nav", { toggle("nav") }) {
+                NavSettings(prefs)
+            }
+            SettingsSection("🎵", "מוזיקה", "אפליקציה, הפעלה אוטומטית", open == "music", { toggle("music") }) {
+                MusicSettings(prefs)
+            }
+
+            SettingsGroupLabel("היום שלי")
+            SettingsSection("💬", "הודעות ושיחות", "וואטסאפ, מועדפים, שעות שקטות", open == "msg", { toggle("msg") }) {
+                MessageSettings(prefs)
+            }
+            SettingsSection("☀️", "סיכום בוקר", "שעה קבועה, מזג אוויר, נסיעה", open == "morning", { toggle("morning") }) {
+                MorningSettings(prefs, locationGranted, onRequestLocation)
+            }
+            SettingsSection("🧰", "עוזר יומי", "שיחות שלא נענו, מיקום, סוללה", open == "daily", { toggle("daily") }) {
+                DailyHelperSettings(prefs)
+            }
+            SettingsSection("🏪", "פניות סניף", "חיבור והקראת פניות", open == "branch", { toggle("branch") }) {
+                BranchSettings(prefs)
+            }
+
+            SettingsGroupLabel("מערכת")
+            SettingsSection("📖", "מה אפשר להגיד", "כל הפקודות שעובדות בלי אינטרנט", open == "help", { toggle("help") }) {
+                Text(LocalCommands.HELP, fontSize = 14.sp, color = Color.LightGray, lineHeight = 22.sp)
+            }
+            SettingsSection("⬆️", "עדכונים", "גרסה מותקנת $versionName", open == "update", { toggle("update") }) {
+                if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 15.sp, color = Color.White)
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    OutlinedButton(onClick = onCheckUpdate) { Text("בדוק עדכון") }
+                    if (updateAvailable) {
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = onUpdate) { Text("עדכן עכשיו") }
+                    }
+                }
+            }
+            SettingsSection("🧾", "יומן תקלות", "שליחה לתיקון בעיות", open == "diag", { toggle("diag") }) {
+                DiagSettings()
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Box(
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFF0D9A8), Gold, Color(0xFFB08A4E))))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Text("סיום", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = LuxInk) }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupLabel(text: String) {
+    Text(
+        text, fontSize = 12.sp, color = Gold.copy(alpha = 0.8f), letterSpacing = 2.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp),
+    )
+}
+
+/** כרטיס הגדרות מתקפל: אייקון בעיגול זהב, כותרת ושורת תקציר. נפתח רק אחד בכל פעם. */
+@Composable
+private fun SettingsSection(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(shape)
+            .background(if (expanded) Color(0x14D9B77E) else LuxSurface)
+            .border(1.dp, if (expanded) Gold.copy(alpha = 0.45f) else Hairline, shape),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Gold.copy(alpha = 0.10f)).border(1.dp, Gold.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Text(emoji, fontSize = 19.sp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                Text(subtitle, fontSize = 13.sp, color = LuxMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (expanded) "−" else "+", fontSize = 22.sp, color = Gold)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
         }
     }
 }
@@ -2093,7 +2190,6 @@ private fun HandsFreeSettings(
     var media by remember { mutableStateOf(prefs.mediaButton) }
     var giant by remember { mutableStateOf(prefs.giantButton) }
 
-    Text("🚗 ידיים חופשיות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
 
     Text("הרכב שלי (בלוטוס)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -2186,7 +2282,6 @@ private fun MusicSettings(prefs: Prefs) {
     var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var auto by remember { mutableStateOf(prefs.musicAutoplay) }
 
-    Text("🎵 מוזיקה", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text(
         if (app.isBlank()) "לא נבחרה אפליקציה" else "האפליקציה שלי: ${Music.label(context, app)}",
         fontSize = 16.sp,
@@ -2289,7 +2384,6 @@ private fun HebrewSpeechSettings() {
     val hasGoogle = remember { HebrewSpeech.hasGoogle(ctx) }
     val found = remember { HebrewSpeech.describeServices(ctx) }
     var msg by remember { mutableStateOf("") }
-    Text("🎤 זיהוי דיבור בעברית", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     if (hasGoogle) {
         Text("✓ משתמש בזיהוי של Google (תומך בעברית)", fontSize = 14.sp, color = Color(0xFF81C784))
     } else {
@@ -2331,7 +2425,6 @@ private fun NavSettings(prefs: Prefs) {
     var home by remember { mutableStateOf(prefs.homeAddress) }
     var work by remember { mutableStateOf(prefs.workAddress) }
     val access = remember { Hub.hasAccess(ctx) }
-    Text("🧭 ניווט ודשבורד", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     OutlinedTextField(
         value = home,
         onValueChange = { home = it; prefs.homeAddress = it },
@@ -2770,7 +2863,6 @@ private fun PersonaSettings() {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(Persona.enabled(ctx)) }
     var title by remember { mutableStateOf(Persona.title(ctx)) }
-    Text("🦾 אישיות עוזר-על", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text(
         "עוזי מנומס, חד ועם הומור יבש – כמו עוזר-העל מסרטי הגיבורים. אומרים: \"דוח מצב\", \"ספירת מזומן\", \"מי אתה?\".",
         fontSize = 14.sp, color = Color.LightGray,
@@ -2814,7 +2906,6 @@ private fun DailyHelperSettings(prefs: Prefs) {
         fine = ok(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
-    Text("🧰 עוזר יומי", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text(
         "אומרים: \"מי התקשר אליי?\", \"תחזיר לו צלצול\", \"תעיר אותי מחר בשש\", \"טיימר לעשר דקות\", " +
             "\"איפה חניתי?\", \"נווט לרכב\", \"סיכום ערב\", \"מה המספר של דני?\", \"תשלח לאמא את המיקום שלי\".",
@@ -2869,7 +2960,6 @@ private fun DailyHelperSettings(prefs: Prefs) {
 private fun DiagSettings() {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf(DiagLog.report(ctx) + "\n" + DiagLog.read().lines().takeLast(40).joinToString("\n")) }
-    Text("🧾 יומן תקלות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text(
         "עוזי רושם כאן כל שאלה (מובנה או AI וכמה זמן לקח), שגיאות וקריסות. נשמר רק בטלפון. " +
             "כשמשהו לא עובד – לחץ \"שתף\" ושלח לי במקום צילום מסך.",
@@ -2914,7 +3004,6 @@ private fun MessageSettings(prefs: Prefs) {
     var to by remember { mutableStateOf(prefs.quietTo) }
     val installed = remember { Messages.installed(ctx) }
 
-    Text("💬 הודעות", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text(
         "אומרים: \"מה פספסתי?\", \"מה כתב דני?\", \"תגיד לדני שאני בדרך\" (עם זמן הגעה מהניווט), " +
             "\"תענה לו שאני מתקשר עוד מעט\". שום דבר לא נשלח בלי \"כן\".",
@@ -3133,7 +3222,6 @@ private fun BranchSettings(prefs: Prefs) {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(prefs.branchAnnounce) }
     var all by remember { mutableStateOf(prefs.branchAnnounceAll) }
-    Text("🏪 פניות סניף", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Text(
         if (Branch.installed(ctx)) "מחובר לאפליקציית פניות סניף. אפשר לשאול: \"כמה פניות פתוחות?\", \"מה הדחוף בסניף?\", " +
             "\"מה כתב כהן?\", \"תסגור את הפנייה של כהן\", \"תזכיר לי מחר בעשר לחזור לכהן\"."
@@ -3152,7 +3240,6 @@ private fun MorningSettings(prefs: Prefs, locationGranted: Boolean, onRequestLoc
     val ctx = LocalContext.current
     var onCar by remember { mutableStateOf(prefs.morningOnCar) }
     var time by remember { mutableStateOf(prefs.morningTime) }
-    Text("☀️ סיכום בוקר", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Text(
         "יומן, מזג אוויר, זמן נסיעה לעבודה (בלי פקקים), פניות בסניף ורשימת קניות. " +
             "אפשר לבקש בכל רגע: \"סיכום בוקר\" או \"בוקר טוב\".",
