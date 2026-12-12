@@ -12,6 +12,8 @@
 - Kotlin 1.9.22 + Jetpack Compose (BOM 2024.02.00, compiler 1.5.10), AGP 8.2.2, Gradle 8.4, JDK 17.
 - minSdk 26, targetSdk 34. אין Android SDK בסשן – הבנייה רק ב-GitHub Actions (`.github/workflows/build.yml`).
 - כל push ל-main → Release `build-N` עם `Nahag.apk`. גרסה `0.1.N` אוטומטית. **לא לשנות את שם התג/הקובץ** – העדכון באפליקציה תלוי בהם.
+- **גרסאות בסיס שמורות:** תג `baseline-*` (push של התג) → Release קבוע עם Nahag.apk, לא latest ולא נמחק בניקוי (שומר רק 10 `build-*`).
+  בסיס נוכחי: `baseline-0.1.46` (משימות בקול, מודלי גיבוי Gemini). חזרה אליו = להתקין מה-Release (גרסה נמוכה יותר → צריך להסיר קודם).
 - **לא ליצור מחדש** את `app/nahag-debug.keystore` – אחרת אי אפשר להתקין מעל הגרסה הקיימת.
 - לפני כל push לכתוב מחדש את `RELEASE_NOTES.md` (2–5 שורות בעברית).
 - שינוי גרסת Kotlin מחייב שינוי תואם של `kotlinCompilerExtensionVersion`.

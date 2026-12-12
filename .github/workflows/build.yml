@@ -21,4 +21,13 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk Nahag.apk
           gh release create "build-${{ github.run_number }}" Nahag.apk \
             --title "נהג 0.1.${{ github.run_number }}" --notes-file RELEASE_NOTES.md --latest
-          gh release list --limit 100 --json tagName -q '.[10:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag -y
+          gh release list --limit 100 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][10:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag -y
+      # גרסת בסיס שמורה: push של תג baseline-* → Release קבוע (לא "latest", לא נמחק)
+      - name: Publish baseline
+        if: startsWith(github.ref, 'refs/tags/baseline-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Nahag.apk
+          gh release create "${{ github.ref_name }}" Nahag.apk \
+            --title "⭐ בסיס טוב – ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md --latest=false
