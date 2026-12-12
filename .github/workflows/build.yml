@@ -22,9 +22,9 @@ jobs:
           gh release create "build-${{ github.run_number }}" Nahag.apk \
             --title "נהג 0.1.${{ github.run_number }}" --notes-file RELEASE_NOTES.md --latest
           gh release list --limit 100 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][10:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag -y
-      # גרסת בסיס שמורה: push של תג baseline-* → Release קבוע (לא "latest", לא נמחק)
+      # גרסת בסיס שמורה: push של ענף baseline-* → Release קבוע (לא "latest", לא נמחק)
       - name: Publish baseline
-        if: startsWith(github.ref, 'refs/tags/baseline-')
+        if: startsWith(github.ref, 'refs/heads/baseline-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
