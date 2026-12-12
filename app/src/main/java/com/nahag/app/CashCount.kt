@@ -76,8 +76,13 @@ object CashCount {
 
     // ───── מצב ─────
 
-    private fun load(ctx: Context): Pair<Long, MutableList<Item>>? = try {
-        val o = JSONObject(sp(ctx).getString(SESSION, null) ?: return null)
+    private fun load(ctx: Context): Pair<Long, MutableList<Item>>? {
+        val raw = sp(ctx).getString(SESSION, null) ?: return null
+        return loadJson(raw)
+    }
+
+    private fun loadJson(raw: String): Pair<Long, MutableList<Item>>? = try {
+        val o = JSONObject(raw)
         val started = o.getLong("started")
         if (System.currentTimeMillis() - o.optLong("touched", started) > MAX_AGE) null
         else {
