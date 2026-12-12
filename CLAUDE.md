@@ -171,6 +171,8 @@
   `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
 
 ## כללים קבועים
+- **Compose: אין `return` מוקדם בפונקציות @Composable גדולות** (גרם ל-VerifyError שקרס בפתיחה, build-52). במקום זה: עטיפה קטנה
+  עם if/else שקוראת לגוף נפרד (`DailyScreen`→`DailyScreenBody`, `MainScreen`→`MainScreenBody`).
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.
 - **כל פעולה שיוצאת החוצה (SMS, חיוג, הודעה) = `needsConfirmation = true`** + `confirmationPrompt`.
   ברירת מחדל באישור היא "לא". אסור לעקוף.

@@ -210,10 +210,26 @@ fun MainScreen(
     hasAccess: Boolean,
     a: DashActions,
 ) {
-    if (Hud.on) {
-        HudScreen(state, a.onMainButton)
-        return
-    }
+    if (Hud.on) HudScreen(state, a.onMainButton)
+    else MainScreenBody(state, status, heard, answer, error, modeLabel, updateBanner, driveMode, wakeWordOn, wakeStatus, giant, hasAccess, a)
+}
+
+@Composable
+private fun MainScreenBody(
+    state: VoiceState,
+    status: String,
+    heard: String,
+    answer: String,
+    error: String?,
+    modeLabel: String,
+    updateBanner: String?,
+    driveMode: Boolean,
+    wakeWordOn: Boolean,
+    wakeStatus: String,
+    giant: Boolean,
+    hasAccess: Boolean,
+    a: DashActions,
+) {
     val glow by animateColorAsState(if (state == VoiceState.IDLE) Color(0xFFD9B77E) else Color(0xFFF0D9A8), tween(600), label = "glow")
     val title = when (state) {
         VoiceState.IDLE -> "לחץ ודבר"
@@ -1236,11 +1252,27 @@ fun DailyScreen(
     hasCalendar: Boolean,
     a: DashActions,
 ) {
+    // בלי return מוקדם בתוך פונקציה ענקית – גרם ל-VerifyError (build-52). עטיפה קטנה + גוף נפרד.
+    val ctx = LocalContext.current
+    if (Glasses.screenMode && !DiagLog.safeMode(ctx)) GlassesHud(onExit = { Glasses.screenMode = false })
+    else DailyScreenBody(state, status, heard, answer, error, history, modeLabel, updateBanner, hasAccess, hasCalendar, a)
+}
+
+@Composable
+private fun DailyScreenBody(
+    state: VoiceState,
+    status: String,
+    heard: String,
+    answer: String,
+    error: String?,
+    history: List<Pair<String, String>>,
+    modeLabel: String,
+    updateBanner: String?,
+    hasAccess: Boolean,
+    hasCalendar: Boolean,
+    a: DashActions,
+) {
     val ctxS = LocalContext.current
-    if (Glasses.screenMode && !DiagLog.safeMode(ctxS)) {
-        GlassesHud(onExit = { Glasses.screenMode = false })
-        return
-    }
     val now = rememberNow()
     val cal = remember(now) { java.util.Calendar.getInstance().apply { time = now } }
     val (hello, _) = greeting(cal.get(java.util.Calendar.HOUR_OF_DAY))

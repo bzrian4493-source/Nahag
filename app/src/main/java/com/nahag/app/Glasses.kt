@@ -153,9 +153,7 @@ fun GlassesHud(onExit: (() -> Unit)?) {
         ) {
             if (assistant.driveMode) {
                 Text("🚗 מצב נהיגה – המשקפיים מושבתים לבטיחות", color = GDim, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
-                return@Box
-            }
-            Column(Modifier.fillMaxSize()) {
+            } else Column(Modifier.fillMaxSize()) {
                 // שורה עליונה: שעה · מצב עוזי · סוללה
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(now)), color = GGold, fontSize = 34.sp, fontWeight = FontWeight.Black)
