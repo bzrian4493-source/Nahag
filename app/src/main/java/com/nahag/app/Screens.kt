@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -1264,12 +1265,13 @@ fun DailyScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(LuxInk, Color(0xFF111118), Color(0xFF0C0C12)))),
     ) {
-        // זוהר זהב עדין למעלה
+        // זוהר זהב עדין למעלה + רשת HUD וטבעות מסתובבות ברקע
         Box(
             Modifier
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Gold.copy(alpha = 0.07f), Color.Transparent), center = Offset(900f, 0f), radius = 1100f)),
         )
+        HudBackdrop()
         Column(
             Modifier
                 .fillMaxSize()
@@ -1281,7 +1283,9 @@ fun DailyScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(date, fontSize = 13.sp, color = Gold, letterSpacing = 0.5.sp)
-                    Text(hello, fontSize = 34.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    val ctxH = LocalContext.current
+                    Text(hello + Persona.addr(ctxH), fontSize = 30.sp, fontWeight = FontWeight.Light, color = Color.White, maxLines = 1)
+                    SystemsLine(state, title)
                 }
                 GhostIcon(Icons.Filled.Refresh, "שיחה חדשה", a.onNewConversation)
                 Spacer(Modifier.width(10.dp))
@@ -1305,6 +1309,8 @@ fun DailyScreen(
             Spacer(Modifier.height(12.dp))
 
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+                HudStatusPanel(now)
+                Spacer(Modifier.height(12.dp))
                 GlanceCard(hasAccess, hasCalendar, a)
                 Spacer(Modifier.height(14.dp))
                 FavoritesStrip(a)
@@ -1333,8 +1339,8 @@ fun DailyScreen(
                 Text(title, fontSize = 14.sp, color = Gold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GoldOrb(state, 76.dp, a.onMainButton)
-                Spacer(Modifier.width(6.dp))
+                GoldOrb(state, 96.dp, a.onMainButton)
+                Spacer(Modifier.width(4.dp))
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it },
@@ -1370,6 +1376,113 @@ fun DailyScreen(
                 )
             }
         }
+    }
+}
+
+// ───────────── מסך עתידני: רקע HUD, שורת מערכות, לוח סטטוס, פינות זוהרות ─────────────
+
+/** רשת דקה + טבעות גדולות מסתובבות בפינה העליונה */
+@Composable
+private fun HudBackdrop() {
+    val inf = rememberInfiniteTransition(label = "bg")
+    val rot by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(60000, easing = LinearEasing)), label = "bgRot")
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 44.dp.toPx()
+        var x = 0f
+        while (x < size.width) { drawLine(HoloCyan.copy(alpha = 0.025f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
+        var y = 0f
+        while (y < size.height) { drawLine(HoloCyan.copy(alpha = 0.025f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
+        val c = Offset(size.width * 0.12f, size.height * 0.06f)
+        listOf(0.30f to 0.10f, 0.40f to 0.07f, 0.52f to 0.05f).forEachIndexed { i, (rf, al) ->
+            val rr = size.width * rf
+            val dir = if (i % 2 == 0) rot else -rot
+            for (k in 0 until 12) {
+                drawArc(
+                    Gold.copy(alpha = al), dir + k * 30f, if (k % 3 == 0) 18f else 8f, false,
+                    topLeft = Offset(c.x - rr, c.y - rr), size = Size(rr * 2, rr * 2), style = Stroke(if (k % 3 == 0) 3f else 1.5f),
+                )
+            }
+        }
+    }
+}
+
+/** "● כל המערכות פועלות" – נקודה תכלכלה מהבהבת; בזמן פעולה – מה עוזי עושה */
+@Composable
+private fun SystemsLine(state: VoiceState, title: String) {
+    val inf = rememberInfiniteTransition(label = "sys")
+    val blink by inf.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "blink")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(HoloCyan.copy(alpha = blink)))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (state == VoiceState.IDLE) "כל המערכות פועלות · עוזי מוכן" else title,
+            fontSize = 12.sp, color = HoloCyan.copy(alpha = 0.85f), letterSpacing = 1.sp, maxLines = 1,
+        )
+    }
+}
+
+/** פינות HUD זוהרות סביב כרטיס */
+private fun Modifier.hudCorners(color: Color): Modifier = this.drawWithContent {
+    drawContent()
+    val l = 18.dp.toPx()
+    val w = 2.dp.toPx()
+    val c = color.copy(alpha = 0.85f)
+    val W = size.width
+    val H = size.height
+    drawLine(c, Offset(0f, 0f), Offset(l, 0f), w); drawLine(c, Offset(0f, 0f), Offset(0f, l), w)
+    drawLine(c, Offset(W, 0f), Offset(W - l, 0f), w); drawLine(c, Offset(W, 0f), Offset(W, l), w)
+    drawLine(c, Offset(0f, H), Offset(l, H), w); drawLine(c, Offset(0f, H), Offset(0f, H - l), w)
+    drawLine(c, Offset(W, H), Offset(W - l, H), w); drawLine(c, Offset(W, H), Offset(W, H - l), w)
+}
+
+/** לוח סטטוס בסגנון HUD: שעה גדולה + נתונים (סוללה, הודעות, משימות, סניף) + קו סריקה */
+@Composable
+private fun HudStatusPanel(now: Date) {
+    val ctx = LocalContext.current
+    val tv = Tasks.version
+    val battery = remember(now) { Power.level(ctx) }
+    val tasks = remember(tv, now) { Tasks.openToday(ctx).size }
+    val inf = rememberInfiniteTransition(label = "scan")
+    val scan by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "scanX")
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .hudCorners(HoloCyan)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0x1A7FE3FF), Color(0x08D9B77E))))
+            .border(1.dp, HoloCyan.copy(alpha = 0.18f), shape)
+            .drawWithContent {
+                drawContent()
+                val x = size.width * scan
+                drawLine(
+                    Brush.verticalGradient(listOf(Color.Transparent, HoloCyan.copy(alpha = 0.35f), Color.Transparent)),
+                    Offset(x, 0f), Offset(x, size.height), 2.dp.toPx(),
+                )
+            }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            Text(SimpleDateFormat("HH:mm", Locale.US).format(now), fontSize = 44.sp, fontWeight = FontWeight.Light, color = Gold, letterSpacing = 2.sp)
+            Text("SYS · ONLINE", fontSize = 10.sp, color = HoloCyan.copy(alpha = 0.7f), letterSpacing = 3.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            HudStat("סוללה", if (battery >= 0) "$battery%" else "—")
+            HudStat("הודעות", Live.unread.toString())
+            HudStat("משימות", tasks.toString())
+            Branch.summary?.let { HudStat("פניות", it.open.toString()) }
+        }
+    }
+}
+
+@Composable
+private fun HudStat(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, color = LuxMuted)
+        Spacer(Modifier.width(8.dp))
+        Text(value, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
 }
 
@@ -1541,12 +1654,13 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
     Column(
         Modifier
             .fillMaxWidth()
+            .hudCorners(Gold)
             .clip(shape)
             .background(LuxSurface)
             .border(1.dp, Hairline, shape),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("תמונת מצב", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text("◢ סטטוס מערכות", fontSize = 12.sp, color = HoloCyan.copy(alpha = 0.8f), letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
             Text(
                 "סיכום ›", fontSize = 13.sp, color = Gold,
                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = a.onMorning).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1693,7 +1807,7 @@ private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onCl
 @Composable
 private fun QuietSuggestions(a: DashActions) {
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
-    val list = if (evening) listOf("מה סדר היום מחר?", "סיכום ערב", "מה נשאר לי להיום?", "מה פספסתי?")
+    val list = if (evening) listOf("דוח מצב", "יוצא הביתה", "ספירת מזומן", "מה סדר היום מחר?", "לילה טוב")
     else listOf("דוח מצב", "מה המשימות להיום?", "מה פספסתי?", "ספירת מזומן")
     Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.height(6.dp))
