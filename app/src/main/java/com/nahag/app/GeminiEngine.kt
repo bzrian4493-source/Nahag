@@ -92,7 +92,7 @@ class GeminiEngine(
                     last = e
                     DiagLog.log("⚠️ Gemini", "$m → ${e.code} ${e.detail.take(120)}")
                     // 503 עם המודל הראשי – ישר לגיבוי (לא לחכות שוב 20 שניות)
-                    if (e.code == 429 || e.code == 400 || attempt == 1 || i == 0) break
+                    if (e.code == 429 || e.code == 400 || e.code == 404 || e.code == 403 || attempt == 1 || i == 0) break
                     Thread.sleep(1000)
                 }
             }
@@ -120,7 +120,7 @@ class GeminiEngine(
         return out
     }
 
-    private fun sendWith(modelName: String, fallback: Boolean = false): JSONObject {
+    private fun sendWith(modelName: String, fallback: Boolean = false, thinking: Boolean = noThinking): JSONObject {
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
             .put("contents", if (fallback) cleanContents() else JSONArray(history))
@@ -129,7 +129,7 @@ class GeminiEngine(
                 "generationConfig",
                 JSONObject().put("maxOutputTokens", 1024).apply {
                     // בלי "חשיבה" – תשובה מהירה. אם המודל לא תומך – שולחים שוב בלי (noThinking = false)
-                    if (noThinking) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                    if (thinking) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
                 },
             )
 
@@ -147,11 +147,16 @@ class GeminiEngine(
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code == 400 && noThinking && text.contains("thinking", ignoreCase = true)) {
+            if (code == 400 && thinking && text.contains("thinking", ignoreCase = true)) {
                 noThinking = false
-                return sendWith(modelName, fallback)
+                return sendWith(modelName, fallback, false)
             }
-            if (code == 400 && fallback) {
+            if (code == 400 && thinking) {
+                // חלק מהמודלים מחזירים "invalid argument" כללי על thinkingBudget=0 – ניסיון נוסף בלי
+                DiagLog.log("⚠️ Gemini", "$modelName → 400, מנסה שוב בלי thinkingConfig")
+                return sendWith(modelName, fallback, false)
+            }
+            if (fallback && (code == 400 || code == 404 || code == 403)) {
                 // מודל הגיבוי לא קיבל את הבקשה – לנסות את הבא
                 throw GeminiBusy(code, errorMessage(code, text), text.take(160))
             }
@@ -224,7 +229,9 @@ class GeminiEngine(
 
     companion object {
         /** מודלים חינמיים לגיבוי כשהמודל שנבחר עמוס */
-        private val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.0-flash")
+        private val FALLBACK_MODELS = listOf(
+            "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest",
+        )
 
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models"
     }

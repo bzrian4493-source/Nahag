@@ -119,8 +119,8 @@
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
   שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. עומס במודל הראשי → ישר למודלי גיבוי
-  חינמיים `FALLBACK_MODELS` (flash-lite-latest, 2.5-flash, 2.0-flash), שנשלחים בלי thoughtSignature (`cleanContents`, אחרת 400);
-  400 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+  חינמיים `FALLBACK_MODELS` (3.5-flash-lite, 3.6-flash, 3.1-flash-lite, flash-lite-latest; 2.5/2.0 כבר לא זמינים למשתמשים חדשים),
+  שנשלחים בלי thoughtSignature (`cleanContents`, אחרת 400); 400 → ניסיון אחד בלי thinkingConfig; 400/403/404 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
