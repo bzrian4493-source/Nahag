@@ -27,6 +27,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -1369,6 +1371,17 @@ private fun GoldOrb(state: VoiceState, size: Dp, onClick: () -> Unit) {
         label = "breathe",
     )
     val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "spin")
+    // HUD: טבעות שמסתובבות לאט (מהר יותר כשמקשיב/חושב), גל דיבור כשעוזי מדבר
+    val busy = state == VoiceState.LISTENING || state == VoiceState.THINKING
+    val rotA by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(if (busy) 6000 else 18000, easing = LinearEasing)), label = "rotA")
+    val rotB by inf.animateFloat(360f, 0f, infiniteRepeatable(tween(if (busy) 9000 else 26000, easing = LinearEasing)), label = "rotB")
+    val talk by inf.animateFloat(0.15f, 0.85f, infiniteRepeatable(tween(260, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "talk")
+    val target = when (state) {
+        VoiceState.LISTENING -> Live.micLevel
+        VoiceState.SPEAKING -> talk
+        else -> 0f
+    }
+    val level by animateFloatAsState(target, tween(110), label = "level")
     val light = Color(0xFFF6E3B8)
     Box(
         Modifier.size(size).clip(CircleShape).clickable(onClick = onClick),
@@ -1376,8 +1389,41 @@ private fun GoldOrb(state: VoiceState, size: Dp, onClick: () -> Unit) {
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2f
-            val core = r * 0.58f * (if (state == VoiceState.IDLE) breathe else 1f)
-            drawCircle(Brush.radialGradient(listOf(Gold.copy(alpha = 0.30f), Color.Transparent), center, r), r)
+            val core = r * 0.58f * (if (state == VoiceState.IDLE) breathe else 1f) * (1f + level * 0.07f)
+            drawCircle(Brush.radialGradient(listOf(Gold.copy(alpha = 0.30f + level * 0.35f), Color.Transparent), center, r), r)
+            // טבעת HUD מקווקוות (24 מקטעים) + טבעת שנתות דקה, מסתובבות הפוך
+            val ringA = core * 1.24f
+            val segAlpha = if (state == VoiceState.IDLE) 0.30f else 0.55f + level * 0.4f
+            for (i in 0 until 24) {
+                val big = i % 6 == 0
+                drawArc(
+                    (if (big) light else Gold).copy(alpha = if (big) segAlpha else segAlpha * 0.6f),
+                    rotA + i * 15f, if (big) 10f else 6f, false,
+                    topLeft = Offset(center.x - ringA, center.y - ringA), size = Size(ringA * 2, ringA * 2),
+                    style = Stroke(if (big) 2.6f else 1.6f, cap = StrokeCap.Round),
+                )
+            }
+            val ringB = core * 1.42f
+            rotate(rotB, center) {
+                for (i in 0 until 60) {
+                    val a = Math.toRadians(i * 6.0)
+                    val len = if (i % 5 == 0) core * 0.07f else core * 0.03f
+                    val cx = kotlin.math.cos(a).toFloat()
+                    val sy = kotlin.math.sin(a).toFloat()
+                    drawLine(
+                        Gold.copy(alpha = if (i % 5 == 0) 0.45f else 0.2f),
+                        Offset(center.x + cx * ringB, center.y + sy * ringB),
+                        Offset(center.x + cx * (ringB - len), center.y + sy * (ringB - len)),
+                        1.2f,
+                    )
+                }
+                // קשת "סריקה" תכלכלה עדינה – מגע הולוגרפי
+                drawArc(
+                    HoloCyan.copy(alpha = 0.35f + level * 0.5f), 0f, 40f + level * 60f, false,
+                    topLeft = Offset(center.x - ringB, center.y - ringB), size = Size(ringB * 2, ringB * 2),
+                    style = Stroke(2f, cap = StrokeCap.Round),
+                )
+            }
             val strength = when (state) { VoiceState.LISTENING -> 0.8f; VoiceState.IDLE -> 0.35f; else -> 0.2f }
             for (i in 0 until 2) {
                 val f = (pulse + i * 0.5f) % 1f
@@ -1426,6 +1472,7 @@ private fun GoldOrb(state: VoiceState, size: Dp, onClick: () -> Unit) {
 // ───────────── עיצוב יוקרתי: זהב, שחור, קווים דקים ─────────────
 
 private val Gold = Color(0xFFD9B77E)
+private val HoloCyan = Color(0xFF7FE3FF)
 private val LuxInk = Color(0xFF0A0A0F)
 private val LuxMuted = Color(0xFF8E8E9A)
 private val Hairline = Color(0x1FFFFFFF)
@@ -1630,7 +1677,7 @@ private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onCl
 private fun QuietSuggestions(a: DashActions) {
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
     val list = if (evening) listOf("מה סדר היום מחר?", "סיכום ערב", "מה נשאר לי להיום?", "מה פספסתי?")
-    else listOf("מה סדר היום?", "מה המשימות להיום?", "מה פספסתי?", "זמן נסיעה לעבודה")
+    else listOf("דוח מצב", "מה המשימות להיום?", "מה פספסתי?", "ספירת מזומן")
     Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -1726,6 +1773,8 @@ fun SettingsScreen(
         NavSettings(prefs)
         Spacer(Modifier.height(16.dp))
 
+        PersonaSettings()
+        Spacer(Modifier.height(24.dp))
         HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
         Spacer(Modifier.height(24.dp))
 
@@ -2497,6 +2546,35 @@ private fun BranchCard(a: DashActions) {
 }
 
 // ───────────── עוזר יומי: שיחות, מיקום, נא לא להפריע, ווידג'ט ─────────────
+
+@Composable
+private fun PersonaSettings() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Persona.enabled(ctx)) }
+    var title by remember { mutableStateOf(Persona.title(ctx)) }
+    Text("🦾 אישיות עוזר-על", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "עוזי מנומס, חד ועם הומור יבש – כמו עוזר-העל מסרטי הגיבורים. אומרים: \"דוח מצב\", \"ספירת מזומן\", \"מי אתה?\".",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    SwitchRow("אישיות עוזר-על", on) { on = it; Persona.setEnabled(ctx, it) }
+    if (on) {
+        Spacer(Modifier.height(6.dp))
+        Text("איך לפנות אליך (ריק = בלי)", fontSize = 14.sp)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it; Persona.setTitle(ctx, it) },
+            placeholder = { Text("אדוני / השם שלך") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    val last = remember { CashCount.history(ctx).firstOrNull() }
+    if (last != null) {
+        Spacer(Modifier.height(6.dp))
+        Text("💰 " + CashCount.lastText(ctx), fontSize = 13.sp, color = Color.LightGray)
+    }
+}
 
 @Composable
 private fun DailyHelperSettings(prefs: Prefs) {

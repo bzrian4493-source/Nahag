@@ -74,6 +74,7 @@ class SpeechInput(private val context: Context) {
             fun close() {
                 if (closed) return
                 closed = true
+                Live.micLevel = 0f
                 timers.forEach { main.removeCallbacks(it) }
                 r.destroy()
                 if (current === r) current = null
@@ -101,7 +102,9 @@ class SpeechInput(private val context: Context) {
                 override fun onBeginningOfSpeech() {
                     began = true
                 }
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    Live.micLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}

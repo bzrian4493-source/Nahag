@@ -82,7 +82,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
 
         /** כולל את התאריך והשעה עכשיו – כדי ש"מחר בשמונה" יחושב נכון */
         val SYSTEM_PROMPT: String
-            get() = BASE_PROMPT + "\n- עכשיו: " +
+            get() = BASE_PROMPT + Persona.promptAddon(App.ctx).let { if (it.isBlank()) "" else "\n$it" } + "\n- עכשיו: " +
                 java.text.SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", java.util.Locale("he", "IL")).format(java.util.Date()) +
                 " (שעון מקומי)."
     }

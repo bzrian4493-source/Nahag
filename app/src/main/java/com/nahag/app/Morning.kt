@@ -213,7 +213,7 @@ object Morning {
         val branchJob = async(Dispatchers.IO) { if (Branch.installed(ctx)) Branch.refresh(ctx) else null }
 
         val parts = mutableListOf<String>()
-        parts += hello(now.get(Calendar.HOUR_OF_DAY)) + "! היום " +
+        parts += hello(now.get(Calendar.HOUR_OF_DAY)) + Persona.addr(ctx) + "! היום " +
             SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(Date()) + "."
         val w = weatherJob.await()
         parts += w ?: if (!hasLocation(ctx) && Prefs(ctx).homeAddress.isBlank())

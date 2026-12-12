@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
             if (Morning.shouldAutoBrief(this)) {
                 assistant.morningBriefing(thenMusic = prefs.musicAutoplay)
             } else {
-                assistant.say("מוכן לנסיעה")
+                assistant.say(Persona.driveReady(this))
                 if (prefs.musicAutoplay) assistant.autoPlayMusic()
             }
         }

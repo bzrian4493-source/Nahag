@@ -76,6 +76,9 @@ object Live {
     var incoming by mutableStateOf<ChatMsg?>(null)
     var nav by mutableStateOf<NavInfo?>(null)
     var track by mutableStateOf<TrackInfo?>(null)
+
+    /** עוצמת הקול במיקרופון 0..1 (לכדור ה-HUD) */
+    var micLevel by mutableStateOf(0f)
 }
 
 object Hub {

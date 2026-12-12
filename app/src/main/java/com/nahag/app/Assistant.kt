@@ -81,6 +81,9 @@ class Assistant private constructor(private val app: Context) {
     private var wakeOnDevice = true
     private var endConversation = false
 
+    /** פקודה שביקשה להמשיך להקשיב (למשל ספירת מזומן) – גם כששיחה רציפה כבויה */
+    private var keepListening = false
+
     fun hasMic(): Boolean =
         ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -113,7 +116,7 @@ class Assistant private constructor(private val app: Context) {
                     status = if (followUp) "ממשיך להקשיב… אפשר להמשיך לדבר" else ""
                     heard = ""
                     // אם לא מתחילים לדבר תוך 6 שניות – מפסיקים להקשיב
-                    val wait = if (followUp) prefs.followUpSeconds * 1000L else 6_000L
+                    val wait = if (keepListening) 12_000L else if (followUp) prefs.followUpSeconds * 1000L else 6_000L
                     speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait) { heard = it }
                         ?.takeIf { it.isNotBlank() }
                 }
@@ -129,12 +132,13 @@ class Assistant private constructor(private val app: Context) {
                 state = VoiceState.THINKING
                 status = "חושב…"
                 endConversation = false
+                keepListening = false
                 val reply = respond(said) ?: break
                 answer = reply
                 addHistory(said, reply)
                 state = VoiceState.SPEAKING
                 speaker.speak(reply, prefs.speechRate)
-                if (endConversation || prefs.followUpSeconds <= 0 || !hasMic()) break
+                if (endConversation || (prefs.followUpSeconds <= 0 && !keepListening) || !hasMic()) break
                 text = null
                 followUp = true
             }
@@ -363,6 +367,7 @@ class Assistant private constructor(private val app: Context) {
                 LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
                 LocalCommands.Action.DONE -> endConversation = true
                 LocalCommands.Action.DICTATE -> return dictateMessage(r.arg)
+                LocalCommands.Action.CONTINUE -> keepListening = true
                 LocalCommands.Action.NONE -> {}
             }
             return r.reply

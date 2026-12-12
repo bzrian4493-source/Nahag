@@ -61,6 +61,13 @@
   (בוקר / "מה יש לי היום"), `eveningLine` לסיכום הערב. כלים: add_task / list_tasks / complete_task / move_task / delete_task (אישור) / day_plan.
   פקודות: `LocalCommands.taskCommand` (לפני תזכורות; הוספה על הטקסט עם פסיקים – כמה משימות). מסך `TasksScreen` (שורת "משימות היום"
   ב-`GlanceCard` → `DashActions.onOpenTasks`), ווידג'ט מציג משימות בשורת "היום".
+- `Persona.kt` – **אישיות עוזר-על** (בהשראת ג'ארוויס, בלי שם/לוגו של מארוול): `persona_on` (ברירת מחדל כן), `user_title` ("אדוני";
+  `addr` = ", אדוני"), `driveReady`/`thanks`/`intro`, `promptAddon` נכנס ל-SYSTEM_PROMPT. `statusReport` ("דוח מצב"/"סטטוס": הודעות, שיחות,
+  סניף, פגישה הבאה, משימות, ספירה פתוחה, מזג אוויר עד 5ש', סוללה) + כלי status_report. הגדרות: `PersonaSettings`.
+- `CashCount.kt` – **ספירת מזומן בקול**: `HebNum.parse` (מספרים בעברית), `parseItems` ("שלוש של מאתיים, חמש של מאה", "ועוד 350"),
+  `command` (נבדק ראשון ב-`LocalCommands.handle`, על הטקסט הגולמי): "ספירת מזומן" → הוספות → "כמה יצא" / "טעות" / "סיים ספירה"
+  (שומר ב-`cash_history`, מסמן משימת "ספירת מזומן" כבוצעה). `Action.CONTINUE` → עוזי ממשיך להקשיב (12ש') גם בלי שיחה רציפה.
+- `GoldOrb` = כדור HUD: טבעת מקטעים + טבעת שנתות מסתובבות, קשת `HoloCyan`, מגיב ל-`Live.micLevel` (מ-`onRmsChanged`) ולדיבור.
 - `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
   `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
   בדיקת חתימת BranchInbox (`CERT`); הצד שלה בודק את חתימת נהג. `BranchReceiver` – שידור `com.nahag.app.BRANCH_EVENT`
@@ -166,5 +173,7 @@
 8. ✅ פתקים ורשימת קניות בקול: "תרשום…", "תוסיף חלב לרשימת הקניות", "מה ברשימה?" – נשמר בטלפון, מסך רשימות.
 
 ## רעיונות להמשך
+- שלב 2 "עוזר-על": מצב HUD לשמשה (מסך מראה), תזכורות לפי מקום (הגעה לסניף), זיכרון אישי ("תזכור ש…"),
+  "מתי לצאת" לפי יומן+נסיעה, שגרות במילה אחת, סיכום וואטסאפ עסקי, חיבור למשקפי VITURE (LumaControl).
 - "איפה חניתי?" – שמירת מיקום בניתוק הבלוטוס.
 - שאלות על הדרך לפי מיקום ("מה מעניין בעיר הזאת?").

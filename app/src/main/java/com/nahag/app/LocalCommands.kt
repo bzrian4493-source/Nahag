@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 object LocalCommands {
 
-    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE, DICTATE }
+    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE, DICTATE, CONTINUE }
 
     /** DICTATE: arg = שם איש הקשר – עוזי ישאל "מה לכתוב?" ויקשיב */
     data class Result(val reply: String, val action: Action = Action.NONE, val arg: String = "")
@@ -26,6 +26,7 @@ object LocalCommands {
         "מה המספר של דני, תשלח לאמא את המיקום שלי, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
+        "דוח מצב, ספירת מזומן ואז שלוש של מאתיים, כמה יצא, סיים ספירה, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
@@ -45,8 +46,17 @@ object LocalCommands {
         if (t.isEmpty()) return null
 
         if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ")) return Result("", Action.STOP)
+
+        // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
+        CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
+
+        // דוח מצב / מי אתה
+        if (t in setOf("דוח מצב", "סטטוס", "תמונת מצב", "עדכון מצב", "סטטוס מערכות", "תן לי דוח מצב", "תן לי תמונת מצב", "מה הסטטוס", "דו״ח מצב", "דוח"))
+            return Result(Persona.statusReport(context))
+        if (t in setOf("מי אתה", "מה אתה", "מי זה עוזי", "תציג את עצמך", "מה השם שלך", "איך קוראים לך"))
+            return Result(Persona.intro(context))
         if (t in setOf("תודה", "תודה רבה", "זהו", "זה הכל", "זה הכול", "סיימנו", "ביי", "יאללה ביי", "אין צורך", "לא צריך"))
-            return Result("בכיף.", Action.DONE)
+            return Result(Persona.thanks(context), Action.DONE)
         if (t.contains("שיחה חדשה") || t == "תתחיל מחדש") return Result("בסדר, מתחילים שיחה חדשה.", Action.NEW_CONVERSATION)
         if (t.contains("מה אתה יודע") || t.contains("מה את יודעת") || t == "עזרה" || t.contains("מה אפשר"))
             return Result(HELP)
