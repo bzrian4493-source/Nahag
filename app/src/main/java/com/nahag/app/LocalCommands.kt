@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 object LocalCommands {
 
-    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE, DICTATE, CONTINUE }
+    enum class Action { NONE, NEW_CONVERSATION, STOP, DONE, DICTATE, CONTINUE, MUSIC_AFTER }
 
     /** DICTATE: arg = שם איש הקשר – עוזי ישאל "מה לכתוב?" ויקשיב */
     data class Result(val reply: String, val action: Action = Action.NONE, val arg: String = "")
@@ -26,7 +26,8 @@ object LocalCommands {
         "מה המספר של דני, תשלח לאמא את המיקום שלי, " +
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
-        "דוח מצב, ספירת מזומן ואז שלוש של מאתיים, כמה יצא, סיים ספירה, " +
+        "דוח מצב, ספירת מזומן ואז שלוש של מאתיים, כמה יצא, סיים ספירה, מתי לצאת, יוצא לעבודה, יוצא הביתה, לילה טוב, " +
+        "תזכור ש, כשאגיע לסניף תזכיר לי, מצב שמשה, מצב משקפיים, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
     const val NOT_UNDERSTOOD = "לא הבנתי. אפשר לומר למשל: מה השעה, נווט לתל אביב, או תזכיר לי מחר בשמונה להתקשר לבנק."
@@ -50,8 +51,14 @@ object LocalCommands {
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
         CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
 
-        // מצב HUD (שמשה)
+        // מצב HUD (שמשה) / משקפיים
         Hud.command(t)?.let { return Result(it) }
+        Glasses.command(t, context)?.let { return Result(it) }
+        // שגרות במילה אחת + מתי לצאת
+        Routines.command(t, context)?.let { (reply, music) -> return Result(reply, if (music) Action.MUSIC_AFTER else Action.DONE) }
+        if (t.startsWith("מתי לצאת") || t.contains("מתי אני צריך לצאת") || t.contains("מתי כדאי לצאת") || t.contains("מתי אני יוצא") ||
+            t.contains("מתי לזוז") || t.contains("מתי צריך לצאת")
+        ) return Result(LeaveAlert.answer(context))
         // תזכורות לפי מקום + שמירת מקומות, זיכרון אישי
         PlaceAlerts.command(t, context)?.let { return Result(it) }
         Memory.command(t, context, confirm)?.let { return Result(it) }

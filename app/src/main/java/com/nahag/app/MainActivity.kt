@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
         updater = Updater(this)
         if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true
         checkForUpdate(silent = true)
+        Glasses.start(this)
 
         setContent {
             NahagTheme {
@@ -192,6 +193,8 @@ class MainActivity : ComponentActivity() {
         calendarGranted = Agenda.hasCalendar(this)
         MicWidget.refresh(this, force = true)
         locationGranted = Morning.hasLocation(this)
+        val app = applicationContext
+        Thread { try { LeaveAlert.plan(app) } catch (e: Exception) { } }.start()
     }
 
     private fun connectCalendar() {
@@ -441,6 +444,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         // במצב נהיגה עוזי ממשיך לעבוד ברקע
         if (!assistant.driveMode && !isChangingConfigurations) assistant.stopAll()
+        Glasses.stop(this)
         super.onDestroy()
     }
 

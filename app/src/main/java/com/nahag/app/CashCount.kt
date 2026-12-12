@@ -1,6 +1,9 @@
 package com.nahag.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -65,6 +68,15 @@ object CashCount {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
 
+    /** משתנה בכל שינוי – כדי שמסכים (משקפיים) יתעדכנו */
+    var version by mutableStateOf(0)
+        private set
+
+    /** הספירה הפתוחה (או null) */
+    fun current(ctx: Context): List<Item>? = load(ctx)?.second
+
+    fun fmt(v: Double) = num(v)
+
     private val DENOM = mapOf(
         "מאתיים" to 200.0, "מאה" to 100.0, "חמישים" to 50.0, "עשרים" to 20.0, "עשר" to 10.0, "עשרה" to 10.0,
         "חמש" to 5.0, "חמישה" to 5.0, "שתיים" to 2.0, "שניים" to 2.0, "שקל" to 1.0, "אחד" to 1.0, "אחת" to 1.0,
@@ -99,9 +111,13 @@ object CashCount {
         sp(ctx).edit().putString(
             SESSION, JSONObject().put("started", started).put("touched", System.currentTimeMillis()).put("items", a).toString(),
         ).apply()
+        version++
     }
 
-    private fun clear(ctx: Context) = sp(ctx).edit().remove(SESSION).apply()
+    private fun clear(ctx: Context) {
+        sp(ctx).edit().remove(SESSION).apply()
+        version++
+    }
 
     fun active(ctx: Context) = load(ctx) != null
 

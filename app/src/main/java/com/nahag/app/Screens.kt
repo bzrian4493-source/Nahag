@@ -1235,6 +1235,10 @@ fun DailyScreen(
     hasCalendar: Boolean,
     a: DashActions,
 ) {
+    if (Glasses.screenMode) {
+        GlassesHud(onExit = { Glasses.screenMode = false })
+        return
+    }
     val now = rememberNow()
     val cal = remember(now) { java.util.Calendar.getInstance().apply { time = now } }
     val (hello, _) = greeting(cal.get(java.util.Calendar.HOUR_OF_DAY))
@@ -2582,6 +2586,13 @@ private fun PersonaSettings() {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+    var glasses by remember { mutableStateOf(Glasses.enabled(ctx)) }
+    Spacer(Modifier.height(6.dp))
+    SwitchRow("🕶️ להציג את עוזי במשקפי מסך כשמחוברים", glasses) { glasses = it; Glasses.setEnabled(ctx, it) }
+    Text(
+        if (Glasses.connected) "✅ מסך חיצוני / משקפיים מחוברים" else "משקפיים לא מחוברים. אם הם רק משכפלים את המסך – אמור \"מצב משקפיים\".",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
     val last = remember { CashCount.history(ctx).firstOrNull() }
     if (last != null) {
         Spacer(Modifier.height(6.dp))

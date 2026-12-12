@@ -84,6 +84,9 @@ class Assistant private constructor(private val app: Context) {
     /** פקודה שביקשה להמשיך להקשיב (למשל ספירת מזומן) – גם כששיחה רציפה כבויה */
     private var keepListening = false
 
+    /** שגרה ("יוצא לעבודה") – מוזיקה אחרי ההקראה */
+    private var musicAfter = false
+
     fun hasMic(): Boolean =
         ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -138,6 +141,10 @@ class Assistant private constructor(private val app: Context) {
                 addHistory(said, reply)
                 state = VoiceState.SPEAKING
                 speaker.speak(reply, prefs.speechRate)
+                if (musicAfter) {
+                    musicAfter = false
+                    try { Music.run(app, Music.Action.PLAY) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+                }
                 if (endConversation || (prefs.followUpSeconds <= 0 && !keepListening) || !hasMic()) break
                 text = null
                 followUp = true
@@ -368,6 +375,7 @@ class Assistant private constructor(private val app: Context) {
                 LocalCommands.Action.DONE -> endConversation = true
                 LocalCommands.Action.DICTATE -> return dictateMessage(r.arg)
                 LocalCommands.Action.CONTINUE -> keepListening = true
+                LocalCommands.Action.MUSIC_AFTER -> { endConversation = true; musicAfter = true }
                 LocalCommands.Action.NONE -> {}
             }
             return r.reply

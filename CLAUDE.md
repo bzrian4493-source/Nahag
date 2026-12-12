@@ -76,6 +76,13 @@
   `CarBluetoothReceiver`), מיקום אחרון ≤15 דק', רדיוס 350 מ' → התראה + בקול; בעבודה/סניף גם משימות היום (פעם ביום).
   `Memory`: זיכרון אישי ("תזכור ש…", "מה אתה זוכר על…", "תשכח…" באישור, `memory_v1`, 40 אחרונים נכנסים ל-SYSTEM_PROMPT).
   כלים: remember_fact, place_reminder. פקודות: ב-`LocalCommands.handle` אחרי ספירת מזומן (לפני "מה אתה יודע" = עזרה).
+- `Glasses.kt` – **משקפי מסך** (VITURE Luma): `Glasses.start` (MainActivity.onCreate) מאזין ל-DisplayManager; מסך PRESENTATION
+  מחובר + `glasses_hud` → `HudPresentation` (ComposeView עם ViewTree owners של ה-Activity) מציג `GlassesHud`: שעה/מצב/סוללה, במרכז
+  ספירת מזומן חיה (`CashCount.version`/`current`) או השאלה+התשובה האחרונה, משימות היום בצד, הודעות/סניף/פגישה למטה. שחור = שקוף.
+  **בנהיגה – רק הודעת "מושבת לבטיחות".** אם המשקפיים רק משכפלים: "מצב משקפיים" → `Glasses.screenMode` → `DailyScreen` מציג את ה-HUD.
+- `Routines.kt` – `LeaveAlert` ("מתי לצאת": הפגישה הבאה עם EVENT_LOCATION ב-8 שעות → OSRM + 10 דק' מרווח; `plan` ב-onResume קובע
+  `Reminders.add` 5 דק' לפני, פעם לפגישה, `leave|title|begin`) + כלי when_to_leave. `Routines`: "יוצא לעבודה" (משימות+ניווט+מוזיקה),
+  "יוצא הביתה"/"סיימתי לעבוד" (סיכום היום+ניווט הביתה+מוזיקה), "לילה טוב" (`Evening.build`). `Action.MUSIC_AFTER` → מוזיקה אחרי ההקראה.
 - `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
   `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
   בדיקת חתימת BranchInbox (`CERT`); הצד שלה בודק את חתימת נהג. `BranchReceiver` – שידור `com.nahag.app.BRANCH_EVENT`
@@ -181,6 +188,6 @@
 8. ✅ פתקים ורשימת קניות בקול: "תרשום…", "תוסיף חלב לרשימת הקניות", "מה ברשימה?" – נשמר בטלפון, מסך רשימות.
 
 ## רעיונות להמשך
-- שלב 3 "עוזר-על": "מתי לצאת" לפי יומן+נסיעה, שגרות במילה אחת, סיכום וואטסאפ עסקי, חיבור למשקפי VITURE (LumaControl).
+- המשך "עוזר-על": סיכום וואטסאפ עסקי ב-AI, שגרות מותאמות אישית ("כשאני אומר X תעשה Y"), התראת יציאה עם פקקים.
 - "איפה חניתי?" – שמירת מיקום בניתוק הבלוטוס.
 - שאלות על הדרך לפי מיקום ("מה מעניין בעיר הזאת?").
