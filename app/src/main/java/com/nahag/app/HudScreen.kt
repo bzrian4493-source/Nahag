@@ -84,6 +84,9 @@ fun HudScreen(state: VoiceState, onMainButton: () -> Unit) {
             w?.attributes = w?.attributes?.apply { screenBrightness = old ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         }
     }
+    // הכפתורים נעלמים אחרי 5 שניות (כדי שלא ישתקפו בשמשה) וחוזרים בנגיעה
+    var showButtons by remember { mutableStateOf(true) }
+    LaunchedEffect(showButtons) { if (showButtons) { delay(5_000); showButtons = false } }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
 
@@ -93,7 +96,7 @@ fun HudScreen(state: VoiceState, onMainButton: () -> Unit) {
                 .fillMaxSize()
                 .systemBarsPadding()
                 .graphicsLayer { scaleY = if (mirror) -1f else 1f }
-                .clickable(onClick = onMainButton)
+                .clickable { showButtons = true }
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -133,12 +136,13 @@ fun HudScreen(state: VoiceState, onMainButton: () -> Unit) {
             }
             if (line.isNotBlank()) Text(line, color = if (state == VoiceState.IDLE) Color.White else HudCyan, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
-        // כפתורים (לא הפוכים) – למטה
-        Row(
+        // כפתורים (לא הפוכים) – למטה, רק אחרי נגיעה
+        if (showButtons) Row(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HudButton(if (mirror) "🔁 מראה: פועל" else "🔁 מראה: כבוי") { mirror = !mirror; Hud.setMirror(ctx, mirror) }
+            HudButton("🎤 דבר") { onMainButton() }
+            HudButton(if (mirror) "🔁 מראה: פועל" else "🔁 מראה: כבוי") { mirror = !mirror; Hud.setMirror(ctx, mirror); showButtons = true }
             HudButton("✕ יציאה") { Hud.on = false }
         }
     }

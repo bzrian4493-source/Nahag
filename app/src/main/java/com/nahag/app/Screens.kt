@@ -238,7 +238,7 @@ private fun MainScreenBody(
         VoiceState.SPEAKING -> "מדבר"
     }
     val hint = when (state) {
-        VoiceState.IDLE -> if (driveMode && wakeWordOn) "או אמור \"היי עוזי\"" else "המיקרופון כבוי"
+        VoiceState.IDLE -> if (driveMode && wakeWordOn) "או \"היי עוזי\"" else "המיקרופון כבוי"
         VoiceState.LISTENING -> "לחץ כדי לסיים"
         VoiceState.THINKING -> "לחץ כדי לבטל"
         VoiceState.SPEAKING -> "לחץ כדי לעצור"
@@ -275,6 +275,7 @@ private fun MainScreenBody(
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(glow.copy(alpha = 0.12f), Color.Transparent), radius = 1400f)),
         )
+        HudGridStatic()
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
             val landscape = maxWidth > maxHeight
             Column(Modifier.fillMaxSize()) {
@@ -347,6 +348,7 @@ private fun DashCard(
     Column(
         modifier
             .fillMaxWidth()
+            .hudCorners(accent)
             .clip(shape)
             .background(Brush.linearGradient(listOf(deep, Color(0xFF0D0D12))))
             .border(1.dp, accent.copy(alpha = 0.28f), shape)
@@ -933,6 +935,13 @@ private fun ClockHeader(modeLabel: String, driveMode: Boolean, wakeStatus: Strin
         Column(Modifier.weight(1f)) {
             Text(time, fontSize = 36.sp, fontWeight = FontWeight.Light, color = Color.White, lineHeight = 40.sp)
             Text(date, fontSize = 14.sp, color = Color(0xFFD9B77E), letterSpacing = 0.5.sp)
+            if (driveMode) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(HoloCyan))
+                    Spacer(Modifier.width(6.dp))
+                    Text("כל המערכות פועלות", fontSize = 12.sp, color = HoloCyan.copy(alpha = 0.85f), letterSpacing = 1.sp)
+                }
+            }
         }
         if (driveMode) {
             val awake = wakeStatus.contains("ישן") || wakeStatus.isBlank()
@@ -1444,6 +1453,18 @@ private fun CrashBanner() {
                     .clickable { DiagLog.clearCrash(ctx); shown = false }.padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+    }
+}
+
+/** רשת HUD דקה בלי תנועה – למצב נהיגה (לא מסיח) */
+@Composable
+private fun HudGridStatic() {
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 44.dp.toPx()
+        var x = 0f
+        while (x < size.width) { drawLine(HoloCyan.copy(alpha = 0.03f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
+        var y = 0f
+        while (y < size.height) { drawLine(HoloCyan.copy(alpha = 0.03f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
     }
 }
 
