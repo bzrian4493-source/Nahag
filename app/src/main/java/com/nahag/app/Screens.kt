@@ -1236,7 +1236,8 @@ fun DailyScreen(
     hasCalendar: Boolean,
     a: DashActions,
 ) {
-    if (Glasses.screenMode) {
+    val ctxS = LocalContext.current
+    if (Glasses.screenMode && !DiagLog.safeMode(ctxS)) {
         GlassesHud(onExit = { Glasses.screenMode = false })
         return
     }
@@ -1271,7 +1272,8 @@ fun DailyScreen(
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Gold.copy(alpha = 0.07f), Color.Transparent), center = Offset(900f, 0f), radius = 1100f)),
         )
-        HudBackdrop()
+        val safe = remember { DiagLog.safeMode(ctxS) }
+        if (!safe) HudBackdrop()
         Column(
             Modifier
                 .fillMaxSize()
@@ -1309,7 +1311,11 @@ fun DailyScreen(
             Spacer(Modifier.height(12.dp))
 
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-                HudStatusPanel(now)
+                if (safe) {
+                    CrashBanner()
+                } else {
+                    HudStatusPanel(now)
+                }
                 Spacer(Modifier.height(12.dp))
                 GlanceCard(hasAccess, hasCalendar, a)
                 Spacer(Modifier.height(14.dp))
@@ -1380,6 +1386,34 @@ fun DailyScreen(
 }
 
 // ───────────── מסך עתידני: רקע HUD, שורת מערכות, לוח סטטוס, פינות זוהרות ─────────────
+
+/** אחרי קריסה: הודעה + שליחת יומן (מצב בטוח ל-10 דקות) */
+@Composable
+private fun CrashBanner() {
+    val ctx = LocalContext.current
+    var shown by remember { mutableStateOf(true) }
+    if (!shown) return
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0x22FF6B5B)).border(1.dp, Color(0x66FF6B5B), shape).padding(14.dp),
+    ) {
+        Text("⚠️ עוזי קרס – פתחתי במצב בטוח", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(DiagLog.lastCrash(ctx).lines().take(3).joinToString("\n"), fontSize = 11.sp, color = Color(0xFFFFB4A8), maxLines = 3)
+        Spacer(Modifier.height(8.dp))
+        Row {
+            Text(
+                "📤 שלח יומן תקלות", fontSize = 15.sp, color = LuxInk, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Gold).clickable { DiagLog.share(ctx) }.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "סגור", fontSize = 15.sp, color = Color.White,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                    .clickable { DiagLog.clearCrash(ctx); shown = false }.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
 
 /** רשת דקה + טבעות גדולות מסתובבות בפינה העליונה */
 @Composable

@@ -59,7 +59,7 @@ object Glasses {
     var connected by mutableStateOf(false)
     var screenMode by mutableStateOf(false)
 
-    fun enabled(ctx: Context) = ctx.getSharedPreferences("nahag", 0).getBoolean("glasses_hud", true)
+    fun enabled(ctx: Context) = ctx.getSharedPreferences("nahag", 0).getBoolean("glasses_hud", false)
     fun setEnabled(ctx: Context, v: Boolean) = ctx.getSharedPreferences("nahag", 0).edit().putBoolean("glasses_hud", v).apply()
 
     private var presentation: Presentation? = null

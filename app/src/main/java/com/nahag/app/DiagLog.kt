@@ -26,11 +26,16 @@ object DiagLog {
     fun init(ctx: Context) {
         if (file != null) return
         file = File(ctx.applicationContext.filesDir, "diag.log")
+        val app = ctx.applicationContext
         // קריסה – נרשמת לפני שהאפליקציה נסגרת
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
-                log("💥 קריסה", "${e.javaClass.simpleName}: ${e.message}\n" + e.stackTrace.take(8).joinToString("\n") { "   at $it" })
+                val text = "${e.javaClass.simpleName}: ${e.message}\n" + e.stackTrace.take(8).joinToString("\n") { "   at $it" }
+                log("💥 קריסה", text)
+                // מצב בטוח בפתיחה הבאה (בלי התוספות הכבדות) – כדי שאפשר יהיה לפתוח ולשלוח יומן
+                app.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit()
+                    .putLong("last_crash", System.currentTimeMillis()).putString("last_crash_text", text.take(900)).commit()
             } catch (x: Throwable) {
             }
             prev?.uncaughtException(t, e)
@@ -51,6 +56,14 @@ object DiagLog {
             }
         }
     }
+
+    /** קריסה ב-10 הדקות האחרונות → מצב בטוח */
+    fun safeMode(ctx: Context): Boolean =
+        System.currentTimeMillis() - ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).getLong("last_crash", 0) < 10 * 60_000L
+
+    fun lastCrash(ctx: Context): String = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).getString("last_crash_text", "").orEmpty()
+
+    fun clearCrash(ctx: Context) = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit().remove("last_crash").apply()
 
     fun error(where: String, e: Throwable) =
         log("❌ $where", "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())

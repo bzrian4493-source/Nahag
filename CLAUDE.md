@@ -161,6 +161,8 @@
 - `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
   הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.
+- **מצב בטוח:** קריסה → `last_crash`/`last_crash_text` (commit ב-UncaughtExceptionHandler). 10 דק' אחרי קריסה `DiagLog.safeMode` →
+  בלי `Glasses.start`/`HudBackdrop`/`HudStatusPanel`, ובמקומם `CrashBanner` (שלח יומן / סגור). `glasses_hud` ברירת מחדל כבוי.
 - `DiagLog.kt` – יומן תקלות (`filesDir/diag.log`, ~400 שורות): `Assistant.respond` רושם כל שאלה → מובנה/AI + שניות
   (🐢 מעל 8ש', סטטוס כלים של ה-AI ב-"↳"), שגיאות סבב, שגיאות "היי עוזי", מצב נהיגה, ווידג'ט, קריסות (UncaughtExceptionHandler).
   `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.

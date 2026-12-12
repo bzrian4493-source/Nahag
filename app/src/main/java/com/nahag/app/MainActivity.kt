@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         updater = Updater(this)
         if (prefs.aiEnabled && prefs.activeKey.isBlank()) showSettings = true
         checkForUpdate(silent = true)
-        Glasses.start(this)
+        if (!DiagLog.safeMode(this)) Glasses.start(this)
 
         setContent {
             NahagTheme {
