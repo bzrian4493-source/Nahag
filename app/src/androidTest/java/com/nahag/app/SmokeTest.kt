@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
@@ -39,24 +40,9 @@ class SmokeTest {
     @Test fun homeAndAllSettings() {
         rule.mainClock.autoAdvance = false
         tick(1500)
-        try {
-            rule.onNodeWithContentDescription("הגדרות").performClick()
-        } catch (e: AssertionError) {
-            // מדפיסים את עץ המסך כדי לדעת מה הוצג במקום
-            val top = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().let { inst ->
-                var name = ""
-                inst.runOnMainSync {
-                    name = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).joinToString { it.javaClass.name }
-                }
-                name
-            }
-            throw AssertionError(
-                "לא נמצא כפתור הגדרות. פעילות למעלה: [$top]. המסך:\n" +
-                    rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 8),
-                e,
-            )
-        }
+        // בהפעלה ראשונה (בלי מפתח AI) האפליקציה פותחת את ההגדרות לבד
+        val inSettings = rule.onAllNodesWithText("סיום").fetchSemanticsNodes().isNotEmpty()
+        if (!inSettings) rule.onNodeWithContentDescription("הגדרות").performClick()
         tick()
         for (title in listOf(
             "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "ניווט ומקומות", "מוזיקה",
@@ -65,6 +51,10 @@ class SmokeTest {
             rule.onNodeWithText(title).performScrollTo().performClick()
             tick()
         }
+        // חזרה למסך הבית – חייב להצטייר (כאן נפלה הקריסה של build-52)
+        rule.onNodeWithText("סיום").performScrollTo().performClick()
+        tick(1500)
+        rule.onNodeWithContentDescription("הגדרות").assertExists()
     }
 }
 
