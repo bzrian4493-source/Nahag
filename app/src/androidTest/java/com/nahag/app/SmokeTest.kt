@@ -43,7 +43,19 @@ class SmokeTest {
             rule.onNodeWithContentDescription("הגדרות").performClick()
         } catch (e: AssertionError) {
             // מדפיסים את עץ המסך כדי לדעת מה הוצג במקום
-            throw AssertionError("לא נמצא כפתור הגדרות. המסך:\n" + rule.onRoot().printToString(maxDepth = 6), e)
+            val top = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().let { inst ->
+                var name = ""
+                inst.runOnMainSync {
+                    name = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).joinToString { it.javaClass.name }
+                }
+                name
+            }
+            throw AssertionError(
+                "לא נמצא כפתור הגדרות. פעילות למעלה: [$top]. המסך:\n" +
+                    rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 8),
+                e,
+            )
         }
         tick()
         for (title in listOf(
