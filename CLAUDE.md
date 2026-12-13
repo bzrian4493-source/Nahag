@@ -14,6 +14,12 @@
 - כל push ל-main → Release `build-N` עם `Nahag.apk`. גרסה `0.1.N` אוטומטית. **לא לשנות את שם התג/הקובץ** – העדכון באפליקציה תלוי בהם.
 - **גרסאות בסיס שמורות:** ענף `baseline-*` (push של הענף; פוש של תגים חסום בסשן) → Release קבוע עם Nahag.apk, לא latest ולא נמחק בניקוי (שומר רק 10 `build-*`).
   בסיס נוכחי: `baseline-0.1.46` (משימות בקול, מודלי גיבוי Gemini). חזרה אליו = להתקין מה-Release (גרסה נמוכה יותר → צריך להסיר קודם).
+- **QA (בדיקות):** `app/src/test` – `LogicTest` (מספרים, ספירה, זמנים, משימות, מילת הפעלה) + `CommandsTest` (Robolectric: ניתוב
+  `LocalCommands.handle` – מה מקומי ומה ל-AI). רצים ב-`build.yml` לפני הבנייה: נכשלו = אין Release. `qa.yml` (כל push): בדיקות יחידה +
+  Lint + `SmokeTest` על אמולטור API 34 (`app/src/androidTest`: פתיחה, כל כרטיסי ההגדרות, חזרה לבית, `HudScreen`, `GlassesHud`).
+  בבדיקות Compose: `mainClock.autoAdvance = false` (אנימציות אינסופיות) ולחיצות ב-`performSemanticsAction(OnClick)`. בהפעלה ראשונה
+  (בלי מפתח AI) נפתחות ההגדרות לבד. **כל באג שמשתמש מדווח → משפט חדש ב-`CommandsTest`.** תוצאות: לוג ה-job (ארטיפקטים חסומים בסשן).
+  push עם `[skip ci]` + `gh workflow run qa.yml` = הרצת QA בלי Release חדש.
 - **לא ליצור מחדש** את `app/nahag-debug.keystore` – אחרת אי אפשר להתקין מעל הגרסה הקיימת.
 - לפני כל push לכתוב מחדש את `RELEASE_NOTES.md` (2–5 שורות בעברית).
 - שינוי גרסת Kotlin מחייב שינוי תואם של `kotlinCompilerExtensionVersion`.
