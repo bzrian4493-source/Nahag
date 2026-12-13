@@ -174,6 +174,54 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    /** שיחה נכנסת: מנמיך צלצול, "שיחה נכנסת מדני. לענות?" → "ענה" / "דחה" → לוחץ על הכפתור בהתראת השיחה */
+    fun onIncomingCall(c: RingingCall) {
+        if (!CallAnswer.enabled(app, driveMode)) return
+        if (!hasMic()) return
+        heard = ""
+        launchTurn {
+            val restore = CallAnswer.lowerRinger(app)
+            try {
+                val who = c.caller.ifBlank { "מספר לא מזוהה" }
+                answer = "📞 שיחה נכנסת: $who"
+                var tries = 0
+                var done = false
+                while (!done && tries < 2 && Live.ringing?.key == c.key) {
+                    tries++
+                    state = VoiceState.SPEAKING
+                    speaker.speak(if (tries == 1) "שיחה נכנסת מ$who. לענות?" else "לענות או לדחות?", prefs.speechRate)
+                    if (Live.ringing?.key != c.key) break
+                    state = VoiceState.LISTENING
+                    heard = ""
+                    val reply = try {
+                        withContext(Dispatchers.Main) { speech.listen(preferOffline = !isOnline()) { heard = it } }
+                    } catch (e: SpeechException) {
+                        null
+                    }
+                    val t = reply?.trim()?.lowercase().orEmpty()
+                    DiagLog.log("📞", "תשובה: \"$t\"")
+                    if (Live.ringing?.key != c.key) break
+                    when {
+                        CallAnswer.isDecline(t) || (t.isNotBlank() && !isYes(t) && t.contains("לא")) -> {
+                            done = true
+                            CallAnswer.press(c.decline)
+                            state = VoiceState.SPEAKING
+                            speaker.speak("דחיתי", prefs.speechRate)
+                        }
+                        CallAnswer.isAnswer(t) || isYes(t) -> {
+                            done = true
+                            restore() // הצלצול חוזר לפני המענה – שלא תישאר עוצמה נמוכה
+                            if (!CallAnswer.press(c.answer)) speaker.speak("לא הצלחתי לענות", prefs.speechRate)
+                        }
+                    }
+                }
+            } finally {
+                restore()
+                state = VoiceState.IDLE
+            }
+        }
+    }
+
     /** סיכום בוקר בקול (יומן, מזג אוויר, נסיעה, סניף, קניות). thenMusic – מוזיקה אחרי הסיכום. */
     /** סיכום ערב: מה מחר, שיחות שלא נענו, פניות, קניות */
     fun eveningBriefing() {

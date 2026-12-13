@@ -77,6 +77,9 @@ object Live {
     var nav by mutableStateOf<NavInfo?>(null)
     var track by mutableStateOf<TrackInfo?>(null)
 
+    /** שיחה שמצלצלת עכשיו (מענה בקול) */
+    var ringing by mutableStateOf<RingingCall?>(null)
+
     /** עוצמת הקול במיקרופון 0..1 (לכדור ה-HUD) */
     var micLevel by mutableStateOf(0f)
 }
@@ -197,6 +200,15 @@ class NahagNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // שיחה נכנסת (טלפון / וואטסאפ) → מענה בקול
+        CallAnswer.detect(sbn)?.let { c ->
+            if (Live.ringing?.key != c.key) {
+                Live.ringing = c
+                DiagLog.log("📞", "שיחה נכנסת: ${c.caller.ifBlank { "לא מזוהה" }} (${c.pkg})")
+                Assistant.get(this).onIncomingCall(c)
+            }
+            return
+        }
         rescan()
         if (sbn.packageName in Hub.chatApps(this)) {
             val m = parseChat(sbn) ?: return
@@ -213,6 +225,7 @@ class NahagNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (Live.ringing?.key == sbn.key) Live.ringing = null
         rescan()
         val inc = Live.incoming
         if (inc != null && inc.key == sbn.key) Live.incoming = null

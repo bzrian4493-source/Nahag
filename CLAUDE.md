@@ -89,6 +89,10 @@
 - `Routines.kt` – `LeaveAlert` ("מתי לצאת": הפגישה הבאה עם EVENT_LOCATION ב-8 שעות → OSRM + 10 דק' מרווח; `plan` ב-onResume קובע
   `Reminders.add` 5 דק' לפני, פעם לפגישה, `leave|title|begin`) + כלי when_to_leave. `Routines`: "יוצא לעבודה" (משימות+ניווט+מוזיקה),
   "יוצא הביתה"/"סיימתי לעבוד" (סיכום היום+ניווט הביתה+מוזיקה), "לילה טוב" (`Evening.build`). `Action.MUSIC_AFTER` → מוזיקה אחרי ההקראה.
+- `CallAnswer.kt` – **מענה לשיחות בקול** (טלפון + וואטסאפ, בלי הרשאות טלפון): `detect` בהתראת CATEGORY_CALL (`android.answerIntent`/
+  `declineIntent` או כפתורים "ענה"/"דחה"; בלי "ענה" = שיחה פעילה) → `Live.ringing` → `Assistant.onIncomingCall`: `lowerRinger` (מנמיך, לא משתיק),
+  "שיחה נכנסת מX. לענות?" ×2 → `press` על כפתור ההתראה. גם "ענה"/"דחה" ב-`LocalCommands` כשמצלצל. `call_voice` (נהיגה, כן) /
+  `call_voice_daily` (כבוי). הגדרות: `CallVoiceSettings` בכרטיס "הודעות ושיחות". **לא נבדק על מכשיר – מיקרופון בזמן צלצול לא מובטח.**
 - `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
   `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
   בדיקת חתימת BranchInbox (`CERT`); הצד שלה בודק את חתימת נהג. `BranchReceiver` – שידור `com.nahag.app.BRANCH_EVENT`
@@ -185,8 +189,8 @@
 
 ## מפת דרכים
 1. ✅ שלד: כפתור → דיבור → Gemini/Claude + tools → הקראה.
-2. ✅ ניווט Waze. שיחות / SMS + שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה")
-   + מענה אוטומטי "אני נוהג, אחזור אליך" (ניתן לכיבוי).
+2. ✅ ניווט Waze. שיחות יוצאות. ✅ שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה", `CallAnswer.kt`).
+   ❌ עדיין לא: מענה אוטומטי "אני נוהג, אחזור אליך".
 3. ✅ תזכורות ויומן: "תזכיר לי מחר בשמונה…", "מה יש לי היום?", "תקבע פגישה ביום חמישי בעשר".
 4. ✅ מילת הפעלה "היי עוזי" + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
    כיבוי אוטומטי בניתוק, כפתור הקול בהגה (VOICE_COMMAND) + Play/Pause (MediaSession), שיחה רציפה, כפתור ענק.

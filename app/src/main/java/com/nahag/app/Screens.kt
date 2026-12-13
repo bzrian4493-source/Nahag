@@ -2078,7 +2078,9 @@ fun SettingsScreen(
             }
 
             SettingsGroupLabel("היום שלי")
-            SettingsSection("💬", "הודעות ושיחות", "וואטסאפ, מועדפים, שעות שקטות", open == "msg", { toggle("msg") }) {
+            SettingsSection("💬", "הודעות ושיחות", "וואטסאפ, מועדפים, מענה לשיחות בקול", open == "msg", { toggle("msg") }) {
+                CallVoiceSettings()
+                Spacer(Modifier.height(16.dp))
                 MessageSettings(prefs)
             }
             SettingsSection("☀️", "סיכום בוקר", "שעה קבועה, מזג אוויר, נסיעה", open == "morning", { toggle("morning") }) {
@@ -2120,6 +2122,22 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+/** מענה לשיחות נכנסות בקול */
+@Composable
+private fun CallVoiceSettings() {
+    val ctx = LocalContext.current
+    var drive by remember { mutableStateOf(CallAnswer.driveOn(ctx)) }
+    var daily by remember { mutableStateOf(CallAnswer.dailyOn(ctx)) }
+    Text("📞 מענה לשיחות בקול", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    Text(
+        "כשמגיעה שיחה (טלפון או וואטסאפ) עוזי מנמיך את הצלצול ושואל \"לענות?\" – אומרים \"ענה\" או \"דחה\". " +
+            "צריך גישה להתראות (כבר מאושרת).",
+        fontSize = 13.sp, color = LuxMuted,
+    )
+    SwitchRow("במצב נהיגה", drive) { drive = it; CallAnswer.setDrive(ctx, it) }
+    SwitchRow("גם מחוץ לנהיגה (בבית / בסניף)", daily) { daily = it; CallAnswer.setDaily(ctx, it) }
 }
 
 @Composable

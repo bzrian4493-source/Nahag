@@ -48,6 +48,12 @@ object LocalCommands {
 
         if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ")) return Result("", Action.STOP)
 
+        // שיחה מצלצלת: "ענה" / "דחה"
+        Live.ringing?.let { c ->
+            if (CallAnswer.isAnswer(t)) return Result(if (CallAnswer.press(c.answer)) "" else "לא הצלחתי לענות", Action.DONE)
+            if (CallAnswer.isDecline(t)) return Result(if (CallAnswer.press(c.decline)) "דחיתי" else "לא הצלחתי לדחות", Action.DONE)
+        }
+
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
         CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
 
