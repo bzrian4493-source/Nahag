@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -42,7 +44,8 @@ class SmokeTest {
     private fun clickText(t: String) {
         rule.onNodeWithText(t).performScrollTo()
         tick(300)
-        rule.onNodeWithText(t).performClick()
+        // פעולת נגישות במקום מגע – לא נחסמת ע"י חלונות מערכת (בקשות הרשאה וכו')
+        rule.onNodeWithText(t).performSemanticsAction(SemanticsActions.OnClick)
         tick()
     }
 
@@ -51,7 +54,7 @@ class SmokeTest {
         tick(1500)
         // בהפעלה ראשונה (בלי מפתח AI) האפליקציה פותחת את ההגדרות לבד
         val inSettings = rule.onAllNodesWithText("סיום").fetchSemanticsNodes().isNotEmpty()
-        if (!inSettings) rule.onNodeWithContentDescription("הגדרות").performClick()
+        if (!inSettings) rule.onNodeWithContentDescription("הגדרות").performSemanticsAction(SemanticsActions.OnClick)
         tick()
         for (title in listOf(
             "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "ניווט ומקומות", "מוזיקה",
