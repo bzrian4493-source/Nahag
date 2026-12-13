@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +26,7 @@ class SmokeTest {
         Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CONTACTS,
         Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.READ_CALL_LOG,
         Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CALL_PHONE,
+        Manifest.permission.BLUETOOTH_CONNECT,
     )
 
     @get:Rule(order = 1)
@@ -36,7 +39,12 @@ class SmokeTest {
     @Test fun homeAndAllSettings() {
         rule.mainClock.autoAdvance = false
         tick(1500)
-        rule.onNodeWithContentDescription("הגדרות").performClick()
+        try {
+            rule.onNodeWithContentDescription("הגדרות").performClick()
+        } catch (e: AssertionError) {
+            // מדפיסים את עץ המסך כדי לדעת מה הוצג במקום
+            throw AssertionError("לא נמצא כפתור הגדרות. המסך:\n" + rule.onRoot().printToString(maxDepth = 6), e)
+        }
         tick()
         for (title in listOf(
             "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "ניווט ומקומות", "מוזיקה",

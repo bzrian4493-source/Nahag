@@ -16,13 +16,26 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          echo "## בדיקות יחידה" >> $GITHUB_STEP_SUMMARY
+          exec > >(tee -a $GITHUB_STEP_SUMMARY)
+          echo "## בדיקות יחידה"
           for f in app/build/test-results/testDebugUnitTest/*.xml; do
-            grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" >> $GITHUB_STEP_SUMMARY || true
+            grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" || true
           done
-          grep -h -A3 "<failure" app/build/test-results/testDebugUnitTest/*.xml | head -80 >> $GITHUB_STEP_SUMMARY || true
-          echo "## Lint" >> $GITHUB_STEP_SUMMARY
-          grep -o 'severity="[A-Za-z]*"' app/build/reports/lint-results-debug.xml | sort | uniq -c >> $GITHUB_STEP_SUMMARY || true
+          grep -h -A3 "<failure" app/build/test-results/testDebugUnitTest/*.xml | head -80 || true
+          echo "## Lint"
+          grep -o 'severity="[A-Za-z]*"' app/build/reports/lint-results-debug.xml | sort | uniq -c || true
+          python3 - <<'PY' || true
+          import xml.etree.ElementTree as ET, collections
+          r = ET.parse('app/build/reports/lint-results-debug.xml').getroot()
+          c = collections.Counter()
+          for i in r.findall('issue'):
+              c[(i.get('severity'), i.get('id'))] += 1
+              if i.get('severity') in ('Error', 'Fatal'):
+                  l = i.find('location')
+                  print('LINT', i.get('severity'), i.get('id'), (l.get('file').split('/')[-1] + ':' + str(l.get('line'))) if l is not None else '', i.get('message')[:160])
+          for k, v in c.most_common(40):
+              print('LINTCOUNT', v, k)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,7 +66,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb logcat -c || true
-            ./gradlew connectedDebugAndroidTest || (adb logcat -d -t 3000 > logcat.txt; exit 1)
+            ./gradlew connectedDebugAndroidTest || (adb logcat -d -t 3000 > logcat.txt; grep -E "AndroidRuntime|FATAL|nahag" logcat.txt | tail -60; exit 1)
             adb logcat -d -t 3000 > logcat.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
