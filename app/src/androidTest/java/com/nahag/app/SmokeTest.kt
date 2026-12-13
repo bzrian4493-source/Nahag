@@ -38,6 +38,14 @@ class SmokeTest {
         rule.mainClock.advanceTimeBy(ms)
     }
 
+    /** גלילה → פריים → לחיצה → פריים (עם שעון ידני הגלילה נכנסת רק אחרי פריים) */
+    private fun clickText(t: String) {
+        rule.onNodeWithText(t).performScrollTo()
+        tick(300)
+        rule.onNodeWithText(t).performClick()
+        tick()
+    }
+
     @Test fun homeAndAllSettings() {
         rule.mainClock.autoAdvance = false
         tick(1500)
@@ -49,11 +57,10 @@ class SmokeTest {
             "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "ניווט ומקומות", "מוזיקה",
             "הודעות ושיחות", "סיכום בוקר", "עוזר יומי", "פניות סניף", "מה אפשר להגיד", "עדכונים", "יומן תקלות",
         )) {
-            rule.onNodeWithText(title).performScrollTo().performClick()
-            tick()
+            clickText(title)
         }
         // חזרה למסך הבית – חייב להצטייר (כאן נפלה הקריסה של build-52)
-        rule.onNodeWithText("סיום").performScrollTo().performClick()
+        clickText("סיום")
         tick(1500)
         if (rule.onAllNodesWithContentDescription("הגדרות").fetchSemanticsNodes().isEmpty()) {
             throw AssertionError("מסך הבית לא הופיע אחרי סיום. המסך:\n" + rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 5).take(6000))
