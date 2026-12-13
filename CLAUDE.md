@@ -149,6 +149,8 @@
   `commuteTo(home)` + `CommuteTool` (commute_time): "זמן נסיעה לעבודה" / "כמה זמן הביתה" – פקודה מובנית ב-`dailyCommand`.
 - `SpeechInput.kt` – SpeechRecognizer, `he-IL`, Main thread בלבד. מעדיף את שירות Google; בשגיאת שפה (12/13) מנסה את ברירת המחדל.
 - `HebrewSpeech.kt` – בחירת שירות הזיהוי של Google (`GOOGLE_PACKAGES`: אפליקציית Google, com.google.android.tts, ASI), הורדת עברית (`triggerModelDownload`, Android 13+, אוטומטית פעם אחת), הגדרות קול, Play.
+- **מוזיקה בזמן דיבור עם עוזי:** `launchTurn` → `holdMusic` (AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, USAGE_ASSISTANT) אם מתנגן משהו ו-`pause_music_listen`
+  (ברירת מחדל כן) → הנגן עוצר; ב-finally `releaseMusic` → חוזר לבד. מתג בכרטיס "מוזיקה".
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –

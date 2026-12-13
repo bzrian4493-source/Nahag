@@ -358,6 +358,33 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
+    private val musicHold: android.media.AudioFocusRequest by lazy {
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { }
+            .build()
+    }
+
+    /** `pause_music_listen` (ברירת מחדל כן): אם מתנגנת מוזיקה – עוצרים אותה בזמן שמדברים עם עוזי */
+    private fun holdMusic(): Boolean {
+        if (!app.getSharedPreferences("nahag", Context.MODE_PRIVATE).getBoolean("pause_music_listen", true)) return false
+        if (!audio.isMusicActive) return false
+        return try {
+            audio.requestAudioFocus(musicHold) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun releaseMusic() {
+        try { audio.abandonAudioFocusRequest(musicHold) } catch (e: Exception) { }
+    }
+
     /** מריץ סבב אחד בכל פעם: עוצר את הקודם ואת מילת ההפעלה, ובסוף מחזיר את מילת ההפעלה. */
     private fun launchTurn(block: suspend () -> Unit) {
         val oldTurn = job
@@ -374,6 +401,8 @@ class Assistant private constructor(private val app: Context) {
                 delay(250) // שהמזהה הקודם ישתחרר
             }
             error = null
+            // מוזיקה מפריעה למיקרופון → עוצרים אותה לזמן הסבב (audio focus זמני), והיא חוזרת לבד בסוף
+            val held = holdMusic()
             try {
                 block()
             } catch (e: CancellationException) {
@@ -385,6 +414,7 @@ class Assistant private constructor(private val app: Context) {
                 state = VoiceState.SPEAKING
                 speaker.speak(msg, prefs.speechRate)
             } finally {
+                if (held) releaseMusic()
                 if (job === me) {
                     job = null
                     state = VoiceState.IDLE

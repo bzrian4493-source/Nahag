@@ -2299,6 +2299,12 @@ private fun MusicSettings(prefs: Prefs) {
     var app by remember { mutableStateOf(prefs.musicApp) }
     var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var auto by remember { mutableStateOf(prefs.musicAutoplay) }
+    val spm = context.getSharedPreferences("nahag", android.content.Context.MODE_PRIVATE)
+    var pauseListen by remember { mutableStateOf(spm.getBoolean("pause_music_listen", true)) }
+    SwitchRow("⏸️ לעצור את המוזיקה כשמדברים עם עוזי (חוזרת לבד)", pauseListen) {
+        pauseListen = it; spm.edit().putBoolean("pause_music_listen", it).apply()
+    }
+    Spacer(Modifier.height(8.dp))
 
     Text(
         if (app.isBlank()) "לא נבחרה אפליקציה" else "האפליקציה שלי: ${Music.label(context, app)}",
