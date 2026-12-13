@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
@@ -54,7 +55,9 @@ class SmokeTest {
         // חזרה למסך הבית – חייב להצטייר (כאן נפלה הקריסה של build-52)
         rule.onNodeWithText("סיום").performScrollTo().performClick()
         tick(1500)
-        rule.onNodeWithContentDescription("הגדרות").assertExists()
+        if (rule.onAllNodesWithContentDescription("הגדרות").fetchSemanticsNodes().isEmpty()) {
+            throw AssertionError("מסך הבית לא הופיע אחרי סיום. המסך:\n" + rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 5).take(6000))
+        }
     }
 }
 
