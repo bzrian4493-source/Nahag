@@ -1499,7 +1499,8 @@ private fun SystemsLine(state: VoiceState, title: String) {
     val inf = rememberInfiniteTransition(label = "sys")
     val blink by inf.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "blink")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(HoloCyan.copy(alpha = blink)))
+        // alpha בשלב הציור בלבד – בלי recomposition בכל פריים
+        Box(Modifier.size(8.dp).graphicsLayer { alpha = blink }.clip(CircleShape).background(HoloCyan))
         Spacer(Modifier.width(6.dp))
         Text(
             if (state == VoiceState.IDLE) "כל המערכות פועלות · עוזי מוכן" else title,

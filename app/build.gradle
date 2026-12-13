@@ -51,6 +51,15 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+
+    // בדיקות QA: יחידה (Robolectric, בכל בנייה) + עשן על אמולטור (qa.yml)
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+        }
+    }
+    defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner" }
 }
 
 dependencies {
@@ -62,4 +71,15 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+
+    // QA
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.11.1'
+    testImplementation 'androidx.test:core:1.5.0'
+    androidTestImplementation platform('androidx.compose:compose-bom:2024.02.00')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test:rules:1.5.0'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

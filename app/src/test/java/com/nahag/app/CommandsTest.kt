@@ -1,0 +1,99 @@
+package com.nahag.app
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * ניתוב פקודות: מה נענה מקומית (בלי AI) ומה עובר ל-AI. רץ עם Robolectric (Context אמיתי, SharedPreferences בזיכרון).
+ * כל באג שנמצא אצל המשתמש → משפט חדש כאן.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CommandsTest {
+    private lateinit var ctx: Context
+    private val no: suspend (String) -> Boolean = { false }
+    private val yes: suspend (String) -> Boolean = { true }
+
+    @Before fun setUp() {
+        ctx = ApplicationProvider.getApplicationContext()
+        App.ctx = ctx
+        ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit().clear().commit()
+        Hud.on = false
+    }
+
+    private fun ask(s: String, confirm: suspend (String) -> Boolean = no) = runBlocking { LocalCommands.handle(s, ctx, confirm) }
+
+    @Test fun tasksAreLocal() {
+        // באג אמיתי: עבר ל-AI ולקח 30 שניות
+        for (s in listOf(
+            "תן לי איזה משימות יש לי לעשות היום", "תקריא לי את המשימות", "משימות יומיות",
+            "מה המשימות להיום", "מה יש לי לעשות היום",
+        )) assertNotNull("צריך להיות מקומי: $s", ask(s))
+    }
+
+    @Test fun addAndListTask() {
+        val r = ask("תוסיף משימה להיום ספירת מזומן")
+        assertNotNull(r)
+        assertTrue(r!!.reply, r.reply.contains("ספירת מזומן"))
+        assertTrue(ask("מה המשימות להיום")!!.reply.contains("ספירת מזומן"))
+    }
+
+    @Test fun cashCountFlow() {
+        assertEquals(LocalCommands.Action.CONTINUE, ask("ספירת מזומן")!!.action)
+        val add = ask("שלוש של מאתיים, חמש של מאה")!!
+        assertTrue(add.reply, add.reply.contains("1,100"))
+        assertTrue(ask("כמה יצא")!!.reply.contains("1,100"))
+        assertTrue(ask("טעות")!!.reply.contains("600"))
+        val end = ask("סיים ספירה")!!
+        assertTrue(end.reply, end.reply.contains("600"))
+        assertTrue(CashCount.lastText(ctx).contains("600"))
+        assertNull(CashCount.current(ctx))
+    }
+
+    @Test fun cashAutoStart() {
+        val r = ask("שלוש של מאתיים")!!
+        assertTrue(r.reply, r.reply.contains("600"))
+    }
+
+    @Test fun memory() {
+        assertTrue(ask("תזכור שהספק מגיע בימי שלישי")!!.reply.contains("נרשם"))
+        assertTrue(ask("מה אתה זוכר על הספק")!!.reply.contains("שלישי"))
+        // באג: "מה אתה יודע על X" נבלע בעזרה במקום ללכת ל-AI
+        assertNull(ask("מה אתה יודע על פריז"))
+        assertTrue(ask("תשכח את הספק", yes)!!.reply.contains("נשכח"))
+        assertTrue(Memory.all(ctx).isEmpty())
+    }
+
+    @Test fun placeReminder() {
+        val r = ask("תזכיר לי כשאגיע לסניף לבדוק את הקופה")!!
+        assertTrue(r.reply, r.reply.contains("לבדוק את הקופה"))
+        assertEquals("סניף", PlaceAlerts.alerts(ctx).single().place)
+    }
+
+    @Test fun hudCommand() {
+        assertNotNull(ask("מצב שמשה"))
+        assertTrue(Hud.on)
+        ask("צא ממצב שמשה")
+        assertTrue(!Hud.on)
+    }
+
+    @Test fun helpAndPersona() {
+        assertNotNull(ask("עזרה"))
+        assertNotNull(ask("מי אתה"))
+        assertEquals(LocalCommands.Action.DONE, ask("תודה")!!.action)
+    }
+
+    @Test fun freeQuestionsGoToAi() {
+        for (s in listOf("מה הבירה של צרפת", "ספר לי בדיחה", "כמה זה 15 אחוז מ-200")) assertNull("צריך ללכת ל-AI: $s", ask(s))
+    }
+}

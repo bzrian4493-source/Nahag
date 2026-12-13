@@ -77,7 +77,7 @@ object LocalCommands {
         if (t in setOf("תודה", "תודה רבה", "זהו", "זה הכל", "זה הכול", "סיימנו", "ביי", "יאללה ביי", "אין צורך", "לא צריך"))
             return Result(Persona.thanks(context), Action.DONE)
         if (t.contains("שיחה חדשה") || t == "תתחיל מחדש") return Result("בסדר, מתחילים שיחה חדשה.", Action.NEW_CONVERSATION)
-        if (t.contains("מה אתה יודע") || t.contains("מה את יודעת") || t == "עזרה" || t.contains("מה אפשר"))
+        if (t in setOf("מה אתה יודע", "מה את יודעת", "מה אתה יודע לעשות", "מה את יודעת לעשות", "עזרה", "מה אפשר לעשות", "מה אפשר להגיד", "מה אפשר לבקש"))
             return Result(HELP)
 
         // משימות וסדר יום

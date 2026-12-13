@@ -1,0 +1,86 @@
+package com.nahag.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+/** בדיקות לוגיקה טהורה – בלי Context */
+class LogicTest {
+
+    @Test fun wakeWord() {
+        assertEquals("מה השעה", WakeWord.match("היי עוזי מה השעה"))
+        assertEquals("", WakeWord.match("היי עוזי"))
+        assertEquals("", WakeWord.match("עוזי"))
+        assertNull(WakeWord.match("שלום מה נשמע"))
+    }
+
+    @Test fun hebrewNumbers() {
+        assertEquals(3.0, HebNum.parse(listOf("שלוש"))!!, 0.0)
+        assertEquals(15.0, HebNum.parse(listOf("חמש", "עשרה"))!!, 0.0)
+        assertEquals(350.0, HebNum.parse(listOf("שלוש", "מאות", "וחמישים"))!!, 0.0)
+        assertEquals(1200.0, HebNum.parse(listOf("אלף", "ומאתיים"))!!, 0.0)
+        assertEquals(3000.0, HebNum.parse(listOf("שלושת", "אלפים"))!!, 0.0)
+        assertEquals(1250.0, HebNum.parse(listOf("1250"))!!, 0.0)
+        assertNull(HebNum.parse(listOf("שולחן")))
+    }
+
+    @Test fun cashItems() {
+        val a = CashCount.parseItems("שלוש של מאתיים וחמש של מאה")!!
+        assertEquals(2, a.size)
+        assertEquals(1100.0, a.sumOf { it.amount }, 0.0)
+
+        val b = CashCount.parseItems("3 של 200 5 של 100 שתיים של חמישים")!!
+        assertEquals(1200.0, b.sumOf { it.amount }, 0.0)
+
+        val c = CashCount.parseItems("שלושה שטרות של מאתיים")!!
+        assertEquals(600.0, c.sumOf { it.amount }, 0.0)
+
+        val d = CashCount.parseItems("350 שקל")!!
+        assertEquals(350.0, d.sumOf { it.amount }, 0.0)
+
+        assertNull(CashCount.parseItems("תזכיר לי מחר"))
+        assertNull(CashCount.parseItems("שלוש של שולחנות"))
+    }
+
+    @Test fun money() {
+        assertEquals("1,250 שקל", CashCount.money(1250.0))
+        assertEquals("10 שקל ו-50 אגורות", CashCount.money(10.5))
+    }
+
+    @Test fun placeNames() {
+        assertEquals("סניף", PlaceAlerts.canon("לסניף"))
+        assertEquals("עבודה", PlaceAlerts.canon("לעבודה"))
+        assertEquals("עבודה", PlaceAlerts.canon("לחנות"))
+        assertEquals("בית", PlaceAlerts.canon("הביתה"))
+        assertEquals("בית", PlaceAlerts.canon("הבית"))
+        assertEquals("אמא", PlaceAlerts.canon("לאמא"))
+    }
+
+    @Test fun callWords() {
+        assertTrue(CallAnswer.isAnswer("ענה"))
+        assertTrue(CallAnswer.isAnswer("תענה"))
+        assertTrue(CallAnswer.isDecline("דחה"))
+        assertTrue(CallAnswer.isDecline("לא עכשיו"))
+        assertFalse(CallAnswer.isAnswer("דחה"))
+    }
+
+    @Test fun hebrewTime() {
+        val now = Calendar.getInstance().apply { set(2026, 11, 13, 10, 0, 0) }.timeInMillis
+        val p = HebrewTime.parse("מחר בשמונה להתקשר לבנק", now)
+        assertNotNull(p)
+        val c = Calendar.getInstance().apply { timeInMillis = p!!.at }
+        assertEquals(14, c.get(Calendar.DAY_OF_MONTH))
+        assertEquals(8, c.get(Calendar.HOUR_OF_DAY))
+    }
+
+    @Test fun taskParse() {
+        val p = Tasks.parse("למחר בשמונה להתקשר לבנק, חשוב")
+        assertEquals(Tasks.dayKey(1), p.day)
+        assertTrue(p.important)
+        assertTrue(p.text.contains("להתקשר לבנק"))
+    }
+}
