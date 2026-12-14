@@ -17,6 +17,15 @@ class LogicTest {
         assertFalse(Hub.isIdleNav("200 מ'", "פנה ימינה לרחוב הרצל"))
     }
 
+    @Test fun wakeWordStrictWhileAudio() {
+        assertEquals("מה השעה", WakeWord.match("היי עוזי מה השעה", strict = true))
+        assertEquals("", WakeWord.match("היעוזי", strict = true))
+        assertNull(WakeWord.match("עוזי בוא נרקוד", strict = true))
+        assertNull(WakeWord.match("היי נהג", strict = true))
+        assertNull(WakeWord.match("ואז אמרתי לו היי עוזי", strict = true))
+        assertEquals("", WakeWord.match("עוזי"))
+    }
+
     @Test fun wakeWord() {
         assertEquals("מה השעה", WakeWord.match("היי עוזי מה השעה"))
         assertEquals("", WakeWord.match("היי עוזי"))

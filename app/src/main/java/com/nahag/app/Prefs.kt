@@ -64,6 +64,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("track_parking", false)
         set(v) = sp.edit().putBoolean("track_parking", v).apply()
 
+    /** לא להקשיב ל"היי עוזי" כשמתנגן שמע (מוזיקה/פודקאסט) – רק כפתור/מיקרופון */
+    var wakePauseAudio: Boolean
+        get() = sp.getBoolean("wake_pause_audio", false)
+        set(v) = sp.edit().putBoolean("wake_pause_audio", v).apply()
+
     /** "היי עוזי" רק כשהטלפון בטעינה (חוסך סוללה) */
     var wakeOnlyCharging: Boolean
         get() = sp.getBoolean("wake_charging", false)

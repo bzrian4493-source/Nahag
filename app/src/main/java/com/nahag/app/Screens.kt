@@ -2972,6 +2972,12 @@ private fun DailyHelperSettings(prefs: Prefs) {
         fontSize = 13.sp, color = Color.LightGray,
     )
     SwitchRow("\"היי עוזי\" רק כשהטלפון בטעינה", onlyCharging) { onlyCharging = it; prefs.wakeOnlyCharging = it }
+    var pauseAudio by remember { mutableStateOf(prefs.wakePauseAudio) }
+    SwitchRow("לא להקשיב כשמתנגנת מוזיקה", pauseAudio) { pauseAudio = it; prefs.wakePauseAudio = it }
+    Text(
+        "כשמתנגן שמע עוזי מתעורר רק מ\"היי עוזי\" מלא. אם הוא עדיין מתעורר מהשיר – הדלק, ואז מפעילים בלחיצה או בכפתור בהגה.",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
     OutlinedButton(onClick = { Power.openAppBattery(ctx) }) { Text("📊 כמה סוללה עוזי לקח (הגדרות הטלפון)") }
     Spacer(Modifier.height(6.dp))
     Text("📱 ווידג'ט במסך הבית", fontSize = 16.sp, fontWeight = FontWeight.Bold)

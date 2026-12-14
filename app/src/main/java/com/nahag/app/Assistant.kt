@@ -581,6 +581,11 @@ class Assistant private constructor(private val app: Context) {
                 delay(10_000)
                 continue
             }
+            if (prefs.wakePauseAudio && audio.isMusicActive) {
+                wakeStatus = "🎵 מתנגן שמע – \"היי עוזי\" מושהה, לחץ על המיקרופון"
+                delay(3000)
+                continue
+            }
             wakeStatus = "😴 ישן – אמור \"היי עוזי\""
             // מצב רציף (Android 13+): מיקרופון אחד פתוח עד 5 דקות, בלי "רענון" אחרי כל משפט
             if (segmentedOk && Build.VERSION.SDK_INT >= 33) {
@@ -592,8 +597,11 @@ class Assistant private constructor(private val app: Context) {
                         sessionMs = 5 * 60_000L,
                         onDevice = wakeOnDevice,
                         preferOffline = !isOnline(),
-                        shouldStop = { inCall() || (prefs.wakeOnlyCharging && !Power.charging(app)) },
-                    ) { seg -> WakeWord.match(seg)?.also { request = it } != null }.also { failures = 0 }
+                        shouldStop = {
+                            inCall() || (prefs.wakeOnlyCharging && !Power.charging(app)) ||
+                                (prefs.wakePauseAudio && audio.isMusicActive)
+                        },
+                    ) { seg -> WakeWord.match(seg, strict = audio.isMusicActive)?.also { request = it } != null }.also { failures = 0 }
                 } catch (e: SpeechException) {
                     if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
                         wakeOnDevice = false
@@ -662,7 +670,8 @@ class Assistant private constructor(private val app: Context) {
                 continue
             }
             quickEmpty = 0
-            val request = WakeWord.match(text)
+            // כשמתנגן שמע – רק "היי עוזי" מלא, כדי לא להתעורר ממילים בשיר/בפודקאסט
+            val request = WakeWord.match(text, strict = audio.isMusicActive)
             if (request == null) {
                 delay(100)
                 continue

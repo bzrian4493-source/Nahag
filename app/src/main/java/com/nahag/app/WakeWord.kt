@@ -17,7 +17,10 @@ object WakeWord {
      * "" = רק "היי עוזי" (צריך להקשיב לבקשה).
      * אחרת = הבקשה שנאמרה מיד אחרי, למשל "היי עוזי מה השעה" → "מה השעה".
      */
-    fun match(raw: String): String? {
+    /** "היי עוזי" מלא – בלי "עוזי" לבד ובלי "נהג". כשמתנגן שמע (שיר/פודקאסט) – שלא יתעורר ממילים ברמקול */
+    private val STRICT_NAMES = setOf("עוזי", "עוזיי", "uzi", "uzzi")
+
+    fun match(raw: String, strict: Boolean = false): String? {
         val words = raw.lowercase()
             .replace(Regex("[?!.,״\"'׳\\-]"), " ")
             .split(Regex("\\s+"))
@@ -25,6 +28,11 @@ object WakeWord {
         for (i in words.indices) {
             val w = words[i]
             val hit = when {
+                // מצב קפדני: רק "היי עוזי" בתחילת המשפט
+                strict -> i <= 1 && (
+                    (w in STRICT_NAMES && i == 1 && words[0] in GREETINGS) ||
+                        (i == 0 && GREETINGS.any { g -> STRICT_NAMES.any { n -> w == g + n } })
+                    )
                 // "היי עוזי" – חייב פנייה לפני השם
                 w in NAMES -> (i > 0 && words[i - 1] in GREETINGS) || (i == 0 && w in SOLO)
                 // מחובר: "היעוזי", "הייעוזי"
