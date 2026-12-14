@@ -57,6 +57,8 @@ object LocalCommands {
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
         CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
 
+        // חלונית ניווט צפה: "תכבה חלונית ניווט" (לפני פקודות "תכבה…" אחרות)
+        NavOverlay.command(t, context)?.let { return Result(it) }
         // מצב HUD (שמשה) / משקפיים
         Hud.command(t)?.let { return Result(it) }
         Glasses.command(t, context)?.let { return Result(it) }
@@ -149,8 +151,6 @@ object LocalCommands {
         musicControl(t)?.let { return Result(Music.run(context, it)) }
         musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
         if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))
-
-        NavOverlay.command(t, context)?.let { return Result(it) }
 
         // "תשתמש בגוגל מפות" / "עבור לוויז" → רק שמירת הבחירה (בלי לפתוח כלום, לכן בלי אישור)
         NavigationManager.choiceCommand(t)?.let { p ->
