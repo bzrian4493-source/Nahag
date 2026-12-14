@@ -100,6 +100,10 @@ class CommandsTest {
         assertNotNull(ask("כמה נשאר להוציא"))
         assertNotNull(ask("כמה נשאר בסופר"))
         assertTrue(ask("כמה הוצאתי החודש")!!.reply.contains("התקציב")) // לא מותקן בבדיקה → הודעה ברורה
+        // באג אמיתי: "תוסיף הוצאה של 200 שקל" בלי על מה → שואל, ואז "על דלק"
+        val q = ask("תוסיף הוצאה של 200 שקל")!!
+        assertEquals(LocalCommands.Action.CONTINUE, q.action)
+        assertEquals("בוטל.", ask("על דלק")!!.reply)
     }
 
     @Test fun freeQuestionsGoToAi() {

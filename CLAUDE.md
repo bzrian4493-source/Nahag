@@ -166,7 +166,7 @@
 - `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
-  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 30ש'. עומס במודל הראשי → ישר למודלי גיבוי
+  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 12ש' (גיבוי 15ש'); timeout → ישר למודל הבא. עומס במודל הראשי → ישר למודלי גיבוי
   חינמיים `FALLBACK_MODELS` (3.5-flash-lite, 3.6-flash, 3.1-flash-lite, flash-lite-latest; 2.5/2.0 כבר לא זמינים למשתמשים חדשים),
   שנשלחים בלי thoughtSignature (`cleanContents`, אחרת 400); 400 → ניסיון אחד בלי thinkingConfig; 400/403/404 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
@@ -179,7 +179,7 @@
   לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
-- `Assistant.respond()` – הניתוב: מובנה → AI. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
+- `Assistant.respond()` – הניתוב: מובנה → AI. `respondInner` מסיר קודם "היי עוזי" (`WakeWord.match`) – גם בהקלדה; "היי עוזי" לבד → "כן, אדוני?" + ממשיך להקשיב. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
 - `Updater.kt` – עדכון מתוך האפליקציה: GitHub API `releases/latest` (תג `build-N` מול versionCode),
   הורדה ל-`cache/updates/`, התקנה דרך FileProvider (`${applicationId}.files`) + `REQUEST_INSTALL_PACKAGES`.
   בדיקה שקטה בכל פתיחה → פס ירוק במסך הראשי; גם כפתור במסך ההגדרות.

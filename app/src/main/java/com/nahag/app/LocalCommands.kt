@@ -81,7 +81,7 @@ object LocalCommands {
             return Result(HELP)
 
         // תקציב משפחתי: "הוצאתי 200 על דלק", "כמה נשאר להוציא"
-        budgetCommand(t, context, confirm)?.let { return Result(it) }
+        budgetCommand(t, context, confirm)?.let { return it }
 
         // משימות וסדר יום
         taskCommand(t, raw, context, confirm)?.let { return Result(it) }
@@ -175,14 +175,32 @@ object LocalCommands {
     }
 
     /** תקציב משפחתי (אפליקציית התקציב, `FamilyBudget`) */
-    private suspend fun budgetCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+    /** "הוצאתי 200" בלי על מה → מחכים לתשובה ("על דלק") עד 40 שניות */
+    private var pendingExpense: Double? = null
+    private var pendingAt = 0L
+
+    private suspend fun budgetCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): Result? {
+        pendingExpense?.let { amount ->
+            pendingExpense = null
+            if (System.currentTimeMillis() - pendingAt < 40_000 && t !in setOf("לא", "בטל", "עזוב", "לא משנה")) {
+                val what = t.split(" ").filter { it.isNotBlank() && it != "על" }.joinToString(" ").trim()
+                if (what.isNotBlank() && what.split(" ").size <= 6) {
+                    val input = JSONObject().put("amount", amount).put("description", what)
+                    return Result(run(AddExpenseTool, input, context, confirm))
+                }
+            }
+        }
         val isAdd = t.startsWith("הוצאתי ") || t.startsWith("שילמתי ") ||
             listOf("תרשום הוצאה", "רשום הוצאה", "תוסיף הוצאה", "הוסף הוצאה", "תכניס הוצאה").any { t.startsWith(it) }
         if (isAdd) {
             val sp = FamilyBudget.parseSpoken(t) ?: return null // בלי סכום – ה-AI ינסה
-            if (sp.what.isBlank()) return "על מה הוצאת ${FamilyBudget.money(sp.amount)}? תגיד למשל: הוצאתי ${sp.amount.toLong()} על דלק."
+            if (sp.what.isBlank()) {
+                pendingExpense = sp.amount
+                pendingAt = System.currentTimeMillis()
+                return Result("על מה ${FamilyBudget.money(sp.amount)}?", Action.CONTINUE)
+            }
             val input = JSONObject().put("amount", sp.amount).put("description", sp.what)
-            return run(AddExpenseTool, input, context, confirm)
+            return Result(run(AddExpenseTool, input, context, confirm))
         }
         val asks = t.contains("כמה נשאר להוציא") || t.contains("כמה נשאר בתקציב") || t.contains("מצב התקציב") ||
             t.contains("מה עם התקציב") || t.startsWith("כמה הוצאתי") || t.startsWith("כמה הוצאנו") ||
@@ -193,7 +211,7 @@ object LocalCommands {
             ?: Regex("^כמה נשאר ב(\\S+)$").find(t)?.groupValues?.get(1)?.takeIf { it != "תקציב" }
         val c = cat?.let { " $it ".replace(Regex(" (?:החודש|במחזור|השבוע)(?= )"), " ").trim() }.orEmpty()
             .takeIf { it !in setOf("", "להוציא", "החודש", "במחזור") }.orEmpty()
-        return FamilyBudget.summary(context, c)
+        return Result(FamilyBudget.summary(context, c))
     }
 
     private fun has(t: String, vararg words: String) = words.any { " $t ".contains(" $it ") }

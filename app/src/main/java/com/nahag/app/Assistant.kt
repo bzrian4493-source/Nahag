@@ -445,8 +445,14 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    private suspend fun respondInner(text: String, setRoute: (String) -> Unit): String? {
+    private suspend fun respondInner(said: String, setRoute: (String) -> Unit): String? {
         val confirm: suspend (String) -> Boolean = { prompt -> confirmByVoice(prompt) }
+        // "היי עוזי …" גם בהקלדה / בכפתור – בלי מילת ההפעלה, כדי שהפקודות המובנות יזהו
+        val text = WakeWord.match(said) ?: said
+        if (text.isBlank()) {
+            keepListening = true
+            return "כן${Persona.addr(app)}?"
+        }
         LocalCommands.handle(text, app, confirm)?.let { r ->
             when (r.action) {
                 LocalCommands.Action.STOP -> return null
@@ -736,6 +742,8 @@ class Assistant private constructor(private val app: Context) {
         private val ON_DEVICE_FALLBACK = setOf(
             SpeechRecognizer.ERROR_CLIENT,
             SpeechRecognizer.ERROR_SERVER,
+            SpeechRecognizer.ERROR_NETWORK, // על המכשיר בלי חבילת עברית → "אין אינטרנט" שגוי
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
             11, // ERROR_SERVER_DISCONNECTED
             12, // ERROR_LANGUAGE_NOT_SUPPORTED
             13, // ERROR_LANGUAGE_UNAVAILABLE

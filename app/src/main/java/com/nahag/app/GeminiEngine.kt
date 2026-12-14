@@ -88,6 +88,11 @@ class GeminiEngine(
                     val c = sendWith(m, fallback = i > 0)
                     if (i > 0 || attempt > 0) DiagLog.log("✅ Gemini", "הצליח עם $m (ניסיון ${attempt + 1})")
                     return c
+                } catch (e: java.net.SocketTimeoutException) {
+                    // תקוע – לא לחכות שוב, ישר למודל הבא
+                    DiagLog.log("⚠️ Gemini", "$m → timeout")
+                    last = GeminiBusy(408, "החיבור איטי מדי. נסה שוב", "timeout")
+                    break
                 } catch (e: GeminiBusy) {
                     last = e
                     DiagLog.log("⚠️ Gemini", "$m → ${e.code} ${e.detail.take(120)}")
@@ -137,7 +142,7 @@ class GeminiEngine(
         val conn = (URL("$BASE/$m:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
-            readTimeout = 30_000
+            readTimeout = if (fallback) 15_000 else 12_000
             doOutput = true
             setRequestProperty("content-type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey())
