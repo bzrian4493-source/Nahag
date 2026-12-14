@@ -100,6 +100,11 @@ class Prefs(context: Context) {
         get() = NavigationProvider.fromKey(sp.getString(KEY_NAV_PROVIDER, null)) ?: NavigationProvider.DEFAULT
         set(v) = put(KEY_NAV_PROVIDER, v.key)
 
+    /** חלונית ניווט צפה מעל Waze / מפות במצב נהיגה (NavOverlay) */
+    var navOverlay: Boolean
+        get() = sp.getBoolean("nav_overlay", true)
+        set(v) = sp.edit().putBoolean("nav_overlay", v).apply()
+
     var musicApp: String
         get() = str(KEY_MUSIC_APP, "")
         set(v) = put(KEY_MUSIC_APP, v)

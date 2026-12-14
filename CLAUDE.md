@@ -177,6 +177,10 @@
 - `NavigationManager.kt` – `NavigationProvider` (WAZE ברירת מחדל / GOOGLE_MAPS), `Prefs.navProvider` (`nav_provider`), `open` (Deep Link
   לאפליקציה עם setPackage → ActivityNotFound = קישור HTTPS → נכשל = FAILED, בלי קריסה, בלי `<queries>`), `extractProvider` ("בוויז"/"בגוגל מפות"
   בכל מקום במשפט), `choiceCommand` ("תשתמש בגוגל מפות"), `selected` (מצב Compose → הכפתור הקטן ב-`NavCard` מציג `shortLabel`; גם `openNavApp`). בדיקות: `NavigationTest`.
+- `NavOverlay.kt` – **חלונית ניווט צפה** (Android Auto): `start`/`stop` מ-`DriveService`, Handler כל שנייה: `shouldShow` = `nav_overlay` (ברירת מחדל כן)
+  + `canDrawOverlays` + `Live.nav` + עוזי לא על המסך (`appVisible` מ-MainActivity onResume/onPause) + לא נסגרה ב-✕ (עד סוף הניווט).
+  Views רגילים ב-WindowManager (TYPE_APPLICATION_OVERLAY, לא Compose): חץ (largeIcon צבוע זהב), מרחק, הוראה, הגעה/נותר (`NavText.parse`), 🎤 → `onMainButton`.
+  גרירה (המיקום נזכר עד סגירה). פקודות: "תכבה/תפעיל חלונית ניווט" (`command`, ב-`LocalCommands` לפני הניווט).
   **עדיין בלי אישור קולי:** שגרות "יוצא לעבודה/הביתה" (`Routines`) וכפתורי בית/עבודה במסך (לחיצה) – קוראים ל-`NavigateTool.run` ישירות.
 - `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
@@ -195,7 +199,7 @@
   `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון (בלי קואורדינטות). **פרטיות:** `redact` מסתיר מספרים של 7+ ספרות (טלפונים), שאלה/תשובה עד 40 תווים, הגעה = רק שם המקום. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
-  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
+  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`, `nav_provider`, `nav_overlay`.
 
 ## כללים קבועים
 - **Compose: אין `return` מוקדם בפונקציות @Composable גדולות** (גרם ל-VerifyError שקרס בפתיחה, build-52). במקום זה: עטיפה קטנה

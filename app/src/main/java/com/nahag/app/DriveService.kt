@@ -58,6 +58,7 @@ class DriveService : Service() {
         getSystemService(NotificationManager::class.java)?.cancel(ASK_ID)
         assistant.changeDriveMode(true)
         if (assistant.prefs.mediaButton) startMediaSession()
+        NavOverlay.start(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,6 +67,7 @@ class DriveService : Service() {
     }
 
     override fun onDestroy() {
+        NavOverlay.stop()
         session?.release()
         session = null
         Assistant.get(this).changeDriveMode(false)

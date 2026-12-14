@@ -55,6 +55,23 @@ class NavigationTest {
         assertEquals("Waze", NavigationManager.selected.value!!.shortLabel)
     }
 
+    @Test fun overlayRules() {
+        assertTrue(NavOverlay.shouldShow(enabled = true, canDraw = true, hasNav = true, appOnScreen = false, dismissed = false))
+        assertTrue(!NavOverlay.shouldShow(true, true, hasNav = false, appOnScreen = false, dismissed = false)) // אין ניווט
+        assertTrue(!NavOverlay.shouldShow(true, true, true, appOnScreen = true, dismissed = false)) // עוזי על המסך
+        assertTrue(!NavOverlay.shouldShow(true, canDraw = false, hasNav = true, appOnScreen = false, dismissed = false)) // אין הרשאה
+        assertTrue(!NavOverlay.shouldShow(true, true, true, false, dismissed = true)) // נסגרה ב-✕
+        assertTrue(!NavOverlay.shouldShow(enabled = false, canDraw = true, hasNav = true, appOnScreen = false, dismissed = false))
+    }
+
+    @Test fun overlayVoiceToggle() {
+        assertTrue(Prefs(app).navOverlay) // ברירת מחדל דלוק
+        assertNotNull(ask("תכבה את חלונית הניווט"))
+        assertTrue(!Prefs(app).navOverlay)
+        assertNotNull(ask("תפעיל חלונית ניווט"))
+        assertTrue(Prefs(app).navOverlay)
+    }
+
     @Test fun saveWaze() {
         NavigationManager.saveProvider(app, NavigationProvider.GOOGLE_MAPS)
         NavigationManager.saveProvider(app, NavigationProvider.WAZE)

@@ -186,8 +186,14 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onPause() {
+        NavOverlay.appVisible = false
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        NavOverlay.appVisible = true
         overlayGranted = Settings.canDrawOverlays(this)
         hasAccess = Hub.hasAccess(this)
         calendarGranted = Agenda.hasCalendar(this)

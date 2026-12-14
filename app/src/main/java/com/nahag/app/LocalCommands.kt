@@ -150,6 +150,8 @@ object LocalCommands {
         musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
         if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))
 
+        NavOverlay.command(t, context)?.let { return Result(it) }
+
         // "תשתמש בגוגל מפות" / "עבור לוויז" → רק שמירת הבחירה (בלי לפתוח כלום, לכן בלי אישור)
         NavigationManager.choiceCommand(t)?.let { p ->
             NavigationManager.saveProvider(context, p)
