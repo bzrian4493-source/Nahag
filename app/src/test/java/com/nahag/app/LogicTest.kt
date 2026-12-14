@@ -11,6 +11,12 @@ import java.util.Calendar
 /** בדיקות לוגיקה טהורה – בלי Context */
 class LogicTest {
 
+    @Test fun idleNavNotification() {
+        assertTrue(Hub.isIdleNav("Waze", "פועלת ברקע. יש ללחוץ לפתיחה."))
+        assertTrue(Hub.isIdleNav("Waze is running in the background", "Tap to open"))
+        assertFalse(Hub.isIdleNav("200 מ'", "פנה ימינה לרחוב הרצל"))
+    }
+
     @Test fun wakeWord() {
         assertEquals("מה השעה", WakeWord.match("היי עוזי מה השעה"))
         assertEquals("", WakeWord.match("היי עוזי"))

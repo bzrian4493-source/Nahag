@@ -88,6 +88,17 @@ object Hub {
     val CHAT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
     val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze")
 
+    private val IDLE_NAV = listOf(
+        "פועלת ברקע", "פועל ברקע", "ללחוץ לפתיחה", "לחץ לפתיחה", "הקש לפתיחה",
+        "running in the background", "running in background", "tap to open",
+    )
+
+    /** התראה קבועה של Waze/מפות בלי הנחיה ("Waze פועלת ברקע. יש ללחוץ לפתיחה") – לא ניווט */
+    fun isIdleNav(title: String, text: String): Boolean {
+        val all = "$title $text".lowercase()
+        return IDLE_NAV.any { all.contains(it) }
+    }
+
     /** האפליקציות שנבחרו בהגדרות (ברירת מחדל: וואטסאפ) */
     fun chatApps(ctx: Context): Set<String> = Prefs(ctx).chatApps
 
@@ -293,6 +304,12 @@ class NahagNotificationListener : NotificationListenerService() {
 
     private fun isNavigation(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
+        val ex = n.extras
+        if (Hub.isIdleNav(
+                ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+                ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            )
+        ) return false
         return n.category == Notification.CATEGORY_NAVIGATION || (n.flags and Notification.FLAG_ONGOING_EVENT != 0)
     }
 
