@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.os.Build
 import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -575,6 +576,55 @@ class Assistant private constructor(private val app: Context) {
                 continue
             }
             wakeStatus = "😴 ישן – אמור \"היי עוזי\""
+            // מצב רציף (Android 13+): מיקרופון אחד פתוח עד 5 דקות, בלי "רענון" אחרי כל משפט
+            if (segmentedOk && Build.VERSION.SDK_INT >= 33) {
+                var request: String? = null
+                val t0 = System.currentTimeMillis()
+                val got = try {
+                    muteBeep(prefs.quietWake)
+                    speech.listenSegmented(
+                        sessionMs = 5 * 60_000L,
+                        onDevice = wakeOnDevice,
+                        preferOffline = !isOnline(),
+                        shouldStop = { inCall() || (prefs.wakeOnlyCharging && !Power.charging(app)) },
+                    ) { seg -> WakeWord.match(seg)?.also { request = it } != null }.also { failures = 0 }
+                } catch (e: SpeechException) {
+                    if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
+                        wakeOnDevice = false
+                        delay(300)
+                        continue
+                    }
+                    failures++
+                    if (failures <= 3) DiagLog.log("🎤 היי עוזי", "שגיאה (רציף) ${e.code}: ${e.message}")
+                    if (failures >= 3) {
+                        segmentedOk = false
+                        DiagLog.log("🎤 היי עוזי", "מצב רציף נכשל – חוזר למצב רגיל")
+                    }
+                    delay((failures * 2000L).coerceAtMost(15_000L))
+                    continue
+                } finally {
+                    muteBeep(false)
+                    Power.addListening(app, System.currentTimeMillis() - t0)
+                }
+                if (got == null) {
+                    segmentedOk = false
+                    DiagLog.log("🎤 היי עוזי", "מצב רציף לא נתמך בטלפון – חוזר למצב רגיל")
+                    continue
+                }
+                if (!segmentedLogged) {
+                    segmentedLogged = true
+                    DiagLog.log("🎤 היי עוזי", "מצב רציף פעיל")
+                }
+                val req = request
+                if (req == null) {
+                    delay(300)
+                    continue
+                }
+                wakeStatus = ""
+                wakeJob = null
+                startTurn(firstText = req.ifBlank { null }, beep = req.isBlank())
+                return
+            }
             val started = System.currentTimeMillis()
             val text = try {
                 muteBeep(prefs.quietWake)
@@ -619,6 +669,9 @@ class Assistant private constructor(private val app: Context) {
     }
 
     private var quickEmpty = 0
+    /** מצב הקשבה רציף ל"היי עוזי" – נכבה לבד אם הטלפון לא תומך */
+    private var segmentedOk = true
+    private var segmentedLogged = false
     private var beepMuted = false
     private var musicMuted = false
 

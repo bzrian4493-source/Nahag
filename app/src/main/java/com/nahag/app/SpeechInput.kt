@@ -146,12 +146,121 @@ class SpeechInput(private val context: Context) {
             r.startListening(intent)
         }
 
+    /**
+     * הקשבה רציפה ל"היי עוזי" (Android 13+, מצב Segmented): מיקרופון אחד פתוח לאורך sessionMs,
+     * בלי לסגור ולפתוח את הזיהוי אחרי כל משפט. כל קטע דיבור עובר ל-onSegment; true = נמצא, עוצרים.
+     * מחזיר: הקטע שנמצא, "" אם הסשן נגמר בלי התאמה, null אם המצב לא נתמך (הסשן נסגר מיד / תוצאה רגילה).
+     */
+    @androidx.annotation.RequiresApi(33)
+    suspend fun listenSegmented(
+        sessionMs: Long,
+        onDevice: Boolean,
+        preferOffline: Boolean,
+        shouldStop: () -> Boolean,
+        onSegment: (String) -> Boolean,
+    ): String? =
+        suspendCancellableCoroutine { cont ->
+            if (!isAvailable()) {
+                cont.resume(null)
+                return@suspendCancellableCoroutine
+            }
+            val useOnDevice = onDevice && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            val google = if (useOnDevice) null else HebrewSpeech.googleService(context)
+            val r = if (useOnDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            else if (google != null) SpeechRecognizer.createSpeechRecognizer(context, google)
+            else SpeechRecognizer.createSpeechRecognizer(context)
+            current = r
+            var closed = false
+            var segments = 0
+            val t0 = System.currentTimeMillis()
+
+            fun finish(value: String?) {
+                if (closed) return
+                closed = true
+                Live.micLevel = 0f
+                main.removeCallbacksAndMessages(TOKEN)
+                try { r.cancel() } catch (e: Exception) {}
+                r.destroy()
+                if (current === r) current = null
+                if (cont.isActive) cont.resume(value)
+            }
+
+            // בדיקה כל 2 שניות: שיחת טלפון / עצירה מבחוץ
+            val watch = object : Runnable {
+                override fun run() {
+                    if (closed) return
+                    if (shouldStop()) finish("") else main.postAtTime(this, TOKEN, android.os.SystemClock.uptimeMillis() + 2000)
+                }
+            }
+            main.postAtTime(watch, TOKEN, android.os.SystemClock.uptimeMillis() + 2000)
+            // גיבוי: אם המערכת לא סוגרת לבד
+            main.postAtTime({ finish("") }, TOKEN, android.os.SystemClock.uptimeMillis() + sessionMs + 8000)
+
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+
+                override fun onSegmentResults(segmentResults: Bundle) {
+                    segments++
+                    val t = firstResult(segmentResults)?.takeIf { it.isNotBlank() } ?: return
+                    if (onSegment(t)) finish(t)
+                }
+
+                override fun onEndOfSegmentedSession() {
+                    // נסגר מהר בלי אף קטע = כנראה לא נתמך כאן
+                    val quick = System.currentTimeMillis() - t0 < 4000 && segments == 0
+                    finish(if (quick) null else "")
+                }
+
+                override fun onResults(results: Bundle?) {
+                    // תוצאה רגילה במקום קטעים = המצב הרציף לא נתמך. עדיין בודקים את מה שנאמר.
+                    val t = firstResult(results)?.takeIf { it.isNotBlank() }
+                    if (t != null && onSegment(t)) finish(t) else finish(null)
+                }
+
+                override fun onError(error: Int) {
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        finish("")
+                        return
+                    }
+                    if (closed) return
+                    closed = true
+                    Live.micLevel = 0f
+                    main.removeCallbacksAndMessages(TOKEN)
+                    r.destroy()
+                    if (current === r) current = null
+                    if (cont.isActive) cont.resumeWithException(SpeechException(errorMessage(error) ?: "שגיאת זיהוי", error))
+                }
+            })
+
+            cont.invokeOnCancellation { main.post { finish(null) } }
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "he-IL")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, sessionMs)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+            }
+            r.startListening(intent)
+        }
+
     /** סיום הקשבה מוקדם – מה שנאמר עד עכשיו יעובד */
     fun stopListening() {
         current?.stopListening()
     }
 
     companion object {
+        private val TOKEN = Any()
         /** 12 = ERROR_LANGUAGE_NOT_SUPPORTED, 13 = ERROR_LANGUAGE_UNAVAILABLE */
         private val LANGUAGE_ERRORS = setOf(12, 13)
     }
