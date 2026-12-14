@@ -184,7 +184,7 @@
   **עדיין בלי אישור קולי:** שגרות "יוצא לעבודה/הביתה" (`Routines`) וכפתורי בית/עבודה במסך (לחיצה) – קוראים ל-`NavigateTool.run` ישירות.
 - `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
-  "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic (`com.kapp.youtube.final`) ראשונה ונבחרת אוטומטית (`autoSelect`) – המועדפת על המשתמש.
+  "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic V4 (`io.ymusic.android`, ריפו ציבורי ymusic-io/YMusicV4; מקבל MEDIA_PLAY_FROM_SEARCH ב-`VoiceSearchActivity` ומנגן בלי מסך) ראשונה, אחריה YMusic הישן (`com.kapp.youtube.final`). `autoSelect` בוחר לבד, ומעביר מהישן/מאפליקציה שהוסרה ל-V4 – המועדפת על המשתמש.
   לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.

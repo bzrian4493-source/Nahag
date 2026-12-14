@@ -23,7 +23,8 @@ object Music {
 
     /** אפליקציות מוזיקה מוכרות – תמיד ברשימה אם מותקנות. YMusic ראשונה (המועדפת על המשתמש). */
     val KNOWN = listOf(
-        "com.kapp.youtube.final", // YMusic
+        YMUSIC_V4, // YMusic V4 – מקבל "נגן X" ומנגן ישר, בלי מסך
+        YMUSIC_OLD, // YMusic הישן
         "com.google.android.apps.youtube.music", // YouTube Music
         "com.spotify.music",
         "com.google.android.youtube", // YouTube / Premium
@@ -62,10 +63,21 @@ object Music {
         false
     }
 
-    /** אם עוד לא נבחרה אפליקציה – בוחר לבד את הראשונה המוכרת שמותקנת (YMusic אם יש) */
+    const val YMUSIC_V4 = "io.ymusic.android"
+    const val YMUSIC_OLD = "com.kapp.youtube.final"
+
+    /**
+     * אם עוד לא נבחרה אפליקציה – בוחר לבד את הראשונה המוכרת שמותקנת (YMusic V4 אם יש).
+     * מי שבחר ב-YMusic הישן או באפליקציה שכבר לא מותקנת – עובר ל-YMusic V4 כשהוא מותקן.
+     */
     fun autoSelect(context: Context) {
         val prefs = Prefs(context)
-        if (prefs.musicApp.isNotBlank()) return
+        val cur = prefs.musicApp
+        if (cur.isNotBlank() && isInstalled(context, YMUSIC_V4) && (cur == YMUSIC_OLD || !isInstalled(context, cur))) {
+            prefs.musicApp = YMUSIC_V4
+            return
+        }
+        if (cur.isNotBlank()) return
         KNOWN.firstOrNull { isInstalled(context, it) }?.let { prefs.musicApp = it }
     }
 
@@ -129,7 +141,7 @@ object Music {
     }
 
     /**
-     * "נגן עומר אדם" – חיפוש והשמעה. קודם באפליקציה שנבחרה; אם היא לא תומכת בחיפוש בקול (כמו YMusic) –
+     * "נגן עומר אדם" – חיפוש והשמעה. קודם באפליקציה שנבחרה; אם היא לא תומכת בחיפוש בקול (כמו YMusic הישן; V4 תומך) –
      * באפליקציה מותקנת אחרת שתומכת (YouTube Music / YouTube / Spotify), ואם אין – פותח חיפוש באפליקציה שנבחרה.
      */
     fun playSearch(context: Context, query: String): String {

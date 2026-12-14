@@ -73,6 +73,7 @@
         <intent>
             <action android:name="android.intent.action.SEARCH" />
         </intent>
+        <package android:name="io.ymusic.android" />
         <package android:name="com.kapp.youtube.final" />
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.google.android.youtube" />
