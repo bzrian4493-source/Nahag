@@ -312,10 +312,11 @@ class WaSendService : AccessibilityService() {
             p.done.complete(true)
             return
         }
-        // בטיחות: שולחים רק אם בתיבה כתוב מה שאושר
-        val entry = root.findAccessibilityNodeInfosByViewId("$pkg:id/entry").firstOrNull()
-        val typed = entry?.text?.toString()?.trim()
-        if (entry != null && typed != p.text.trim()) return
+        // בטיחות: שולחים רק אם תיבת ההודעה נמצאה ובה בדיוק מה שאושר.
+        // תיבה לא נמצאה (למשל וואטסאפ שינה מסך בעדכון) = לא שולחים – המשתמש ילחץ בעצמו.
+        val entry = root.findAccessibilityNodeInfosByViewId("$pkg:id/entry").firstOrNull() ?: return
+        val typed = entry.text?.toString()?.trim()
+        if (typed != p.text.trim()) return
         val btn = findSend(root, pkg) ?: return
         val clicked = click(btn)
         if (!clicked) return

@@ -156,7 +156,7 @@ object PlaceAlerts {
         notify(ctx, text)
         // מגיעים מ-thread רקע → הדיבור (ומצב Compose) רק ב-Main
         if (!Messages.isQuiet(Prefs(ctx))) android.os.Handler(android.os.Looper.getMainLooper()).post { Assistant.get(ctx).say(text) }
-        DiagLog.log("📍", text.take(120))
+        DiagLog.log("📍", "הגעה: $here")
     }
 
     private fun notify(ctx: Context, text: String) {

@@ -439,7 +439,7 @@ class Assistant private constructor(private val app: Context) {
             val sec = (System.currentTimeMillis() - t0) / 100 / 10.0
             DiagLog.log(
                 if (sec >= 8) "🐢" else "💬",
-                "\"${text.take(60)}\" → $route · $sec ש'" + (reply?.let { " · ${it.take(70)}" } ?: ""),
+                "\"${text.take(40)}\" → $route · $sec ש'" + (reply?.let { " · ${it.take(40)}" } ?: ""),
             )
         }
     }

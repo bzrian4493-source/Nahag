@@ -44,7 +44,7 @@ object DiagLog {
 
     fun log(tag: String, msg: String) {
         val f = file ?: return
-        val line = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(Date()) + "  " + tag + "  " + msg.replace("\n", "\n   ")
+        val line = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(Date()) + "  " + tag + "  " + redact(msg).replace("\n", "\n   ")
         synchronized(lock) {
             try {
                 f.appendText(line + "\n")
@@ -56,6 +56,10 @@ object DiagLog {
             }
         }
     }
+
+    /** פרטיות: מספרי טלפון / מספרים ארוכים לא נכנסים ליומן */
+    private val LONG_NUMBER = Regex("""\+?\d[\d\-]{5,}\d""")
+    fun redact(msg: String): String = msg.replace(LONG_NUMBER, "•••")
 
     /** קריסה ב-10 הדקות האחרונות → מצב בטוח */
     fun safeMode(ctx: Context): Boolean =

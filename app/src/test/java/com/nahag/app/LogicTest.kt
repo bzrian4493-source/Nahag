@@ -83,4 +83,10 @@ class LogicTest {
         assertTrue(p.important)
         assertTrue(p.text.contains("להתקשר לבנק"))
     }
+
+    @Test fun diagRedactsPhones() {
+        assertEquals("שלח ל-••• שלום", DiagLog.redact("שלח ל-0501234567 שלום"))
+        assertEquals("מספר •••", DiagLog.redact("מספר 050-1234567"))
+        assertEquals("ספירה 200 500 100 · 0.4 ש'", DiagLog.redact("ספירה 200 500 100 · 0.4 ש'"))
+    }
 }

@@ -121,7 +121,7 @@
   `ensureBusinessShown` מוסיף w4b ל-`chat_apps` פעם אחת, "מה פספסתי" ממיין מועדפים ואז עסקי. "בוואטסאפ עסקי" מזוהה בפקודות.
   `normalize` (05x → 9725x), `send` פותח `api.whatsapp.com/send?phone=&text=` בחבילת וואטסאפ. אם `WaSendService`
   (AccessibilityService, `res/xml/wa_send_service.xml`, רק com.whatsapp/w4b) מופעל – לוחץ "שלח" **רק** כש-`pending`
-  (נקבע אחרי "כן", 15 שניות) ורק אם תיבת `id/entry` מכילה בדיוק את הטקסט שאושר; אחר כך מחזיר את MainActivity בנהיגה.
+  (נקבע אחרי "כן", 15 שניות) ורק אם תיבת `id/entry` **נמצאה** ומכילה בדיוק את הטקסט שאושר (לא נמצאה = לא שולחים); אחר כך מחזיר את MainActivity בנהיגה.
   אחרת המשתמש לוחץ. כלי send_whatsapp (אישור). פקודות: "שלח הודעה/וואטסאפ לX ש…", ו"תגיד/תשלח לX ש…" כשאין
   מ-X התראה (`sendToName`, `dropConnector`). `App.ctx` – context ל-confirmationPrompt. הגדרות: `WhatsAppSendSettings`.
   **מועדפים** (`Favorites`, JSON ב-`favorites`: name/phone/nick, `label` = כינוי או שם): `findContact` בודק אותם
@@ -181,7 +181,7 @@
   בלי `Glasses.start`/`HudBackdrop`/`HudStatusPanel`, ובמקומם `CrashBanner` (שלח יומן / סגור). `glasses_hud` ברירת מחדל כבוי.
 - `DiagLog.kt` – יומן תקלות (`filesDir/diag.log`, ~400 שורות): `Assistant.respond` רושם כל שאלה → מובנה/AI + שניות
   (🐢 מעל 8ש', סטטוס כלים של ה-AI ב-"↳"), שגיאות סבב, שגיאות "היי עוזי", מצב נהיגה, ווידג'ט, קריסות (UncaughtExceptionHandler).
-  `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.
+  `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון (בלי קואורדינטות). **פרטיות:** `redact` מסתיר מספרים של 7+ ספרות (טלפונים), שאלה/תשובה עד 40 תווים, הגעה = רק שם המקום. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
   `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`.
