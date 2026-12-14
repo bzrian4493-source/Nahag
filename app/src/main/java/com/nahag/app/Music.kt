@@ -21,6 +21,9 @@ object Music {
 
     enum class Action { PLAY, PAUSE, NEXT, PREVIOUS, LOUDER, QUIETER }
 
+    const val YMUSIC_V4 = "io.ymusic.android"
+    const val YMUSIC_OLD = "com.kapp.youtube.final"
+
     /** אפליקציות מוזיקה מוכרות – תמיד ברשימה אם מותקנות. YMusic ראשונה (המועדפת על המשתמש). */
     val KNOWN = listOf(
         YMUSIC_V4, // YMusic V4 – מקבל "נגן X" ומנגן ישר, בלי מסך
@@ -62,9 +65,6 @@ object Music {
     } catch (e: PackageManager.NameNotFoundException) {
         false
     }
-
-    const val YMUSIC_V4 = "io.ymusic.android"
-    const val YMUSIC_OLD = "com.kapp.youtube.final"
 
     /**
      * אם עוד לא נבחרה אפליקציה – בוחר לבד את הראשונה המוכרת שמותקנת (YMusic V4 אם יש).
