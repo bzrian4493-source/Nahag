@@ -98,5 +98,6 @@ object Tools {
         SendLocationTool, ContactNumberTool, EveningTool, CommuteTool,
         AddTaskTool, ListTasksTool, CompleteTaskTool, MoveTaskTool, DeleteTaskTool, DayPlanTool,
         StatusReportTool, RememberTool, PlaceReminderTool, LeaveTool,
+        AddExpenseTool, BudgetSummaryTool,
     )
 }

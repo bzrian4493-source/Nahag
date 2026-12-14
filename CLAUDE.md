@@ -109,6 +109,10 @@
   כלים: branch_cases / branch_case_message / branch_close_case (אישור) / branch_remind_case (אישור).
   פקודות מובנות: `LocalCommands.branchCommand` + "תזכיר לי … לחזור לX" → תזכורת בפניות סניף כשיש פנייה אחת כזו.
   `BranchCard` בעוזר היומי (מקובץ לפי שם לקוח). העוזר היומי (עיצוב שחור-זהב, `Gold`/`LuxInk`/`Hairline`): כותרת, אמצע נגלל = `GlanceCard` (שורות: הודעות/היום/סניף/רשימות/מוזיקה) + `FavoritesStrip` (עיגולים) + `QuietSuggestions` או שיחה; למטה `GoldOrb` (כדור זהב מצויר ב-Canvas) + כותרת, שדה הקלדה עם כפתור שליחה זהוב (trailingIcon), ומצב נהיגה = עיגול זהב 🚗 בכותרת ליד ההגדרות. שורות `GlanceRow` עם אייקוני Outlined בזהב. (`TodayCard`/`ListsRow`/`DailyMessagesCard`/`BranchCard` לא בשימוש כרגע.) `Agenda.events` מסיר כפילויות. **אם מחליפים מפתח חתימה באחת האפליקציות – לעדכן את טביעת האצבע בשתיהן.**
+- `FamilyBudget.kt` – חיבור לאפליקציית **התקציב המשפחתי** (`com.family.budget`, ריפו family-budget, הצד שלה: `UziBridge.java`),
+  `contentResolver.call("content://com.family.budget.uzi", add/summary)` רק אחרי בדיקת חתימה (`CERT`); הצד שלה בודק את חתימת עוזי.
+  **הקישור לשיטס לא נכנס לכאן – הריפו ציבורי.** `parseSpoken` (ספרות או `HebNum`), כלים: add_expense (אישור) / budget_summary.
+  פקודות: `LocalCommands.budgetCommand` (לפני משימות): "הוצאתי/שילמתי X על Y", "תרשום הוצאה…", "כמה נשאר להוציא/בתקציב", "כמה נשאר בסופר", "כמה הוצאתי על דלק".
 - `Messages.kt` – הודעות (שלב 5): `Messages.KNOWN` (וואטסאפ/עסקי/SMS/טלגרם/סיגנל/מסנג'ר), הנבחרות ב-`chat_apps`
   (`Hub.chatApps`, ברירת מחדל וואטסאפ). `onIncoming` (מה-listener): בשעות שקטות (`quiet_on`/`quiet_from`/`quiet_to`)
   – בלי חלון ובלי קול; בנהיגה + `msg_announce` → `Assistant.announce` (פעם בדקה לצ'אט), `msg_privacy` = רק שם השולח.

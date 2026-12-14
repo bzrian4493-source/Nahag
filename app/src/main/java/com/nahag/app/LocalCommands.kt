@@ -80,6 +80,9 @@ object LocalCommands {
         if (t in setOf("מה אתה יודע", "מה את יודעת", "מה אתה יודע לעשות", "מה את יודעת לעשות", "עזרה", "מה אפשר לעשות", "מה אפשר להגיד", "מה אפשר לבקש"))
             return Result(HELP)
 
+        // תקציב משפחתי: "הוצאתי 200 על דלק", "כמה נשאר להוציא"
+        budgetCommand(t, context, confirm)?.let { return Result(it) }
+
         // משימות וסדר יום
         taskCommand(t, raw, context, confirm)?.let { return Result(it) }
 
@@ -169,6 +172,28 @@ object LocalCommands {
     ): String {
         if (tool.needsConfirmation && !confirm(tool.confirmationPrompt(input))) return "בוטל."
         return tool.run(input, context)
+    }
+
+    /** תקציב משפחתי (אפליקציית התקציב, `FamilyBudget`) */
+    private suspend fun budgetCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): String? {
+        val isAdd = t.startsWith("הוצאתי ") || t.startsWith("שילמתי ") ||
+            listOf("תרשום הוצאה", "רשום הוצאה", "תוסיף הוצאה", "הוסף הוצאה", "תכניס הוצאה").any { t.startsWith(it) }
+        if (isAdd) {
+            val sp = FamilyBudget.parseSpoken(t) ?: return null // בלי סכום – ה-AI ינסה
+            if (sp.what.isBlank()) return "על מה הוצאת ${FamilyBudget.money(sp.amount)}? תגיד למשל: הוצאתי ${sp.amount.toLong()} על דלק."
+            val input = JSONObject().put("amount", sp.amount).put("description", sp.what)
+            return run(AddExpenseTool, input, context, confirm)
+        }
+        val asks = t.contains("כמה נשאר להוציא") || t.contains("כמה נשאר בתקציב") || t.contains("מצב התקציב") ||
+            t.contains("מה עם התקציב") || t.startsWith("כמה הוצאתי") || t.startsWith("כמה הוצאנו") ||
+            (t.startsWith("כמה נשאר ב") && !t.contains("זמן") && !t.contains("דקות") && !t.contains("נסיעה") && !t.contains("סוללה"))
+        if (!asks) return null
+        // קטגוריה: "כמה נשאר בסופר", "כמה הוצאתי על דלק", "כמה נשאר בתקציב של מסעדות"
+        val cat = Regex("(?:בתקציב של|על|בקטגוריה|בקטגוריית) (.+)$").find(t)?.groupValues?.get(1)
+            ?: Regex("^כמה נשאר ב(\\S+)$").find(t)?.groupValues?.get(1)?.takeIf { it != "תקציב" }
+        val c = cat?.let { " $it ".replace(Regex(" (?:החודש|במחזור|השבוע)(?= )"), " ").trim() }.orEmpty()
+            .takeIf { it !in setOf("", "להוציא", "החודש", "במחזור") }.orEmpty()
+        return FamilyBudget.summary(context, c)
     }
 
     private fun has(t: String, vararg words: String) = words.any { " $t ".contains(" $it ") }

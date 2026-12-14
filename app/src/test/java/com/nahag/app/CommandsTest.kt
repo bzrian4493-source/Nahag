@@ -93,6 +93,15 @@ class CommandsTest {
         assertEquals(LocalCommands.Action.DONE, ask("תודה")!!.action)
     }
 
+    @Test fun budgetIsLocal() {
+        val add = ask("הוצאתי 200 על דלק")
+        assertNotNull(add)
+        assertEquals("בוטל.", add!!.reply) // אישור קולי לפני רישום ("לא" = בוטל)
+        assertNotNull(ask("כמה נשאר להוציא"))
+        assertNotNull(ask("כמה נשאר בסופר"))
+        assertTrue(ask("כמה הוצאתי החודש")!!.reply.contains("התקציב")) // לא מותקן בבדיקה → הודעה ברורה
+    }
+
     @Test fun freeQuestionsGoToAi() {
         for (s in listOf("מה הבירה של צרפת", "ספר לי בדיחה", "כמה זה 15 אחוז מ-200")) assertNull("צריך ללכת ל-AI: $s", ask(s))
     }

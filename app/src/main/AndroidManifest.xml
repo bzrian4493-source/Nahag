@@ -40,6 +40,8 @@
     <queries>
         <!-- חיבור לאפליקציית פניות סניף -->
         <package android:name="com.branch.inbox" />
+        <!-- חיבור לאפליקציית התקציב המשפחתי -->
+        <package android:name="com.family.budget" />
         <!-- אפליקציות הודעות לבחירה בהגדרות -->
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />

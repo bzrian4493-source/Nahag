@@ -89,4 +89,14 @@ class LogicTest {
         assertEquals("מספר •••", DiagLog.redact("מספר 050-1234567"))
         assertEquals("ספירה 200 500 100 · 0.4 ש'", DiagLog.redact("ספירה 200 500 100 · 0.4 ש'"))
     }
+
+    @Test fun budgetSpoken() {
+        val a = FamilyBudget.parseSpoken("הוצאתי 200 על דלק")!!
+        assertEquals(200.0, a.amount, 0.0); assertEquals("דלק", a.what)
+        val b = FamilyBudget.parseSpoken("הוצאתי מאתיים שקל על סופר")!!
+        assertEquals(200.0, b.amount, 0.0); assertEquals("סופר", b.what)
+        val c = FamilyBudget.parseSpoken("שילמתי 85 במזומן במסעדה")!!
+        assertEquals(85.0, c.amount, 0.0); assertTrue(c.what.contains("מזומן"))
+        assertNull(FamilyBudget.parseSpoken("הוצאתי הרבה כסף"))
+    }
 }
