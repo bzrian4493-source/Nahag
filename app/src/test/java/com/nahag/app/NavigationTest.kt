@@ -116,7 +116,8 @@ class NavigationTest {
         assertTrue(opened.single().dataString!!.startsWith("https://www.google.com/maps/dir/"))
 
         val waze = NavigationManager.open(app, "הרצל 5", NavigationProvider.WAZE) {
-            if (it.`package` != null) throw ActivityNotFoundException() else opened += it
+            if (it.`package` != null) throw ActivityNotFoundException()
+            opened += it
         }
         assertEquals(NavigationManager.Outcome.WEB, waze)
         assertTrue(opened.last().dataString!!.startsWith("https://waze.com/ul?q="))
