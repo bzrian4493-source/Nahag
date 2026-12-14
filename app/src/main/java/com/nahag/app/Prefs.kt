@@ -95,6 +95,11 @@ class Prefs(context: Context) {
         get() = str("work_address", "")
         set(v) = put("work_address", v.trim())
 
+    /** אפליקציית הניווט האחרונה שנבחרה (waze / google_maps). לא נבחרה = Waze */
+    var navProvider: NavigationProvider
+        get() = NavigationProvider.fromKey(sp.getString(KEY_NAV_PROVIDER, null)) ?: NavigationProvider.DEFAULT
+        set(v) = put(KEY_NAV_PROVIDER, v.key)
+
     var musicApp: String
         get() = str(KEY_MUSIC_APP, "")
         set(v) = put(KEY_MUSIC_APP, v)
@@ -191,6 +196,7 @@ class Prefs(context: Context) {
         private const val KEY_GIANT = "giant_button"
         private const val KEY_MUSIC_APP = "music_app"
         private const val KEY_MUSIC_AUTO = "music_autoplay"
+        private const val KEY_NAV_PROVIDER = "nav_provider"
 
         const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"

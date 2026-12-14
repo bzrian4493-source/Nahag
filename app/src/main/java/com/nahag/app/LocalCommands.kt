@@ -150,7 +150,17 @@ object LocalCommands {
         musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
         if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))
 
-        navDestination(t)?.let { d ->
+        // "תשתמש בגוגל מפות" / "עבור לוויז" → רק שמירת הבחירה (בלי לפתוח כלום, לכן בלי אישור)
+        NavigationManager.choiceCommand(t)?.let { p ->
+            NavigationManager.saveProvider(context, p)
+            return Result("בסדר, מעכשיו מנווט ב${p.label}")
+        }
+
+        // "נווט בווייז לכתובת…" / "נווט לתל אביב בגוגל מפות" → האפליקציה שנאמרה (ונשמרת אחרי אישור), אחרת האחרונה
+        val (navApp, navText) = NAV_VERBS.firstOrNull { t.startsWith("$it ") }
+            ?.let { NavigationManager.extractProvider(t) } ?: (null to t)
+        if (navApp != null && navDestination(navText) == null) return Result("לאן לנווט?")
+        navDestination(navText)?.let { d ->
             // "סע הביתה" / "נווט לעבודה" → הכתובות השמורות
             val prefs = Prefs(context)
             val saved = when (d) {
@@ -159,7 +169,9 @@ object LocalCommands {
                 else -> null
             }
             val dest = saved ?: d
-            return Result(run(NavigateTool, JSONObject().put("destination", dest), context, confirm))
+            val input = JSONObject().put("destination", dest)
+            if (navApp != null) input.put("app", navApp.key)
+            return Result(run(NavigateTool, input, context, confirm))
         }
         return null
     }
@@ -267,7 +279,9 @@ object LocalCommands {
         var rest = t.removePrefix(verb).trim()
         rest = rest.removePrefix("אל ").removePrefix("עד ").trim()
         if (rest.startsWith("ל") && rest.length > 2) rest = rest.substring(1)
-        return rest.trim().takeIf { it.length >= 2 }
+        rest = rest.trim().removePrefix("הכתובת ").removePrefix("כתובת ").trim()
+        if (rest == "כתובת" || rest == "הכתובת") return null
+        return rest.takeIf { it.length >= 2 }
     }
 
     private fun isReminderRequest(t: String): Boolean =

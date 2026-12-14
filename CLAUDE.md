@@ -172,7 +172,12 @@
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
-- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט Waze, מוזיקה).
+- `Tools.kt` – ממשק `AssistantTool` + רשימת `Tools.ALL` (שעה, סוללה, ניווט, מוזיקה). `NavigateTool` – **אישור קולי** (`needsConfirmation`),
+  פרמטר `app` אופציונלי (waze/google_maps); בחירה מפורשת נשמרת רק אחרי אישור.
+- `NavigationManager.kt` – `NavigationProvider` (WAZE ברירת מחדל / GOOGLE_MAPS), `Prefs.navProvider` (`nav_provider`), `open` (Deep Link
+  לאפליקציה עם setPackage → ActivityNotFound = קישור HTTPS → נכשל = FAILED, בלי קריסה, בלי `<queries>`), `extractProvider` ("בוויז"/"בגוגל מפות"
+  בכל מקום במשפט), `choiceCommand` ("תשתמש בגוגל מפות"). בדיקות: `NavigationTest`.
+  **עדיין בלי אישור קולי:** שגרות "יוצא לעבודה/הביתה" (`Routines`) וכפתורי בית/עבודה במסך (לחיצה) – קוראים ל-`NavigateTool.run` ישירות.
 - `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
   "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic (`com.kapp.youtube.final`) ראשונה ונבחרת אוטומטית (`autoSelect`) – המועדפת על המשתמש.
@@ -203,7 +208,7 @@
 
 ## מפת דרכים
 1. ✅ שלד: כפתור → דיבור → Gemini/Claude + tools → הקראה.
-2. ✅ ניווט Waze. שיחות יוצאות. ✅ שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה", `CallAnswer.kt`).
+2. ✅ ניווט Waze + גוגל מפות (זוכר את האחרון). ⏭️ הבא: מפה פנימית OpenStreetMap. שיחות יוצאות. ✅ שיחות נכנסות בקול (מי מתקשר → "ענה"/"דחה", `CallAnswer.kt`).
    ❌ עדיין לא: מענה אוטומטי "אני נוהג, אחזור אליך".
 3. ✅ תזכורות ויומן: "תזכיר לי מחר בשמונה…", "מה יש לי היום?", "תקבע פגישה ביום חמישי בעשר".
 4. ✅ מילת הפעלה "היי עוזי" + הפעלה אוטומטית בחיבור לבלוטוס של הרכב (Foreground Service),
