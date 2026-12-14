@@ -48,6 +48,13 @@ class NavigationTest {
         assertEquals(NavigationProvider.GOOGLE_MAPS, NavigationManager.lastProvider(app))
     }
 
+    @Test fun dashboardButtonFollowsChoice() {
+        NavigationManager.saveProvider(app, NavigationProvider.GOOGLE_MAPS)
+        assertEquals("מפות", NavigationManager.selected.value!!.shortLabel)
+        ask("עבור לוויז")
+        assertEquals("Waze", NavigationManager.selected.value!!.shortLabel)
+    }
+
     @Test fun saveWaze() {
         NavigationManager.saveProvider(app, NavigationProvider.GOOGLE_MAPS)
         NavigationManager.saveProvider(app, NavigationProvider.WAZE)

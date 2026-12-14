@@ -4,11 +4,12 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.mutableStateOf
 
 /** אפליקציות הניווט שעוזי יודע לפתוח */
-enum class NavigationProvider(val key: String, val label: String, val pkg: String) {
-    WAZE("waze", "Waze", "com.waze"),
-    GOOGLE_MAPS("google_maps", "גוגל מפות", "com.google.android.apps.maps");
+enum class NavigationProvider(val key: String, val label: String, val pkg: String, val shortLabel: String) {
+    WAZE("waze", "Waze", "com.waze", "Waze"),
+    GOOGLE_MAPS("google_maps", "גוגל מפות", "com.google.android.apps.maps", "מפות");
 
     companion object {
         /** ברירת מחדל = Waze (כמו שהיה לפני) */
@@ -29,8 +30,12 @@ object NavigationManager {
 
     fun lastProvider(context: Context): NavigationProvider = Prefs(context).navProvider
 
+    /** הבחירה האחרונה כמצב Compose – כפתור הניווט בדשבורד מתעדכן מיד כשמחליפים בקול. null = עוד לא נקרא מההגדרות */
+    val selected = mutableStateOf<NavigationProvider?>(null)
+
     fun saveProvider(context: Context, provider: NavigationProvider) {
         Prefs(context).navProvider = provider
+        selected.value = provider
     }
 
     /** קישור לאפליקציה עצמה (Deep Link רשמי) */

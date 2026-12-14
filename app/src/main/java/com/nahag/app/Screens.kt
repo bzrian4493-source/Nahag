@@ -422,6 +422,9 @@ private fun BigAction(
 @Composable
 private fun NavCard(a: DashActions, modifier: Modifier = Modifier) {
     val nav = Live.nav
+    val ctx = LocalContext.current
+    val savedApp = remember { NavigationManager.lastProvider(ctx) }
+    val navApp = NavigationManager.selected.value ?: savedApp
     DashCard(NavAccent, NavDeep, modifier) {
         CardHeader(
             "🧭", "ניווט", NavAccent,
@@ -515,7 +518,7 @@ private fun NavCard(a: DashActions, modifier: Modifier = Modifier) {
                 Spacer(Modifier.width(10.dp))
                 BigAction("💼", "לעבודה", NavAccent, Modifier.weight(1f), onClick = a.onNavWork)
                 Spacer(Modifier.width(10.dp))
-                BigAction("", "Waze", NavAccent, Modifier.weight(0.8f), onClick = a.onOpenNav)
+                BigAction("", navApp.shortLabel, NavAccent, Modifier.weight(0.8f), onClick = a.onOpenNav)
             }
         }
     }

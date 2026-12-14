@@ -176,7 +176,7 @@
   פרמטר `app` אופציונלי (waze/google_maps); בחירה מפורשת נשמרת רק אחרי אישור.
 - `NavigationManager.kt` – `NavigationProvider` (WAZE ברירת מחדל / GOOGLE_MAPS), `Prefs.navProvider` (`nav_provider`), `open` (Deep Link
   לאפליקציה עם setPackage → ActivityNotFound = קישור HTTPS → נכשל = FAILED, בלי קריסה, בלי `<queries>`), `extractProvider` ("בוויז"/"בגוגל מפות"
-  בכל מקום במשפט), `choiceCommand` ("תשתמש בגוגל מפות"). בדיקות: `NavigationTest`.
+  בכל מקום במשפט), `choiceCommand` ("תשתמש בגוגל מפות"), `selected` (מצב Compose → הכפתור הקטן ב-`NavCard` מציג `shortLabel`; גם `openNavApp`). בדיקות: `NavigationTest`.
   **עדיין בלי אישור קולי:** שגרות "יוצא לעבודה/הביתה" (`Routines`) וכפתורי בית/עבודה במסך (לחיצה) – קוראים ל-`NavigateTool.run` ישירות.
 - `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,

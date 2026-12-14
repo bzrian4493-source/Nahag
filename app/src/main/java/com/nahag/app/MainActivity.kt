@@ -270,7 +270,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNavApp() {
-        val pkg = Live.nav?.pkg ?: "com.waze"
+        val pkg = Live.nav?.pkg ?: NavigationManager.lastProvider(this).pkg
         openApp(pkg, Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=")))
     }
 
