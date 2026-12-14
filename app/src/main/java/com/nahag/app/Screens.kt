@@ -2304,10 +2304,14 @@ private fun MusicSettings(prefs: Prefs) {
     var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var auto by remember { mutableStateOf(prefs.musicAutoplay) }
     val spm = context.getSharedPreferences("nahag", android.content.Context.MODE_PRIVATE)
-    var pauseListen by remember { mutableStateOf(spm.getBoolean("pause_music_listen", true)) }
-    SwitchRow("⏸️ לעצור את המוזיקה כשמדברים עם עוזי (חוזרת לבד)", pauseListen) {
-        pauseListen = it; spm.edit().putBoolean("pause_music_listen", it).apply()
+    var pauseListen by remember { mutableStateOf(spm.getBoolean("pause_music_v2", false)) }
+    SwitchRow("⏸️ לעצור את המוזיקה כשאני מדבר עם עוזי (חוזרת לבד)", pauseListen) {
+        pauseListen = it; spm.edit().putBoolean("pause_music_v2", it).apply()
     }
+    Text(
+        "כבוי = המוזיקה רק יורדת בעוצמה כשעוזי מקשיב או מדבר, ולא נעצרת. הקראת הודעות ותזכורות אף פעם לא עוצרת אותה.",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
     Spacer(Modifier.height(8.dp))
 
     Text(

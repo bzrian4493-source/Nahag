@@ -155,7 +155,7 @@ class Assistant private constructor(private val app: Context) {
 
     /** הקראה קצרה בלי הקשבה אחריה */
     fun say(text: String) {
-        launchTurn {
+        launchTurn(listen = false) {
             state = VoiceState.SPEAKING
             speaker.speak(text, prefs.speechRate)
         }
@@ -227,7 +227,7 @@ class Assistant private constructor(private val app: Context) {
     /** סיכום ערב: מה מחר, שיחות שלא נענו, פניות, קניות */
     fun eveningBriefing() {
         heard = "סיכום ערב"
-        launchTurn {
+        launchTurn(listen = false) {
             state = VoiceState.THINKING
             status = "מכין סיכום ערב…"
             val text = Evening.build(app)
@@ -240,7 +240,7 @@ class Assistant private constructor(private val app: Context) {
 
     fun morningBriefing(thenMusic: Boolean = false) {
         heard = "סיכום בוקר"
-        launchTurn {
+        launchTurn(listen = false) {
             state = VoiceState.THINKING
             status = "מכין סיכום בוקר…"
             val text = Morning.build(app)
@@ -359,8 +359,8 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    private val musicHold: android.media.AudioFocusRequest by lazy {
-        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+    private fun focusRequest(gain: Int): android.media.AudioFocusRequest =
+        android.media.AudioFocusRequest.Builder(gain)
             .setAudioAttributes(
                 android.media.AudioAttributes.Builder()
                     .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
@@ -369,14 +369,19 @@ class Assistant private constructor(private val app: Context) {
             )
             .setOnAudioFocusChangeListener { }
             .build()
-    }
 
-    /** `pause_music_listen` (ברירת מחדל כן): אם מתנגנת מוזיקה – עוצרים אותה בזמן שמדברים עם עוזי */
-    private fun holdMusic(): Boolean {
-        if (!app.getSharedPreferences("nahag", Context.MODE_PRIVATE).getBoolean("pause_music_listen", true)) return false
-        if (!audio.isMusicActive) return false
+    private val musicHold by lazy { focusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) }
+    private val musicDuck by lazy { focusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) }
+
+    /**
+     * בזמן שעוזי מקשיב: ברירת מחדל רק מנמיך את המוזיקה (`pause_music_v2` כבוי); אם דלוק – עוצר אותה.
+     * הקראה בלי הקשבה (הודעה נכנסת, תזכורת, סיכום) – לא נוגעים כאן, `Speaker` כבר מנמיך. המשתמש לא רוצה שהמוזיקה תיעצר.
+     */
+    private fun holdMusic(listen: Boolean): Boolean {
+        if (!listen || !audio.isMusicActive) return false
+        val pause = app.getSharedPreferences("nahag", Context.MODE_PRIVATE).getBoolean("pause_music_v2", false)
         return try {
-            audio.requestAudioFocus(musicHold) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            audio.requestAudioFocus(if (pause) musicHold else musicDuck) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } catch (e: Exception) {
             false
         }
@@ -384,10 +389,11 @@ class Assistant private constructor(private val app: Context) {
 
     private fun releaseMusic() {
         try { audio.abandonAudioFocusRequest(musicHold) } catch (e: Exception) { }
+        try { audio.abandonAudioFocusRequest(musicDuck) } catch (e: Exception) { }
     }
 
     /** מריץ סבב אחד בכל פעם: עוצר את הקודם ואת מילת ההפעלה, ובסוף מחזיר את מילת ההפעלה. */
-    private fun launchTurn(block: suspend () -> Unit) {
+    private fun launchTurn(listen: Boolean = true, block: suspend () -> Unit) {
         val oldTurn = job
         val oldWake = wakeJob
         wakeJob = null
@@ -403,7 +409,7 @@ class Assistant private constructor(private val app: Context) {
             }
             error = null
             // מוזיקה מפריעה למיקרופון → עוצרים אותה לזמן הסבב (audio focus זמני), והיא חוזרת לבד בסוף
-            val held = holdMusic()
+            val held = holdMusic(listen)
             try {
                 block()
             } catch (e: CancellationException) {
