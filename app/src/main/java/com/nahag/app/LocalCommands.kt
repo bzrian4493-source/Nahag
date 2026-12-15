@@ -148,6 +148,7 @@ object LocalCommands {
         if (t.contains("סוללה") || t.contains("בטריה") || t.contains("בטרייה"))
             return Result("הסוללה " + run(BatteryTool, JSONObject(), context, confirm))
 
+        CarVolume.command(context, t)?.let { return Result(it) } // "עוצמה 70", "תשמור את העוצמה לרכב"
         musicControl(t)?.let { return Result(Music.run(context, it)) }
         musicSearch(t)?.let { return Result(Music.playSearch(context, it)) }
         if (isMusicPlay(t)) return Result(Music.run(context, Music.Action.PLAY))

@@ -80,6 +80,11 @@ class CommandsTest {
         assertEquals("סניף", PlaceAlerts.alerts(ctx).single().place)
     }
 
+    @Test fun volumeIsLocal() {
+        assertNotNull(ask("עוצמה 70"))
+        assertNotNull(ask("תשמור את העוצמה לרכב"))
+    }
+
     @Test fun hudCommand() {
         assertNotNull(ask("מצב שמשה"))
         assertTrue(Hud.on)

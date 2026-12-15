@@ -17,6 +17,17 @@ class LogicTest {
         assertFalse(Hub.isIdleNav("200 מ'", "פנה ימינה לרחוב הרצל"))
     }
 
+    @Test fun carVolumeLevel() {
+        assertEquals(70, CarVolume.parseLevel("עוצמה 70"))
+        assertEquals(70, CarVolume.parseLevel("ווליום 7"))
+        assertEquals(80, CarVolume.parseLevel("תגביר ל-80 אחוז"))
+        assertEquals(60, CarVolume.parseLevel("תוריד את הווליום לשישים אחוז"))
+        assertEquals(100, CarVolume.parseLevel("עוצמה מקסימלית"))
+        assertNull(CarVolume.parseLevel("תגביר"))
+        assertNull(CarVolume.parseLevel("תגביר לי את המוזיקה"))
+        assertTrue(CarVolume.isSaveCommand("תשמור את העוצמה לרכב"))
+    }
+
     @Test fun speechForEar() {
         assertEquals("נותרו 8 דקות, 4.2 קילומטר", Speaker.forEar("נותרו 8 דק', 4.2 ק\"מ"))
         assertEquals("סוללה 40 אחוז", Speaker.forEar("סוללה 40%"))

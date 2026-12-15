@@ -256,7 +256,15 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         }
         if (address !in Prefs(context).carDevices) return
         when (intent.action) {
-            BluetoothDevice.ACTION_ACL_CONNECTED -> DriveService.carConnected(context)
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                DriveService.carConnected(context)
+                // עוצמת שמע לרכב – מחכים שהשמע עובר לבלוטוס
+                val pending = goAsync()
+                val app = context.applicationContext
+                Thread {
+                    try { CarVolume.onCarConnected(app) } catch (e: Exception) { DiagLog.error("עוצמה ברכב", e) } finally { pending.finish() }
+                }.start()
+            }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 if (Prefs(context).trackParking) Places.onCarDisconnected(context) // "איפה חניתי?"
                 Thread { try { PlaceAlerts.onArrive(context.applicationContext) } catch (e: Exception) { DiagLog.error("הגעה", e) } }.start()

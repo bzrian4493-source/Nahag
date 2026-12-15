@@ -2315,6 +2315,23 @@ private fun MusicSettings(prefs: Prefs) {
         fontSize = 13.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(8.dp))
+    var carVolOn by remember { mutableStateOf(CarVolume.enabled(context)) }
+    var carVol by remember { mutableStateOf(CarVolume.level(context).toFloat()) }
+    SwitchRow("🔊 להעלות עוצמה לבד כשמתחברים לרכב", carVolOn) { carVolOn = it; CarVolume.setEnabled(context, it) }
+    if (carVolOn) {
+        Text("עוצמה ברכב: ${carVol.toInt()}%", fontSize = 15.sp, color = Color.White)
+        Slider(
+            value = carVol,
+            onValueChange = { carVol = it },
+            onValueChangeFinished = { CarVolume.setLevel(context, carVol.toInt()) },
+            valueRange = 10f..100f,
+        )
+        Text(
+            "אפשר גם בקול: \"עוצמה 70\", \"תגביר ל-80 אחוז\", או לכוון ידנית ולהגיד \"תשמור את העוצמה לרכב\".",
+            fontSize = 13.sp, color = Color.LightGray,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
 
     Text(
         if (app.isBlank()) "לא נבחרה אפליקציה" else "האפליקציה שלי: ${Music.label(context, app)}",
