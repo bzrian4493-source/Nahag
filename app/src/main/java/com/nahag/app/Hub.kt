@@ -369,6 +369,13 @@ class NahagNotificationListener : NotificationListenerService() {
         } catch (e: Exception) {
             null
         }
+        val nowPlaying = st?.state == PlaybackState.STATE_PLAYING
+        if (Live.track?.playing == true && !nowPlaying && Live.track?.pkg == c.packageName) {
+            try {
+                val a = Assistant.get(this)
+                if (a.driveMode) DiagLog.log("🎵 מוזיקה נעצרה", "מצב ${st?.state} · עוזי ${a.state}")
+            } catch (e: Exception) { }
+        }
         Live.track = TrackInfo(
             title = title,
             artist = artist,

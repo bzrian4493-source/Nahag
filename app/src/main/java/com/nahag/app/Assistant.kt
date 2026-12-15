@@ -604,6 +604,7 @@ class Assistant private constructor(private val app: Context) {
                         onDevice = wakeOnDevice,
                         preferOffline = !isOnline(),
                         shouldStop = {
+                            guardMusic()
                             inCall() || (prefs.wakeOnlyCharging && !Power.charging(app)) ||
                                 (prefs.wakePauseAudio && audio.isMusicActive)
                         },
@@ -708,7 +709,7 @@ class Assistant private constructor(private val app: Context) {
             try { audio.adjustStreamVolume(st, dir, 0) } catch (e: Exception) { }
         }
         if (on) {
-            if (!audio.isMusicActive) {
+            if (!musicLikely()) {
                 try {
                     audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
                     musicMuted = true
@@ -717,6 +718,28 @@ class Assistant private constructor(private val app: Context) {
         } else if (musicMuted) {
             musicMuted = false
             try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) { }
+        }
+    }
+
+    @Volatile private var lastMusicAt = 0L
+
+    /**
+     * יש מוזיקה עכשיו או ממש לאחרונה (בין שירים / טעינה ב-YMusic isMusicActive נהיה false לרגע).
+     * אז לא משתיקים את STREAM_MUSIC – המשתמש התלונן שבמצב נהיגה המוזיקה "נכבית".
+     */
+    private fun musicLikely(): Boolean {
+        val now = System.currentTimeMillis()
+        if (audio.isMusicActive || Live.track?.playing == true) lastMusicAt = now
+        return lastMusicAt != 0L && now - lastMusicAt < 3 * 60_000L
+    }
+
+    /** נקרא כל 2 שניות בזמן ההמתנה: אם השתקנו מוזיקה והתחיל לנגן משהו – מחזירים קול מיד */
+    private fun guardMusic() {
+        if (musicMuted && (audio.isMusicActive || Live.track?.playing == true)) {
+            musicMuted = false
+            lastMusicAt = System.currentTimeMillis()
+            try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) { }
+            DiagLog.log("🎵 מוזיקה", "התחילה בזמן המתנה – החזרתי קול")
         }
     }
 

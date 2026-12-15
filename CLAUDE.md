@@ -31,8 +31,9 @@
   `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
   **מצב רציף (Android 13+):** `speech.listenSegmented` – סשן Segmented אחד עד 5 דק' (`EXTRA_SEGMENTED_SESSION` =
   MINIMUM_LENGTH), כל קטע → `WakeWord.match`; בלי "רענון" אחרי כל משפט. `segmentedOk` נכבה לבד (לא נתמך / 3 שגיאות) → הלולאה הרגילה. ביומן: "מצב רציף פעיל/לא נתמך".
-  בלולאת ההמתנה `muteBeep` (`quiet_wake`, ברירת מחדל כן) משתיק STREAM_SYSTEM/NOTIFICATION, ו-MUSIC רק אם לא מתנגן
-  כלום – ומחזיר ב-finally של כל הקשבה; `quickEmpty` – השהיה הולכת וגדלה כשההקשבה נגמרת מהר בלי דיבור.
+  בלולאת ההמתנה `muteBeep` (`quiet_wake`, ברירת מחדל כן) משתיק STREAM_SYSTEM/NOTIFICATION, ו-MUSIC רק אם לא התנגנה
+  מוזיקה ב-3 הדק' האחרונות (`musicLikely`: isMusicActive או `Live.track.playing`; בין שירים isMusicActive נהיה false לרגע – גרם ל"מוזיקה נכבית" בנהיגה),
+  `guardMusic` (כל 2ש' ב-shouldStop) מחזיר קול אם התחילה מוזיקה; ומחזיר ב-finally של כל הקשבה. ביומן: "🎵 מוזיקה נעצרה" בנהיגה; `quickEmpty` – השהיה הולכת וגדלה כשההקשבה נגמרת מהר בלי דיבור.
 - `WakeWord.kt` – זיהוי "היי עוזי" בטקסט + הבקשה שאחריו. "עוזי" לבד מעיר רק כמילה ראשונה (`SOLO`); "נהג" חייב פנייה (היי/הי).
   הקשבה רגילה: מפסיקה אחרי 6ש' בלי דיבור; `SpeechInput` מבקש סוף אחרי 1.2ש' שקט.
 - `DriveService.kt` – מצב נהיגה: Foreground Service (microphone; specialUse רק כגיבוי כשאנדרואיד חוסם),
