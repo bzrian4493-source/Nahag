@@ -2028,6 +2028,8 @@ fun SettingsScreen(
                     valueRange = 0.6f..1.6f,
                 )
                 OutlinedButton(onClick = { onTestVoice(rate) }) { Text("🔊 בדיקת קול") }
+                Spacer(Modifier.height(10.dp))
+                VoicePicker(onTest = { onTestVoice(rate) })
             }
             SettingsSection("🧠", "בינה מלאכותית", if (aiOn) (if (provider == Prefs.GEMINI) "Gemini – חינם" else "Claude – בתשלום") else "כבויה – רק פקודות מובנות", open == "ai", { toggle("ai") }) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -3474,5 +3476,30 @@ private fun TaskSection(title: String, list: List<Task>, ctx: android.content.Co
                 )
             }
         }
+    }
+}
+
+
+/** בחירת קול עברי: אוטומטי (הכי ברור שמותקן) או קול מסוים. כל בחירה משמיעה דוגמה. */
+@Composable
+private fun VoicePicker(onTest: () -> Unit) {
+    val ctx = LocalContext.current
+    val speaker = remember { Assistant.get(ctx).speaker }
+    var chosen by remember { mutableStateOf(speaker.voiceName) }
+    var voices by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    Text("קול", fontSize = 15.sp, color = Color.White)
+    Text(
+        "אם הקול לא ברור – נסה קול אחר. הכי טוב: מנוע \"Speech Services by Google\" עם עברית מותקנת.",
+        fontSize = 13.sp, color = LuxMuted,
+    )
+    if (voices == null) {
+        OutlinedButton(onClick = { voices = speaker.hebrewVoices() }) { Text("🎙️ בחר קול") }
+    } else {
+        Choice("אוטומטי (הכי ברור שמותקן)", chosen.isBlank()) { chosen = ""; speaker.voiceName = ""; onTest() }
+        voices.orEmpty().forEach { (name, label) ->
+            Choice(label, chosen == name) { chosen = name; speaker.voiceName = name; onTest() }
+        }
+        if (voices.orEmpty().isEmpty()) Text("לא נמצאו קולות עבריים במנוע ההקראה.", fontSize = 13.sp, color = LuxMuted)
+        OutlinedButton(onClick = { HebrewSpeech.openTtsSettings(ctx) }) { Text("⚙️ הגדרות הקראה של הטלפון") }
     }
 }

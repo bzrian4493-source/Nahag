@@ -17,6 +17,12 @@ class LogicTest {
         assertFalse(Hub.isIdleNav("200 מ'", "פנה ימינה לרחוב הרצל"))
     }
 
+    @Test fun speechForEar() {
+        assertEquals("נותרו 8 דקות, 4.2 קילומטר", Speaker.forEar("נותרו 8 דק', 4.2 ק\"מ"))
+        assertEquals("סוללה 40 אחוז", Speaker.forEar("סוללה 40%"))
+        assertEquals("עלה 50 שקלים", Speaker.forEar("עלה 50₪"))
+    }
+
     @Test fun wakeWordStrictWhileAudio() {
         assertEquals("מה השעה", WakeWord.match("היי עוזי מה השעה", strict = true))
         assertEquals("", WakeWord.match("היעוזי", strict = true))

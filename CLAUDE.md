@@ -165,7 +165,8 @@
   ועוצר (TRANSIENT_EXCLUSIVE) רק אם `pause_music_v2` דלוק (ברירת מחדל כבוי – המשתמש התלונן שהמוזיקה נעצרת). `say`/סיכומי בוקר-ערב =
   `listen = false` → לא נוגעים, `Speaker` מנמיך. ב-finally `releaseMusic`. מתג בכרטיס "מוזיקה". כשמתנגן שמע – `WakeWord.match(strict)`
   (רק "היי עוזי" בתחילת משפט); `wake_pause_audio` (כבוי) = לא להקשיב בכלל כשמתנגן.
-- `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck).
+- `Speaker.kt` – TextToSpeech עברית, `speak()` מחכה לסוף, מנמיך מוזיקה (audio focus duck). מנוע Google (`com.google.android.tts`) אם מותקן,
+  קול: `tts_voice` ("" = אוטומטי: עברי מותקן, בלי אינטרנט, איכות גבוהה קודם), `VoicePicker` בהגדרות ← אישיות וקול. `forEar` – דק'/ק"מ/%/₪ למילים מלאות.
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
   שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 12ש' (גיבוי 15ש'); timeout → ישר למודל הבא. עומס במודל הראשי → ישר למודלי גיבוי

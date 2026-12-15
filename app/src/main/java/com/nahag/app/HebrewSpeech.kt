@@ -108,6 +108,18 @@ object HebrewSpeech {
         }
     }
 
+    /** הגדרות "הפלט של המרת טקסט לדיבור" בטלפון (בחירת מנוע + הורדת קול עברי) */
+    fun openTtsSettings(ctx: Context) {
+        for (i in listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(Settings.ACTION_SETTINGS))) {
+            try {
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: ActivityNotFoundException) {
+            } catch (e: SecurityException) {
+            }
+        }
+    }
+
     /** פותח את Play כדי להתקין / לעדכן את שירותי הדיבור של Google. */
     fun openGoogleInStore(ctx: Context, pkg: String = SPEECH_SERVICES) {
         val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
