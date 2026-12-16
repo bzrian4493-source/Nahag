@@ -59,6 +59,7 @@ class DriveService : Service() {
         assistant.changeDriveMode(true)
         if (assistant.prefs.mediaButton) startMediaSession()
         NavOverlay.start(this)
+        CarVolume.startWatching(this) // עוצמה לרכב ברגע שהשמע עובר לרמקולים של הרכב
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -68,6 +69,7 @@ class DriveService : Service() {
 
     override fun onDestroy() {
         NavOverlay.stop()
+        CarVolume.stopWatching(this)
         session?.release()
         session = null
         Assistant.get(this).changeDriveMode(false)

@@ -190,7 +190,9 @@
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
   "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic V4 (`io.ymusic.android`, ריפו ציבורי ymusic-io/YMusicV4; מקבל MEDIA_PLAY_FROM_SEARCH ב-`VoiceSearchActivity` ומנגן בלי מסך) ראשונה, אחריה YMusic הישן (`com.kapp.youtube.final`). `autoSelect` בוחר לבד, ומעביר מהישן/מאפליקציה שהוסרה ל-V4 – המועדפת על המשתמש.
   לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.
-- `CarVolume.kt` – בחיבור לבלוטוס הרכב (`CarBluetoothReceiver`, goAsync+thread): מחכה עד 9ש' ל-A2DP ואז `setStreamVolume` לרמה `car_volume`
+- `CarVolume.kt` – **העיקר:** `startWatching` מ-`DriveService` = `AudioDeviceCallback` – כשרמקול A2DP של הרכב (כתובת ב-`car_devices`) נוסף
+  → `applySoon`: `setStreamVolume` אחרי 2.5ש' ושוב אחרי 8ש' (רכבים מחזירים עוצמה משלהם), פעם לחיבור. ACL מגיע הרבה לפני A2DP – 9ש' לא הספיקו.
+  גם `CarBluetoothReceiver` (goAsync+thread) מחכה עד 9ש' ל-A2DP. רמה `car_volume`
   (אחוזים, ברירת מחדל 60, `car_volume_on` כן). פקודות (לפני `musicControl`): "עוצמה 70", "ווליום 7", "תגביר ל-80 אחוז", "תשמור את העוצמה לרכב". הגדרות: כרטיס מוזיקה.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
