@@ -43,7 +43,7 @@
 - `MainActivity.kt` – מסך בלבד: הרשאות, הגדרות, עדכון, intent של כפתור הקול בהגה (`VOICE_COMMAND`,
   `VOICE_SEARCH_HANDS_FREE`) ו-`ACTION_AUTO_DRIVE`. singleTask, נפתח גם מעל מסך נעילה בהפעלה אוטומטית.
 - **שני מצבים** (MainActivity בוחר לפי `assistant.driveMode`): 🚗 נהיגה = `MainScreen` (דשבורד, DriveService ברקע,
-  נפתח לבד בחיבור לרכב, "היי עוזי" רק כאן) / 🏠 עוזר יומי = `DailyScreen` (ברכה לפי שעה, `assistant.history` בבועות,
+  נפתח לבד בחיבור לרכב) – "היי עוזי" כאן תמיד, ובמצב בית רק כשעוזי פתוח על המסך (`wake_daily`, ברירת מחדל כן; `setScreenVisible` מ-MainActivity onResume/onPause, `wakeAllowed`) / 🏠 עוזר יומי = `DailyScreen` (ברכה לפי שעה, `assistant.history` בבועות,
   הצעות, הקלדה → `DashActions.onAsk` → `startTurn(firstText)` בלי צורך במיקרופון, כפתור "עבור למצב נהיגה").
 - `Screens.kt` – Compose: מצב נהיגה = **דשבורד נהיגה** (שחור-זהב, `GoldOrb`): `NavCard` (35%, זהב; בניווט – בסגנון Android Auto: חץ, מרחק, הוראה, רחוב + פס הגעה/נותר, מ-`NavText.parse` ב-Messages.kt) / `ChatCard` (33%, שמפניה) /
   `MusicCard` (מג'נטה, פקדים תמיד LTR) + `VoiceBar` למטה (מיקרופון קטן, מצב נהיגה, הגדרות). לרוחב: ניווט משמאל,

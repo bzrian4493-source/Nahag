@@ -549,22 +549,43 @@ class Assistant private constructor(private val app: Context) {
             speaker.stop()
             state = VoiceState.IDLE
             status = ""
+            resumeWake() // מצב בית: "היי עוזי" אם עוזי פתוח על המסך
         }
     }
 
     /** אחרי שינוי בהגדרות */
     fun refreshHandsFree() {
-        if (!prefs.wakeWord) {
+        if (!prefs.wakeWord || !wakeAllowed()) {
             wakeJob?.cancel()
             wakeJob = null
             wakeStatus = ""
+            muteBeep(false)
         } else {
             resumeWake()
         }
     }
 
+    /** עוזי פתוח על המסך (MainActivity onResume/onPause) – במצב בית "היי עוזי" עובד רק אז */
+    @Volatile var screenVisible = false
+        private set
+
+    fun setScreenVisible(v: Boolean) {
+        screenVisible = v
+        if (driveMode) return
+        if (v) {
+            resumeWake()
+        } else {
+            wakeJob?.cancel()
+            wakeJob = null
+            wakeStatus = ""
+            muteBeep(false)
+        }
+    }
+
+    private fun wakeAllowed() = driveMode || (screenVisible && prefs.wakeDaily)
+
     private fun resumeWake() {
-        if (!driveMode || !prefs.wakeWord || !hasMic()) {
+        if (!wakeAllowed() || !prefs.wakeWord || !hasMic()) {
             wakeStatus = ""
             return
         }

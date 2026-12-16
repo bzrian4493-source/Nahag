@@ -69,6 +69,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wake_pause_audio", false)
         set(v) = sp.edit().putBoolean("wake_pause_audio", v).apply()
 
+    /** "היי עוזי" גם במצב בית – כשעוזי פתוח על המסך */
+    var wakeDaily: Boolean
+        get() = sp.getBoolean("wake_daily", true)
+        set(v) = sp.edit().putBoolean("wake_daily", v).apply()
+
     /** "היי עוזי" רק כשהטלפון בטעינה (חוסך סוללה) */
     var wakeOnlyCharging: Boolean
         get() = sp.getBoolean("wake_charging", false)

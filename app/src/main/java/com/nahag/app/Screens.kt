@@ -1290,8 +1290,9 @@ private fun DailyScreenBody(
     val (hello, _) = greeting(cal.get(java.util.Calendar.HOUR_OF_DAY))
     val date = remember(now) { SimpleDateFormat("EEEE · d בMMMM", Locale("he", "IL")).format(now) }
     val busy = state != VoiceState.IDLE
+    val wake = Assistant.get(androidx.compose.ui.platform.LocalContext.current).wakeStatus
     val title = when (state) {
-        VoiceState.IDLE -> "במה אפשר לעזור?"
+        VoiceState.IDLE -> if (wake.contains("ישן")) "אמור \"היי עוזי\" או לחץ על הכדור" else "במה אפשר לעזור?"
         VoiceState.LISTENING -> status.ifBlank { "מקשיב…" }
         VoiceState.THINKING -> status.ifBlank { "חושב…" }
         VoiceState.SPEAKING -> "מדבר…"
@@ -2995,6 +2996,11 @@ private fun DailyHelperSettings(prefs: Prefs) {
         fontSize = 13.sp, color = Color.LightGray,
     )
     SwitchRow("\"היי עוזי\" רק כשהטלפון בטעינה", onlyCharging) { onlyCharging = it; prefs.wakeOnlyCharging = it }
+    var wakeHome by remember { mutableStateOf(prefs.wakeDaily) }
+    val wakeCtx = androidx.compose.ui.platform.LocalContext.current
+    SwitchRow("🏠 \"היי עוזי\" גם במצב בית (כשעוזי פתוח על המסך)", wakeHome) {
+        wakeHome = it; prefs.wakeDaily = it; Assistant.get(wakeCtx).refreshHandsFree()
+    }
     var pauseAudio by remember { mutableStateOf(prefs.wakePauseAudio) }
     SwitchRow("לא להקשיב כשמתנגנת מוזיקה", pauseAudio) { pauseAudio = it; prefs.wakePauseAudio = it }
     Text(
