@@ -17,6 +17,13 @@ class LogicTest {
         assertFalse(Hub.isIdleNav("200 מ'", "פנה ימינה לרחוב הרצל"))
     }
 
+    @Test fun bugMarkParse() {
+        assertEquals("", BugMark.parse("תקלה"))
+        assertEquals("המוזיקה נעצרה", BugMark.parse("יש תקלה המוזיקה נעצרה"))
+        assertEquals("השיר נעצר", BugMark.parse("תקלה השיר נעצר"))
+        assertNull(BugMark.parse("מה התקלה הכי נפוצה"))
+    }
+
     @Test fun carVolumeLevel() {
         assertEquals(70, CarVolume.parseLevel("עוצמה 70"))
         assertEquals(70, CarVolume.parseLevel("ווליום 7"))

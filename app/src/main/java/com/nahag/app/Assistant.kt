@@ -629,7 +629,7 @@ class Assistant private constructor(private val app: Context) {
                             inCall() || (prefs.wakeOnlyCharging && !Power.charging(app)) ||
                                 (prefs.wakePauseAudio && audio.isMusicActive)
                         },
-                    ) { seg -> WakeWord.match(seg, strict = audio.isMusicActive)?.also { request = it } != null }.also { failures = 0 }
+                    ) { seg -> WakeWord.match(seg, strict = musicLikely())?.also { request = it } != null }.also { failures = 0 }
                 } catch (e: SpeechException) {
                     if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
                         wakeOnDevice = false
@@ -699,7 +699,7 @@ class Assistant private constructor(private val app: Context) {
             }
             quickEmpty = 0
             // כשמתנגן שמע – רק "היי עוזי" מלא, כדי לא להתעורר ממילים בשיר/בפודקאסט
-            val request = WakeWord.match(text, strict = audio.isMusicActive)
+            val request = WakeWord.match(text, strict = musicLikely())
             if (request == null) {
                 delay(100)
                 continue
@@ -730,7 +730,8 @@ class Assistant private constructor(private val app: Context) {
             try { audio.adjustStreamVolume(st, dir, 0) } catch (e: Exception) { }
         }
         if (on) {
-            if (!musicLikely()) {
+            // לא משתיקים מוזיקה כשיש ניווט – ההוראות הקוליות של Waze/מפות יוצאות באותו ערוץ
+            if (!musicLikely() && Live.nav == null) {
                 try {
                     audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
                     musicMuted = true

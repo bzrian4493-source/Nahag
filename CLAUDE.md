@@ -194,6 +194,10 @@
   → `applySoon`: `setStreamVolume` אחרי 2.5ש' ושוב אחרי 8ש' (רכבים מחזירים עוצמה משלהם), פעם לחיבור. ACL מגיע הרבה לפני A2DP – 9ש' לא הספיקו.
   גם `CarBluetoothReceiver` (goAsync+thread) מחכה עד 9ש' ל-A2DP. רמה `car_volume`
   (אחוזים, ברירת מחדל 60, `car_volume_on` כן). פקודות (לפני `musicControl`): "עוצמה 70", "ווליום 7", "תגביר ל-80 אחוז", "תשמור את העוצמה לרכב". הגדרות: כרטיס מוזיקה.
+- `BugMark.kt` – "עוזי, תקלה [מה קרה]" (ב-`LocalCommands.handle` מיד אחרי "עצור") → `DiagLog` "🚩 תקלה" + תמונת מצב (נהיגה/בית, state,
+  wakeStatus, מוזיקה/מושתק/עוצמה, A2DP, ניווט, audio mode). המשתמש שולח את היומן אחרי הנסיעה.
+- כפתורי מדיה ב-`DriveService`: MEDIA_PLAY (רכב שולח לבד בחיבור) → `Music.run(PLAY)`, MEDIA_PAUSE → מתעלמים, PLAY_PAUSE/HOOK/VOICE_ASSIST → עוזי.
+  `muteBeep` לא משתיק MUSIC כשיש `Live.nav` (ההוראות הקוליות של Waze).
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
 - `Assistant.respond()` – הניתוב: מובנה → AI. `respondInner` מסיר קודם "היי עוזי" (`WakeWord.match`) – גם בהקלדה; "היי עוזי" לבד → "כן, אדוני?" + ממשיך להקשיב. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).

@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import kotlinx.coroutines.launch
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -109,7 +110,19 @@ class DriveService : Service() {
                     ?: return super.onMediaButtonEvent(mediaButtonIntent)
                 if (ev.keyCode !in MEDIA_KEYS) return super.onMediaButtonEvent(mediaButtonIntent)
                 if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
-                    Assistant.get(this@DriveService).onMainButton()
+                    when (ev.keyCode) {
+                        // רכבים שולחים PLAY לבד בחיבור – זו בקשה למוזיקה, לא לעוזי
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                            DiagLog.log("🎛️ כפתור", "PLAY מהרכב → מוזיקה")
+                            val ctx = applicationContext
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                try { Music.run(ctx, Music.Action.PLAY) } catch (e: Exception) { }
+                            }
+                        }
+                        // PAUSE (רכב/שיחה) – לא להפעיל את עוזי
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> DiagLog.log("🎛️ כפתור", "PAUSE – התעלמתי")
+                        else -> Assistant.get(this@DriveService).onMainButton()
+                    }
                 }
                 return true
             }

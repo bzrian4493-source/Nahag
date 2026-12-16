@@ -80,6 +80,11 @@ class CommandsTest {
         assertEquals("סניף", PlaceAlerts.alerts(ctx).single().place)
     }
 
+    @Test fun bugMarkIsLocal() {
+        assertNotNull(ask("תקלה"))
+        assertNotNull(ask("תקלה המוזיקה נעצרה"))
+    }
+
     @Test fun volumeIsLocal() {
         assertNotNull(ask("עוצמה 70"))
         assertNotNull(ask("תשמור את העוצמה לרכב"))
