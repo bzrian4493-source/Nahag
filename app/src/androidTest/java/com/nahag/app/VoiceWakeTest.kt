@@ -128,7 +128,9 @@ class VoiceWakeTest {
                 // Android משתיק את המיקרופון → לא ממשיכים להעמיד פנים
                 mute = true
                 waitFor("זיהוי השתקה", 6) { VoiceWake.status.contains("השתיק") }
-                assertFalse(VoiceWake.recording)
+                waitFor("שחרור אחרי השתקה", 2) { !VoiceWake.recording }
+                mute = false
+                waitFor("התאוששות מהשתקה", 14) { VoiceWake.recording }
             }
         } finally {
             VoiceWake.testMic = null

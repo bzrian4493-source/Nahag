@@ -388,6 +388,11 @@ class VoiceWakeService : Service() {
                     releaseLock()
                     Power.addListening(this, SystemClock.elapsedRealtime() - t0)
                 }
+                if (silencedNow) { // המיקרופון כבר שוחרר; מנסים שוב אחרי 10 שניות
+                    silencedNow = false
+                    var left = 20
+                    while (alive && left-- > 0) SystemClock.sleep(500)
+                }
             }
         }
     }
@@ -464,11 +469,11 @@ class VoiceWakeService : Service() {
         if (!silencedLogged) DiagLog.log("🗣️ הקול שלי", "Android השתיק את המיקרופון")
         silencedLogged = true
         setStatus("⚠️ Android השתיק את המיקרופון – פתח את עוזי פעם אחת")
-        var left = 20
-        while (alive && left-- > 0) SystemClock.sleep(500)
+        silencedNow = true
     }
 
     private var silencedLogged = false
+    private var silencedNow = false
 
     private fun verifyMode(): String = if (Build.VERSION.SDK_INT >= 33) prefs.voiceWakeVerify else ""
 
