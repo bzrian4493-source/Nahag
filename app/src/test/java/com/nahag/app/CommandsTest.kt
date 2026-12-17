@@ -119,4 +119,30 @@ class CommandsTest {
     @Test fun freeQuestionsGoToAi() {
         for (s in listOf("מה הבירה של צרפת", "ספר לי בדיחה", "כמה זה 15 אחוז מ-200")) assertNull("צריך ללכת ל-AI: $s", ask(s))
     }
+
+    @Test fun stopWordsEndTheTurn() {
+        for (w in listOf("עצור", "תפסיק", "מספיק", "תעצור")) assertEquals(w, LocalCommands.Action.STOP, ask(w)!!.action)
+    }
+
+    @Test fun followUpDefaults() {
+        val p = Prefs(ctx)
+        assertEquals(7, p.followUpSeconds)
+        assertEquals(false, p.followUpDrive)
+        // מי שכבר כיוון שיחה רציפה בגרסה קודמת – נשאר לו, גם בנהיגה
+        ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit().putInt("follow_up_v2", 4).commit()
+        assertEquals(4, p.followUpSeconds)
+        assertEquals(true, p.followUpDrive)
+        p.followUpSeconds = 0
+        assertEquals(0, p.followUpSeconds)
+    }
+
+    /** החלון הצף נבנה ונפתח מ-ACTION_ASSIST בלי קריסה */
+    @Test fun assistWindowOpens() {
+        val i = android.content.Intent(android.content.Intent.ACTION_ASSIST).setPackage(ctx.packageName)
+        assertNotNull(ctx.packageManager.resolveActivity(i, 0))
+        val c = org.robolectric.Robolectric.buildActivity(AssistActivity::class.java, i).setup()
+        assertTrue(AssistActivity.visible)
+        c.pause().stop().destroy()
+        assertEquals(false, AssistActivity.visible)
+    }
 }

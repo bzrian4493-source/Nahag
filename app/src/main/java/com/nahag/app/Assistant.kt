@@ -18,6 +18,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,13 +117,16 @@ class Assistant private constructor(private val app: Context) {
             if (beep) beep()
             var text = firstText
             var followUp = false
+            var wasCut = false
+            endConversation = false
+            keepListening = false
             while (true) {
                 val said = text ?: run {
                     state = VoiceState.LISTENING
                     status = if (followUp) "ממשיך להקשיב… אפשר להמשיך לדבר" else ""
                     heard = ""
                     // אם לא מתחילים לדבר תוך 6 שניות – מפסיקים להקשיב
-                    val wait = if (keepListening) 12_000L else if (followUp) prefs.followUpSeconds * 1000L else 6_000L
+                    val wait = if (keepListening) 12_000L else if (followUp && !wasCut) followSeconds() * 1000L else 6_000L
                     speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait) { heard = it }
                         ?.takeIf { it.isNotBlank() }
                 }
@@ -137,19 +143,128 @@ class Assistant private constructor(private val app: Context) {
                 status = "חושב…"
                 endConversation = false
                 keepListening = false
-                val reply = respond(said) ?: break
+                val reply = respond(said)
+                if (reply == null) {
+                    endConversation = true
+                    break
+                }
                 answer = reply
                 addHistory(said, reply)
-                state = VoiceState.SPEAKING
-                speaker.speak(reply, prefs.speechRate)
+                // לפני ההקראה: גם הקול של עוזי עצמו נחשב isMusicActive
+                val music = audio.isMusicActive
+                val cut = speakReply(reply)
+                wasCut = cut != null
+                if (cut != null) {
+                    // קטעו את עוזי: הבקשה שנאמרה מעליו, ואם לא נשמעה בקשה – מקשיבים לה
+                    musicAfter = false
+                    text = cut.ifBlank { null }
+                    followUp = true
+                    continue
+                }
                 if (musicAfter) {
                     musicAfter = false
                     try { Music.run(app, Music.Action.PLAY) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
                 }
-                if (endConversation || (prefs.followUpSeconds <= 0 && !keepListening) || !hasMic()) break
+                if (endConversation || !hasMic()) break
+                // כשמתנגנת מוזיקה לא ממשיכים להקשיב – המילים של השיר היו הופכות לשאלה
+                if (!keepListening && (followSeconds() <= 0 || music || Live.track?.playing == true)) break
                 text = null
                 followUp = true
             }
+        }
+    }
+
+    /** שניות הקשבה אחרי תשובה במצב הנוכחי (0 = לא ממשיכים) */
+    private fun followSeconds(): Int = if (driveMode && !prefs.followUpDrive) 0 else prefs.followUpSeconds
+
+    /** השיחה הסתיימה ("תודה", "עצור", פקודה שבוצעה) – החלון הצף יכול להיסגר מהר */
+    val conversationEnded: Boolean get() = endConversation
+
+    /** מיקרופון בחלון הצף: באמצע תשובה – משתיק ומקשיב מיד */
+    fun interrupt() {
+        if (state == VoiceState.SPEAKING) startTurn() else onMainButton()
+    }
+
+    /** חלון חדש נפתח – בלי הטקסט של השיחה הקודמת */
+    fun clearTurn() {
+        heard = ""
+        answer = ""
+        error = null
+    }
+
+    /** החלון הצף נעלם (עברו לאפליקציה אחרת): לא ממשיכים להקשיב, אבל מסיימים תשובה שכבר התחילה */
+    fun onPanelHidden() {
+        if (driveMode) return
+        if (state == VoiceState.LISTENING) stopAll() else endConversation = true
+    }
+
+    private var bargeFailures = 0
+
+    /**
+     * מקריא תשובה ובמקביל מקשיב אם המשתמש מדבר מעליה (`BargeIn`).
+     * null = הוקרא עד הסוף; אחרת מה שהמשתמש אמר ("" = רק קטע). באישורים ("כן או לא?") לא משתמשים בזה.
+     */
+    private suspend fun speakReply(reply: String): String? = coroutineScope {
+        state = VoiceState.SPEAKING
+        val spoken = Speaker.forEar(Speaker.cleanForSpeech(reply))
+        // תשובה קצרה נגמרת לפני שהמיקרופון נפתח
+        if (!prefs.bargeIn || bargeFailures >= 3 || spoken.length < 40 || !hasMic() || inCall()) {
+            speaker.speak(reply, prefs.speechRate)
+            return@coroutineScope null
+        }
+        val strict = driveMode || audio.isMusicActive
+        var cut = false
+        fun check(p: String) {
+            if (!cut && BargeIn.isInterrupt(p, spoken, strict)) {
+                cut = true
+                speaker.stop()
+                state = VoiceState.LISTENING
+                DiagLog.log("✋ קטיעה", "\"${p.takeLast(40)}\"")
+            }
+            if (cut) heard = BargeIn.request(p, spoken)
+        }
+        muteTone(true)
+        try {
+            val ear = async {
+                var said: String? = null
+                var tries = 0
+                while (said == null && tries < 6) {
+                    tries++
+                    val r = try {
+                        speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 30_000) { check(it) }
+                    } catch (e: SpeechException) {
+                        if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) wakeOnDevice = false
+                        else {
+                            bargeFailures++
+                            DiagLog.log("✋ קטיעה", "שגיאה ${e.code}: ${e.message}")
+                            break
+                        }
+                        null
+                    }
+                    if (r != null) check(r)
+                    if (cut) said = r?.let { BargeIn.request(it, spoken) } ?: "" else delay(300)
+                }
+                said ?: ""
+            }
+            speaker.speak(reply, prefs.speechRate)
+            if (cut) {
+                ear.await()
+            } else {
+                ear.cancelAndJoin()
+                delay(200) // שהמזהה ישתחרר לפני ההקשבה הבאה
+                null
+            }
+        } finally {
+            muteTone(false)
+        }
+    }
+
+    /** בלי ביפ של הזיהוי באמצע ההקראה. לא נוגעים ב-STREAM_MUSIC – שם עוזי מדבר */
+    private fun muteTone(on: Boolean) {
+        if (!prefs.quietWake) return
+        val dir = if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
+        for (st in listOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)) {
+            try { audio.adjustStreamVolume(st, dir, 0) } catch (e: Exception) { }
         }
     }
 
@@ -400,9 +515,13 @@ class Assistant private constructor(private val app: Context) {
         oldTurn?.cancel()
         oldWake?.cancel()
         speaker.stop()
+        if (listen) AssistOverlay.onTurn(app)
         job = scope.launch {
             val me = coroutineContext[Job]
-            oldTurn?.join()
+            if (oldTurn != null) {
+                oldTurn.join()
+                if (listen) delay(200) // גם הסבב הקודם אולי הקשיב (קטיעה) – שהמזהה ישתחרר
+            }
             if (oldWake != null) {
                 oldWake.join()
                 delay(250) // שהמזהה הקודם ישתחרר

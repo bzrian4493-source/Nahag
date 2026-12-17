@@ -2199,6 +2199,31 @@ private fun SettingsSection(
     }
 }
 
+/** עוזי כעוזר הראשי של הטלפון (כפתור ההפעלה) + חלון צף */
+@Composable
+private fun AssistantSettings(prefs: Prefs) {
+    val context = LocalContext.current
+    var isDefault by remember { mutableStateOf(AssistActivity.isDefault(context)) }
+    LaunchedEffect(Unit) {
+        while (true) { // חוזרים ממסך הבחירה של אנדרואיד – הסטטוס מתעדכן לבד
+            kotlinx.coroutines.delay(1000)
+            isDefault = AssistActivity.isDefault(context)
+        }
+    }
+    Text("פתיחה מכפתור ההפעלה", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(
+        if (isDefault) "✅ עוזי הוא העוזר הראשי. לחיצה ארוכה על כפתור ההפעלה פותחת אותו מעל כל אפליקציה."
+        else "בחר את עוזי כאפליקציית העוזר הדיגיטלי, ולחיצה ארוכה על כפתור ההפעלה תפתח אותו מעל כל אפליקציה. " +
+            "הוא יחליף את Gemini בכפתור, ו-\"Hey Google\" עלול להפסיק לעבוד. אפשר להחזיר מאותו מסך.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    OutlinedButton(onClick = { AssistActivity.openChooser(context) }) {
+        Text(if (isDefault) "שנה עוזר ראשי" else "בחר את עוזי כעוזר הראשי")
+    }
+    var overlay by remember { mutableStateOf(prefs.assistOverlay) }
+    SwitchRow("חלון צף כשמדברים עם עוזי מעל אפליקציה אחרת", overlay) { overlay = it; prefs.assistOverlay = it }
+}
+
 /** ידיים חופשיות: רכב בבלוטוס, "היי עוזי", שיחה רציפה, כפתורים בהגה, כפתור ענק */
 @Composable
 private fun HandsFreeSettings(
@@ -2216,6 +2241,8 @@ private fun HandsFreeSettings(
     var giant by remember { mutableStateOf(prefs.giantButton) }
 
     Spacer(Modifier.height(8.dp))
+    AssistantSettings(prefs)
+    Spacer(Modifier.height(12.dp))
 
     Text("הרכב שלי (בלוטוס)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Text(
@@ -2282,8 +2309,17 @@ private fun HandsFreeSettings(
         steps = 11,
     )
     Text(
-        "כבוי (מומלץ) = אחרי כל תשובה עוזי חוזר לישון עד \"היי עוזי\". " +
-            "דלוק = ממשיך להקשיב כמה שניות לשאלה נוספת. אמור \"תודה\" או \"זהו\" כדי לסיים.",
+        "אחרי תשובה עוזי ממשיך להקשיב לשאלה נוספת, בלי \"היי עוזי\". אמור \"תודה\" או \"זהו\" כדי לסיים. " +
+            "כשמתנגנת מוזיקה הוא לא ממשיך להקשיב.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    var followDrive by remember { mutableStateOf(prefs.followUpDrive) }
+    if (sec > 0) SwitchRow("שיחה רציפה גם בנהיגה", followDrive) { followDrive = it; prefs.followUpDrive = it }
+    var barge by remember { mutableStateOf(prefs.bargeIn) }
+    SwitchRow("אפשר לקטוע את עוזי באמצע תשובה", barge) { barge = it; prefs.bargeIn = it }
+    Text(
+        "אמור \"עוזי\" או \"עצור\" מעל הדיבור שלו, או פשוט התחל לשאול. בנהיגה – רק \"עוזי\" או \"עצור\". " +
+            "אם הוא נקטע לבד – כבה כאן.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(12.dp))

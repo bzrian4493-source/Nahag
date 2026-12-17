@@ -138,4 +138,35 @@ class LogicTest {
         assertEquals(85.0, c.amount, 0.0); assertTrue(c.what.contains("מזומן"))
         assertNull(FamilyBudget.parseSpoken("הוצאתי הרבה כסף"))
     }
+
+    private val weather = "מחר בתל אביב יהיה חם, 27 מעלות, עם רוח קלה אחר הצהריים ובלי גשם"
+
+    @Test fun bargeInIgnoresOwnVoice() {
+        assertFalse(BargeIn.isInterrupt("מחר בתל אביב יהיה חם", weather, strict = false))
+        // הזיהוי טועה קצת בהד, והמספר נכתב במילים
+        assertFalse(BargeIn.isInterrupt("מחר תל אביב יהיה חם עשרים ושבע מעלות עם רוח קלה", weather, strict = false))
+        // מילה אחת-שתיים מוזרות = טעות זיהוי, לא קטיעה
+        assertFalse(BargeIn.isInterrupt("מחר בתל אביב יהיה שולחן", weather, strict = false))
+    }
+
+    @Test fun bargeInStopsAndKeepsRequest() {
+        assertTrue(BargeIn.isInterrupt("מחר בתל אביב עוזי", weather, strict = true))
+        assertEquals("כמה זמן הביתה", BargeIn.request("מחר בתל אביב עוזי כמה זמן הביתה", weather))
+        assertEquals("", BargeIn.request("מחר בתל אביב עוזי", weather))
+        assertEquals("עצור", BargeIn.request("מחר בתל תעצור אביב", weather))
+        assertEquals("עצור את המוזיקה", BargeIn.request("מחר עצור את המוזיקה", weather))
+        assertTrue(BargeIn.isInterrupt("יהיה חם תוסיף חלב לרשימה", weather, strict = false))
+        assertEquals("תוסיף חלב לרשימה", BargeIn.request("יהיה חם תוסיף חלב לרשימה", weather))
+        // בנהיגה / עם מוזיקה – נוסעים ורדיו לא קוטעים
+        assertFalse(BargeIn.isInterrupt("יהיה חם תוסיף חלב לרשימה", weather, strict = true))
+        // "עצור" שעוזי עצמו אומר לא קוטע
+        assertFalse(BargeIn.isInterrupt("אפשר להגיד עצור", "אפשר להגיד עצור בכל רגע", strict = true))
+    }
+
+    @Test fun assistOverlayOnlyOverOtherApps() {
+        assertTrue(AssistOverlay.shouldShow(enabled = true, canDraw = true, appOnScreen = false, panelOpen = false))
+        assertFalse(AssistOverlay.shouldShow(enabled = true, canDraw = true, appOnScreen = true, panelOpen = false))
+        assertFalse(AssistOverlay.shouldShow(enabled = true, canDraw = true, appOnScreen = false, panelOpen = true))
+        assertFalse(AssistOverlay.shouldShow(enabled = true, canDraw = false, appOnScreen = false, panelOpen = false))
+    }
 }

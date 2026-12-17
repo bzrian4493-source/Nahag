@@ -49,10 +49,25 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_WAKE, true)
         set(v) = sp.edit().putBoolean(KEY_WAKE, v).apply()
 
-    /** שיחה רציפה: כמה שניות להקשיב שוב אחרי תשובה (0 = כבוי, ברירת מחדל) */
+    /** שיחה רציפה: כמה שניות להקשיב שוב אחרי תשובה (0 = כבוי). ברירת מחדל 7, כמו עוזר קולי רגיל */
     var followUpSeconds: Int
-        get() = sp.getInt(KEY_FOLLOW, 0)
+        get() = sp.getInt(KEY_FOLLOW, sp.getInt(KEY_FOLLOW_OLD, 0).takeIf { it > 0 } ?: 7)
         set(v) = sp.edit().putInt(KEY_FOLLOW, v).apply()
+
+    /** שיחה רציפה גם בנהיגה – ברירת מחדל כבוי (רדיו ונוסעים נשמעים כמו שאלה), אלא אם כבר הופעלה בגרסה קודמת */
+    var followUpDrive: Boolean
+        get() = sp.getBoolean("follow_up_drive", sp.getInt(KEY_FOLLOW_OLD, 0) > 0)
+        set(v) = sp.edit().putBoolean("follow_up_drive", v).apply()
+
+    /** אפשר לקטוע את עוזי בקול באמצע תשובה (BargeIn) */
+    var bargeIn: Boolean
+        get() = sp.getBoolean("barge_in", true)
+        set(v) = sp.edit().putBoolean("barge_in", v).apply()
+
+    /** חלון עוזי צף מעל אפליקציה אחרת בזמן שיחה (AssistOverlay) */
+    var assistOverlay: Boolean
+        get() = sp.getBoolean("assist_overlay", true)
+        set(v) = sp.edit().putBoolean("assist_overlay", v).apply()
 
     /** כפתור Play/Pause בהגה מפעיל את עוזי (במצב נהיגה, כשלא מתנגנת מוזיקה) */
     var mediaButton: Boolean
@@ -206,7 +221,8 @@ class Prefs(context: Context) {
         private const val KEY_AI = "ai_enabled"
         private const val KEY_CARS = "car_devices"
         private const val KEY_WAKE = "wake_word"
-        private const val KEY_FOLLOW = "follow_up_v2" // v2: ברירת מחדל כבוי – אחרי תשובה חוזר לישון
+        private const val KEY_FOLLOW = "follow_up_v3" // v3: ברירת מחדל דלוק (המשתמש ביקש שיחה כמו Gemini)
+        private const val KEY_FOLLOW_OLD = "follow_up_v2"
         private const val KEY_MEDIA = "media_button"
         private const val KEY_GIANT = "giant_button"
         private const val KEY_MUSIC_APP = "music_app"

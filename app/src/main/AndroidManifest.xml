@@ -111,6 +111,21 @@
             </intent-filter>
         </activity>
 
+        <!-- חלון עוזר צף: לחיצה ארוכה על כפתור ההפעלה, כשעוזי נבחר כעוזר הדיגיטלי הראשי -->
+        <activity
+            android:name=".AssistActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.nahag.app.assist"
+            android:theme="@style/Theme.Uzi.Assist">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".DriveService"
             android:exported="false"

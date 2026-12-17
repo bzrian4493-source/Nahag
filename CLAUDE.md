@@ -198,6 +198,13 @@
   wakeStatus, מוזיקה/מושתק/עוצמה, A2DP, ניווט, audio mode). המשתמש שולח את היומן אחרי הנסיעה.
 - כפתורי מדיה ב-`DriveService`: MEDIA_PLAY (רכב שולח לבד בחיבור) → `Music.run(PLAY)`, MEDIA_PAUSE → מתעלמים, PLAY_PAUSE/HOOK/VOICE_ASSIST → עוזי.
   `muteBeep` לא משתיק MUSIC כשיש `Live.nav` (ההוראות הקוליות של Waze).
+- `AssistPanel.kt` – **עוזי כמו עוזר קולי של טלפון:** `AssistPanel` (Views, לא Compose; מתעדכן כל 100ms מ-`Assistant`) בשני מקומות:
+  `AssistActivity` = `ACTION_ASSIST` (לחיצה ארוכה על כפתור ההפעלה כשעוזי הוא העוזר הדיגיטלי; Activity שקוף, לא מעל מסך נעילה, נסגר לבד),
+  `AssistOverlay` = אותו חלון מעל אפליקציה אחרת בתחילת סבב עם הקשבה (`launchTurn(listen)`; `assist_overlay`, צריך הצגה מעל אפליקציות).
+  **בכוונה בלי VoiceInteractionService:** הוא מחייב RecognitionService משלנו, שהופך לזיהוי הדיבור ברירת המחדל של כל הטלפון ושובר הכתבה באפליקציות אחרות.
+- `BargeIn.kt` – קטיעה באמצע תשובה (`Assistant.speakReply`, `barge_in`): מקשיב בזמן ההקראה ומסנן את ההד של עוזי לפי מילות התשובה.
+  "עוזי"/"עצור"/"רגע" או 3 מילים חדשות ברצף; בנהיגה/מוזיקה (`strict`) רק מילות קטיעה. 3 שגיאות זיהוי → נכבה עד הפעלה מחדש. לא פעיל באישורי "כן או לא?".
+  **לא נבדק על מכשיר** – תלוי בעוצמת ההד; ביומן "✋ קטיעה".
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
 - `Assistant.respond()` – הניתוב: מובנה → AI. `respondInner` מסיר קודם "היי עוזי" (`WakeWord.match`) – גם בהקלדה; "היי עוזי" לבד → "כן, אדוני?" + ממשיך להקשיב. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).
@@ -211,7 +218,7 @@
   `report()` – גרסה, מכשיר, הרשאות, GPS/מיקום אחרון (בלי קואורדינטות). **פרטיות:** `redact` מסתיר מספרים של 7+ ספרות (טלפונים), שאלה/תשובה עד 40 תווים, הגעה = רק שם המקום. הגדרות ← `DiagSettings`: שתף / העתק / נקה. המשתמש שולח את זה במקום צילומי מסך.
 - `Prefs.kt` – SharedPreferences `nahag`: `provider` (gemini/claude), `gemini_key`, `gemini_model`,
   `api_key`+`model` (Claude), `ai_enabled`, `speech_rate`, `car_devices` (כתובות בלוטוס), `wake_word`,
-  `follow_up_v2` (שיחה רציפה, ברירת מחדל 0 = כבוי), `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`, `nav_provider`, `nav_overlay`.
+  `follow_up_v3` (שיחה רציפה, ברירת מחדל 7 שניות; לא כשמתנגנת מוזיקה) + `follow_up_drive` (בנהיגה, ברירת מחדל כבוי), `barge_in`, `assist_overlay`, `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`, `nav_provider`, `nav_overlay`.
 
 ## כללים קבועים
 - **Compose: אין `return` מוקדם בפונקציות @Composable גדולות** (גרם ל-VerifyError שקרס בפתיחה, build-52). במקום זה: עטיפה קטנה

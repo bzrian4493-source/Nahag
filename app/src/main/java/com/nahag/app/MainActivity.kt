@@ -451,7 +451,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         // במצב נהיגה עוזי ממשיך לעבוד ברקע
-        if (!assistant.driveMode && !isChangingConfigurations) assistant.stopAll()
+        if (!assistant.driveMode && !isChangingConfigurations && !AssistActivity.visible) assistant.stopAll()
         Glasses.stop(this)
         super.onDestroy()
     }

@@ -46,7 +46,7 @@ object LocalCommands {
         val t = normalize(raw)
         if (t.isEmpty()) return null
 
-        if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ")) return Result("", Action.STOP)
+        if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ", "תפסיק", "מספיק", "תעצור")) return Result("", Action.STOP)
 
         // "עוזי, תקלה [מה קרה]" – מסמן ביומן את הרגע + תמונת מצב
         BugMark.parse(t)?.let { return Result(BugMark.mark(context, it)) }
