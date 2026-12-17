@@ -117,6 +117,9 @@ object DiagLog {
             appendLine("מיקרופון ${yn(granted(ctx, Manifest.permission.RECORD_AUDIO))} · התראות ${yn(Hub.hasAccess(ctx))} · " +
                 "אנשי קשר ${yn(WhatsApp.hasContacts(ctx))} · יומן שיחות ${yn(CallsLog.hasAccess(ctx))} · יומן ${yn(Agenda.hasCalendar(ctx))}")
             appendLine("שליחה אוטומטית ${yn(WhatsApp.autoSendOn(ctx))} · חיסכון סוללה כבוי ${yn(battery)} · זיהוי על המכשיר ${yn(onDevice)}")
+            appendLine("עוזר ראשי: ${if (UziInteractionService.isActive(ctx)) "עוזי (מחובר)" else if (AssistActivity.isDefault(ctx)) "עוזי (לא מחובר במלואו)" else "אחר"} · " +
+                "הקול שלי: ${if (VoiceWake.running) "פעיל, מצב ${p.voiceWakeMode}, אימות ${p.voiceWakeVerify.ifEmpty { "אין" }}" else "כבוי"} · " +
+                "הקשבה היום ${Power.listeningMinutesToday(ctx)} דק'")
             appendLine("מיקום: מדויק ${yn(granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION))} · GPS בטלפון ${yn(gpsOn)} · " +
                 "רשת ${yn(netOn)} · מיקום אחרון לפני $locAge")
             appendLine("(עוזי לא מדליק GPS – רק קורא את המיקום האחרון שהטלפון כבר יודע)")

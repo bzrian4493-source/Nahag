@@ -33,6 +33,7 @@ object HebrewSpeech {
     /** כל שירותי זיהוי הדיבור שמותקנים בטלפון (חבילה, שם מחלקה). */
     fun allServices(ctx: Context): List<ComponentName> = try {
         ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .filter { it.serviceInfo.packageName != ctx.packageName } // UziRecognitionService – לא זיהוי אמיתי
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
     } catch (e: RuntimeException) {
         emptyList()

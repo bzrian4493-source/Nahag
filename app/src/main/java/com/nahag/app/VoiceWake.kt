@@ -89,7 +89,7 @@ object VoiceWake {
         sync(c)
     }
 
-    /** מפעיל/מכבה לפי ההגדרות. לקרוא רק כשעוזי על המסך – אנדרואיד חוסם מיקרופון שמתחיל מהרקע */
+    /** מפעיל/מכבה לפי ההגדרות. לקרוא רק כשעוזי על המסך או מ-UziInteractionService – אחרת אנדרואיד חוסם את המיקרופון */
     fun sync(c: Context) {
         val app = c.applicationContext
         val want = supported() && Prefs(app).voiceWake && enrolled(app) && Assistant.get(app).hasMic() && !DiagLog.safeMode(app)
@@ -108,9 +108,13 @@ object VoiceWake {
         while (recording && left-- > 0) delay(30)
     }
 
+    /** בדיקות בלבד (אמולטור בלי מיקרופון): מקור שמע חלופי */
+    internal var testMic: (() -> Mic?)? = null
+
     /** פתיחת מיקרופון 16kHz, או null */
     @SuppressLint("MissingPermission") // הקורא בודק hasMic
-    internal fun openMic(): AudioRecord? {
+    internal fun openMic(): Mic? {
+        testMic?.let { return it() }
         val min = AudioRecord.getMinBufferSize(Kws.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return null
         return try {
@@ -121,15 +125,10 @@ object VoiceWake {
             if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return null }
             r.startRecording()
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return null }
-            r
+            Mic(r)
         } catch (e: Exception) {
             null
         }
-    }
-
-    internal fun close(r: AudioRecord) {
-        try { r.stop() } catch (e: Exception) { }
-        r.release()
     }
 
     /** הקלטה אחת לרישום. חוסם – לקרוא מ-thread רקע */
@@ -145,8 +144,35 @@ object VoiceWake {
             }
             return out
         } finally {
-            close(r)
+            r.close()
         }
+    }
+}
+
+/** המיקרופון שלנו. open – כדי שבדיקה תוכל להזין הקלטה */
+internal open class Mic(private val r: AudioRecord?) {
+    open fun read(x: ShortArray, at: Int, n: Int): Int = r?.read(x, at, n) ?: -1
+    val sessionId: Int? get() = r?.audioSessionId
+    /** Android נותן לנו שקט במקום קול (אפליקציה אחרת קיבלה עדיפות, או שהשירות נחשב רקע) */
+    open val silenced: Boolean
+        get() = Build.VERSION.SDK_INT >= 29 && r?.activeRecordingConfiguration?.isClientSilenced == true
+    open fun close() {
+        try { r?.stop() } catch (e: Exception) { }
+        r?.release()
+    }
+}
+
+/** "איזון חכם": מתי שווה להחזיק מיקרופון פתוח. לוגיקה טהורה (לבדיקות) */
+object WakePolicy {
+    const val OPEN_ONLY = 0
+    const val BALANCED = 1
+    const val ALWAYS = 2
+
+    fun allow(mode: Int, screenOn: Boolean, locked: Boolean, charging: Boolean, driving: Boolean): Boolean = when {
+        driving -> true
+        mode == OPEN_ONLY -> screenOn && !locked
+        mode == ALWAYS -> true
+        else -> screenOn || charging
     }
 }
 
@@ -284,24 +310,24 @@ class VoiceWakeService : Service() {
     }
 
     /** למה לא להקשיב עכשיו, או null */
-    private fun pausedBy(own: AudioRecord?): String? {
+    private fun pausedBy(own: Mic?): String? {
         val a = Assistant.get(this)
         if (a.busy) return "" // סבב שיחה
-        if (a.driveMode) return "🚗 במצב נהיגה – \"היי עוזי\" הרגיל פעיל"
+        if (a.driveMode && !a.driveByVoice) return "🚗 במצב נהיגה – \"היי עוזי\" הרגיל פעיל"
         if (!a.hasMic()) return "⚠️ אין הרשאת מיקרופון"
         if (audio.mode != AudioManager.MODE_NORMAL) return "📞 בשיחה – מושהה"
-        if (!prefs.voiceWakeScreenOff) {
-            val pm = getSystemService(PowerManager::class.java)
-            val km = getSystemService(KeyguardManager::class.java)
-            if (pm?.isInteractive == false || km?.isKeyguardLocked == true) return "🔒 מושהה כשהטלפון נעול"
-        }
         val charging = Power.charging(this)
+        val screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (!WakePolicy.allow(prefs.voiceWakeMode, screenOn, locked, charging, a.driveMode)) {
+            return if (prefs.voiceWakeMode == WakePolicy.OPEN_ONLY) "🔒 מושהה כשהטלפון נעול" else "🌙 מושהה – מסך כבוי בלי טעינה"
+        }
         if (prefs.wakeOnlyCharging && !charging) return "🔋 פעיל רק בטעינה"
         if (!charging && Power.level(this) in 0..15) return "🔋 סוללה חלשה – מושהה"
         if (prefs.wakePauseAudio && audio.isMusicActive) return "🎵 מתנגן שמע – מושהה"
         // אפליקציה אחרת מקליטה (הודעה קולית, וידאו) – מפנים לה את המיקרופון. 1999 = HOTWORD של המערכת
         val other = audio.activeRecordingConfigurations.any {
-            it.clientAudioSource != 1999 && it.clientAudioSessionId != own?.audioSessionId
+            it.clientAudioSource != 1999 && it.clientAudioSessionId != own?.sessionId
         }
         if (other) return "🎙️ אפליקציה אחרת מקליטה – מושהה"
         return null
@@ -357,7 +383,7 @@ class VoiceWakeService : Service() {
                     DiagLog.error("הקול שלי", e)
                     SystemClock.sleep(2000)
                 } finally {
-                    VoiceWake.close(mic)
+                    mic.close()
                     VoiceWake.recording = false
                     releaseLock()
                     Power.addListening(this, SystemClock.elapsedRealtime() - t0)
@@ -366,27 +392,35 @@ class VoiceWakeService : Service() {
         }
     }
 
-    /** רק אם ביקשו גם כשהמסך כבוי – אחרת המעבד נרדם באמצע */
+    /** המסך יכול לכבות באמצע (בטעינה / "תמיד") – שהמעבד לא יירדם. משתחרר עם המיקרופון */
     private fun updateLock() {
-        if (!prefs.voiceWakeScreenOff) return
+        if (prefs.voiceWakeMode == WakePolicy.OPEN_ONLY && !Assistant.get(this).driveMode) return
         wakeLock = getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "uzi:voicewake")
             ?.apply { acquire(60 * 60_000L) }
     }
 
     /** מקשיב עד שצריך לעצור או עד שהתעוררנו. חוזר אחרי שעה לכל היותר (ה-WakeLock מתחדש) */
-    private fun listen(mic: AudioRecord, model: KwsModel, templates: List<List<FloatArray>>) {
+    private fun listen(mic: Mic, model: KwsModel, templates: List<List<FloatArray>>) {
         val stream = KwsStream(model)
         val block = ShortArray(Kws.BLOCK)
         val ring = ArrayDeque<ShortArray>() // 2 שניות אחרונות, בזיכרון בלבד
         var n = 0
         var cooldown = 0
+        var silent = 0
         val until = SystemClock.elapsedRealtime() + 55 * 60_000L
         while (alive && SystemClock.elapsedRealtime() < until) {
             if (!readBlock(mic, block)) return
             n++
             if (Assistant.get(this).busy) return
-            if (n % 8 == 0 && pausedBy(mic) != null) return
+            if (n % 8 == 0) {
+                if (pausedBy(mic) != null) return
+                silent = if (mic.silenced) silent + 1 else 0
+                if (silent >= 4) { // 2.5 שניות
+                    onSilenced()
+                    return
+                }
+            }
             ring.addLast(block.copyOf())
             while (ring.size > 25) ring.removeFirst()
             val got = stream.push(block)
@@ -397,23 +431,48 @@ class VoiceWakeService : Service() {
             if (score >= Kws.threshold(prefs.voiceWakeSensitivity, verified = mode.isNotEmpty())) continue
             if (mode.isEmpty()) {
                 event("✅ זוהה", score)
-                main.post { if (alive) Assistant.get(this).startTurn(beep = true) }
+                wakeNow()
+                return
+            }
+            val ok = verify(mic, ring, mode)
+            if (ok == true) {
+                event("✅ זוהה", score)
                 waitForTurn()
                 return
             }
-            if (verify(mic, ring, mode, score)) {
-                waitForTurn()
+            if (Assistant.get(this).busy) return
+            // האימות לא עבד (למשל בלי רשת): דמיון גבוה מספיק גם לבדו
+            if (ok == null && score < Kws.threshold(prefs.voiceWakeSensitivity, verified = false)) {
+                event("✅ זוהה בלי אימות", score)
+                wakeNow()
                 return
             }
+            event(if (ok == null) "⚠️ האימות לא זמין" else "🚫 סונן – לא \"היי עוזי\"", score)
             stream.reset()
             ring.clear()
             cooldown = 6
         }
     }
 
+    private fun wakeNow() {
+        main.post { if (alive) Assistant.get(this).wake("") }
+        waitForTurn()
+    }
+
+    /** בלי זה עוזי היה "מקשיב" לשקט. קורה כש-Android מחשיב את השירות כרקע – פתיחה של עוזי מתקנת */
+    private fun onSilenced() {
+        if (!silencedLogged) DiagLog.log("🗣️ הקול שלי", "Android השתיק את המיקרופון")
+        silencedLogged = true
+        setStatus("⚠️ Android השתיק את המיקרופון – פתח את עוזי פעם אחת")
+        var left = 20
+        while (alive && left-- > 0) SystemClock.sleep(500)
+    }
+
+    private var silencedLogged = false
+
     private fun verifyMode(): String = if (Build.VERSION.SDK_INT >= 33) prefs.voiceWakeVerify else ""
 
-    private fun readBlock(mic: AudioRecord, block: ShortArray): Boolean {
+    private fun readBlock(mic: Mic, block: ShortArray): Boolean {
         var at = 0
         while (at < block.size) {
             val k = mic.read(block, at, block.size - at)
@@ -435,12 +494,12 @@ class VoiceWakeService : Service() {
         main.post { VoiceWake.last = "$what, דמיון $pct%" }
     }
 
-    /** true = עוזי התעורר */
-    private fun verify(mic: AudioRecord, ring: ArrayDeque<ShortArray>, mode: String, score: Double): Boolean {
+    /** true = עוזי התעורר, false = לא "עוזי", null = האימות לא עבד */
+    private fun verify(mic: Mic, ring: ArrayDeque<ShortArray>, mode: String): Boolean? {
         val pipe = AudioPipe()
         ring.forEach { pipe.put(it) }
         val done = CountDownLatch(1)
-        val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+        val ok = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
         val onlyName = java.util.concurrent.atomic.AtomicBoolean(false) // נשמע רק "היי עוזי", בלי בקשה
         main.post {
             Assistant.get(this).verifyWake(
@@ -469,7 +528,6 @@ class VoiceWakeService : Service() {
         } finally {
             pipe.release()
         }
-        event(if (ok.get()) "✅ זוהה" else "🚫 סונן – לא \"היי עוזי\"", score)
         return ok.get()
     }
 
@@ -520,6 +578,7 @@ class VoiceWakeService : Service() {
         /** אחרי הדלקת הטלפון אנדרואיד לא מרשה לפתוח מיקרופון לבד – לחיצה אחת על ההתראה */
         fun remindAfterBoot(c: Context) {
             if (!VoiceWake.supported() || !Prefs(c).voiceWake || !VoiceWake.enrolled(c)) return
+            if (VoiceWake.running || UziInteractionService.isActive(c)) return // עוזר ראשי – חוזר לבד
             channels(c)
             val pi = PendingIntent.getActivity(
                 c, 22, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

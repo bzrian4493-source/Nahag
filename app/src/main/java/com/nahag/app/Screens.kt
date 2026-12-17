@@ -2209,17 +2209,22 @@ private fun SettingsSection(
 private fun AssistantSettings(prefs: Prefs) {
     val context = LocalContext.current
     var isDefault by remember { mutableStateOf(AssistActivity.isDefault(context)) }
+    var active by remember { mutableStateOf(UziInteractionService.isActive(context)) }
     LaunchedEffect(Unit) {
         while (true) { // חוזרים ממסך הבחירה של אנדרואיד – הסטטוס מתעדכן לבד
             kotlinx.coroutines.delay(1000)
             isDefault = AssistActivity.isDefault(context)
+            active = UziInteractionService.isActive(context)
         }
     }
-    Text("פתיחה מכפתור ההפעלה", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text("העוזר הראשי: עוזי או Gemini", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Text(
-        if (isDefault) "✅ עוזי הוא העוזר הראשי. לחיצה ארוכה על כפתור ההפעלה פותחת אותו מעל כל אפליקציה."
+        if (active) "✅ עוזי הוא העוזר הראשי. לחיצה ארוכה על כפתור ההפעלה פותחת אותו, גם במסך נעול. " +
+            "כדי לחזור ל־Gemini: לחץ למטה ובחר Google."
+        else if (isDefault) "⚠️ עוזי נבחר, אבל Android עוד לא חיבר אותו במלואו. הפעל מחדש את הטלפון, או בחר Google ואז שוב עוזי."
         else "בחר את עוזי כאפליקציית העוזר הדיגיטלי, ולחיצה ארוכה על כפתור ההפעלה תפתח אותו מעל כל אפליקציה. " +
-            "הוא יחליף את Gemini בכפתור, ו-\"Hey Google\" עלול להפסיק לעבוד. אפשר להחזיר מאותו מסך.",
+            "הוא יחליף את Gemini בכפתור, ו-\"Hey Google\" עלול להפסיק לעבוד. אפשר להחזיר מאותו מסך. " +
+            "גם כש־Gemini העוזר הראשי, \"היי עוזי\", הווידג'ט, הקיצורים ומצב נהיגה ממשיכים לעבוד.",
         fontSize = 14.sp, color = Color.LightGray,
     )
     OutlinedButton(onClick = { AssistActivity.openChooser(context) }) {

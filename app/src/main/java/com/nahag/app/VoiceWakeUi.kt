@@ -54,7 +54,7 @@ internal fun VoiceWakeSettings(prefs: Prefs, onRequestOverlay: () -> Unit) {
     Spacer(Modifier.height(8.dp))
     Text(
         "ניסיוני. כשהוא פעיל תופיע נקודה ירוקה של מיקרופון, והסוללה תתרוקן מהר יותר. " +
-            "במצב נהיגה נשאר \"היי עוזי\" הרגיל.",
+            "כשעוזי הוא העוזר הראשי של הטלפון, ההאזנה חוזרת לבד אחרי הדלקה. אחרת צריך לפתוח את עוזי פעם אחת.",
         fontSize = 13.sp, color = Color.LightGray,
     )
 }
@@ -64,7 +64,9 @@ private fun VoiceWakeControls(prefs: Prefs, onRequestOverlay: () -> Unit, onAgai
     val c = LocalContext.current
     var on by remember { mutableStateOf(prefs.voiceWake) }
     var sens by remember { mutableStateOf(prefs.voiceWakeSensitivity) }
-    var off by remember { mutableStateOf(prefs.voiceWakeScreenOff) }
+    var mode by remember { mutableStateOf(prefs.voiceWakeMode) }
+    var full by remember { mutableStateOf(prefs.lockedFull) }
+    var drive by remember { mutableStateOf(prefs.voiceWakeDrive) }
     SwitchRow("להקשיב ל\"היי עוזי\" בקול שלי", on) { on = it; prefs.voiceWake = it; VoiceWake.sync(c) }
     if (on) {
         if (VoiceWake.status.isNotEmpty()) Text(VoiceWake.status, fontSize = 15.sp)
@@ -80,11 +82,24 @@ private fun VoiceWakeControls(prefs: Prefs, onRequestOverlay: () -> Unit, onAgai
         Choice(t, sens == v) { sens = v; prefs.voiceWakeSensitivity = v }
     }
     Spacer(Modifier.height(8.dp))
-    SwitchRow("גם כשהמסך כבוי או נעול", off) { off = it; prefs.voiceWakeScreenOff = it }
+    Text("מתי להקשיב", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    listOf(
+        WakePolicy.BALANCED to "מאוזן – כשהמסך דלוק, ובטעינה גם כשהוא כבוי",
+        WakePolicy.OPEN_ONLY to "חסכוני – רק כשהטלפון פתוח",
+        WakePolicy.ALWAYS to "תמיד – גם במסך כבוי בלי טעינה (הרבה יותר סוללה)",
+    ).forEach { (v, t) -> Choice(t, mode == v) { mode = v; prefs.voiceWakeMode = v } }
+    Text("תמיד נעצר ב־15% סוללה, בשיחה, וכשאפליקציה אחרת מקליטה.", fontSize = 13.sp, color = Color.LightGray)
+    Spacer(Modifier.height(8.dp))
+    SwitchRow("לענות על הכול גם כשהטלפון נעול", full) { full = it; prefs.lockedFull = it }
     Text(
-        "צורך הרבה יותר סוללה. וכשהטלפון נעול, מי שיצליח להעיר את עוזי יוכל לשמוע ממנו הודעות.",
+        "כבוי: במסך נעול רק שעה, מוזיקה, פנס, טיימר ומזג אוויר. דלוק: מי שיעיר את עוזי יוכל לשמוע גם הודעות.",
         fontSize = 13.sp, color = Color.LightGray,
     )
+    SwitchRow("גם בנהיגה, במקום הזיהוי הרגיל", drive) {
+        drive = it; prefs.voiceWakeDrive = it; Assistant.get(c).refreshHandsFree()
+    }
+    Text("כבוי: בנהיגה הוא נכנס רק כגיבוי, אם הזיהוי הרגיל נכשל. ברעש של רכב הוא מדייק פחות.", fontSize = 13.sp, color = Color.LightGray)
+    Spacer(Modifier.height(8.dp))
     Text(
         if (prefs.voiceWakeVerify.isEmpty()) "ℹ️ בטלפון הזה אין אימות נוסף, ולכן עוזי מחמיר יותר. אפשר לומר \"היי עוזי\", לחכות לצליל ואז לדבר."
         else "✅ כל התעוררות מאומתת בזיהוי הדיבור. אפשר לומר ברצף: \"היי עוזי, מה השעה\".",

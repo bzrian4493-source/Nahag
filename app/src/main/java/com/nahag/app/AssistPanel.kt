@@ -149,7 +149,7 @@ class AssistPanel(private val c: Context, maxAnswerDp: Int, onClose: () -> Unit,
 
 /**
  * נפתח בלחיצה ארוכה על כפתור ההפעלה / החלקה מהפינה, כשעוזי מוגדר כעוזר הראשי (ACTION_ASSIST).
- * שקוף – האפליקציה שמתחת נשארת גלויה. לא מוצג מעל מסך נעילה (הודעות ופניות הן פרטיות).
+ * שקוף – האפליקציה שמתחת נשארת גלויה. מוצג גם מעל מסך נעילה, אבל שם עונים רק על דברים לא פרטיים (LockGuard).
  */
 class AssistActivity : ComponentActivity() {
     private lateinit var assistant: Assistant
@@ -157,6 +157,7 @@ class AssistActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var idleSince = 0L
     private var asking = false
+    private var attachedAt = 0L
 
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         asking = false
@@ -167,6 +168,10 @@ class AssistActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         assistant = Assistant.get(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         panel = AssistPanel(this, maxAnswerDp = 320, onClose = ::close, onOpenApp = {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finishAndRemoveTask()
@@ -180,18 +185,23 @@ class AssistActivity : ComponentActivity() {
             ).apply { setMargins(m, m, m, m) },
         )
         setContentView(root)
-        if (savedInstanceState == null) begin()
+        if (savedInstanceState == null) begin(intent)
     }
 
     /** לחיצה נוספת על כפתור ההפעלה כשהחלון פתוח – שאלה חדשה */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        begin()
+        begin(intent)
     }
 
-    private fun begin() {
-        DiagLog.log("🪟 עוזר", "נפתח מכפתור ההפעלה")
+    private fun begin(intent: Intent?) {
         idleSince = 0L
+        attachedAt = 0L
+        if (intent?.getBooleanExtra(EXTRA_ATTACH, false) == true) { // "היי עוזי" כבר התחיל סבב – רק מציגים אותו
+            attachedAt = SystemClock.elapsedRealtime()
+            return
+        }
+        DiagLog.log("🪟 עוזר", "נפתח מכפתור ההפעלה")
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             assistant.clearTurn()
             assistant.startTurn()
@@ -213,7 +223,9 @@ class AssistActivity : ComponentActivity() {
         visible = false
         panel.stop()
         handler.removeCallbacks(idleCheck)
-        if (!asking && !isChangingConfigurations && !isFinishing) {
+        // הדלקת מסך נעול: המערכת עוצרת ומפעילה את החלון פעם אחת – לא לסגור
+        val lighting = attachedAt != 0L && SystemClock.elapsedRealtime() - attachedAt < 2_500
+        if (!asking && !isChangingConfigurations && !isFinishing && !lighting) {
             // עברו לאפליקציה אחרת (למשל עוזי פתח Waze): לסיים את המשפט, בלי להמשיך להקשיב
             assistant.onPanelHidden()
             finishAndRemoveTask()
@@ -243,6 +255,26 @@ class AssistActivity : ComponentActivity() {
     companion object {
         @Volatile var visible = false
             private set
+
+        private const val EXTRA_ATTACH = "attach"
+
+        /** attach = סבב כבר רץ, רק להציג */
+        fun open(c: Context, attach: Boolean = false) {
+            try {
+                c.startActivity(
+                    Intent(c, AssistActivity::class.java).putExtra(EXTRA_ATTACH, attach).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                DiagLog.error("חלון עוזר", e)
+            }
+        }
+
+        /** המסך כבוי או נעול (שם החלון הצף לא נראה), ומותר לנו לפתוח חלון מהרקע */
+        fun needsLockScreenWindow(c: Context): Boolean {
+            val off = c.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+            val locked = c.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+            return (off || locked) && !NavOverlay.appVisible && (UziInteractionService.isActive(c) || Settings.canDrawOverlays(c))
+        }
 
         /** האם עוזי הוא העוזר הראשי של הטלפון */
         fun isDefault(c: Context): Boolean {

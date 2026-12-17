@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- לחיצה ארוכה על הסמל של עוזי. אפשר לגרור כל קיצור למסך הבית -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="talk"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_talk">
+        <intent
+            android:action="com.nahag.app.WIDGET_LISTEN"
+            android:targetClass="com.nahag.app.MainActivity"
+            android:targetPackage="com.nahag.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="drive"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_drive">
+        <intent
+            android:action="com.nahag.app.TILE_DRIVE"
+            android:targetClass="com.nahag.app.MainActivity"
+            android:targetPackage="com.nahag.app" />
+    </shortcut>
+</shortcuts>

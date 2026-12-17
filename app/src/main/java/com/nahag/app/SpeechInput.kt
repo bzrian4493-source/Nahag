@@ -28,7 +28,8 @@ class SpeechInput(private val context: Context) {
         private set
     private val main = Handler(Looper.getMainLooper())
 
-    fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+    fun isAvailable(): Boolean =
+        SpeechRecognizer.isRecognitionAvailable(context) && HebrewSpeech.allServices(context).isNotEmpty()
 
     /**
      * מחזיר את הטקסט שנאמר, או null אם לא נשמע כלום. זורק SpeechException בשגיאה אמיתית.

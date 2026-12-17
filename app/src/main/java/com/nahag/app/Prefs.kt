@@ -128,10 +128,20 @@ class Prefs(context: Context) {
         get() = sp.getInt("voice_wake_sens", 1)
         set(v) = sp.edit().putInt("voice_wake_sens", v).apply()
 
-    /** להקשיב גם כשהמסך כבוי או נעול – יותר סוללה, ומי שליד הטלפון יכול לדבר איתו */
-    var voiceWakeScreenOff: Boolean
-        get() = sp.getBoolean("voice_wake_screen_off", false)
-        set(v) = sp.edit().putBoolean("voice_wake_screen_off", v).apply()
+    /** מדיניות האזנה (WakePolicy): 0 רק כשהטלפון פתוח / 1 מאוזן / 2 תמיד. ברירת מחדל מאוזן; `voice_wake_screen_off` = ההגדרה של 0.1.94 */
+    var voiceWakeMode: Int
+        get() = sp.getInt("voice_wake_mode", if (sp.getBoolean("voice_wake_screen_off", false)) 2 else 1)
+        set(v) = sp.edit().putInt("voice_wake_mode", v).apply()
+
+    /** כשהטלפון נעול והעירו את עוזי בקול/בכפתור העוזר – לענות על הכול (LockGuard). כבוי = רק דברים לא פרטיים */
+    var lockedFull: Boolean
+        get() = sp.getBoolean("locked_full", false)
+        set(v) = sp.edit().putBoolean("locked_full", v).apply()
+
+    /** "זיהוי הקול שלי" גם בנהיגה, במקום הלולאה של זיהוי הדיבור. כבוי = רק כגיבוי כשהיא נכשלת */
+    var voiceWakeDrive: Boolean
+        get() = sp.getBoolean("voice_wake_drive", false)
+        set(v) = sp.edit().putBoolean("voice_wake_drive", v).apply()
 
     /** "היי עוזי" רק כשהטלפון בטעינה (חוסך סוללה) */
     var wakeOnlyCharging: Boolean

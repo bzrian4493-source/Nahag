@@ -99,6 +99,9 @@ class Assistant private constructor(private val app: Context) {
     private var wakeOnDevice = true
     private var endConversation = false
 
+    /** הסבב התחיל מ"זיהוי הקול שלי" – במסך נעול עונים רק על דברים לא פרטיים (LockGuard) */
+    private var wokenByVoice = false
+
     /** פקודה שביקשה להמשיך להקשיב (למשל ספירת מזומן) – גם כששיחה רציפה כבויה */
     private var keepListening = false
 
@@ -121,13 +124,14 @@ class Assistant private constructor(private val app: Context) {
      * סבב שיחה. firstText = בקשה שכבר נאמרה (למשל "היי עוזי מה השעה").
      * beep = צפצוף קצר לפני ההקשבה (כשהופעל בלי מגע).
      */
-    fun startTurn(firstText: String? = null, beep: Boolean = false) {
+    fun startTurn(firstText: String? = null, beep: Boolean = false, fromWake: Boolean = false) {
         // בהקלדה (מצב יומי) לא צריך מיקרופון
         if (firstText == null && !hasMic()) {
             error = "אין הרשאת מיקרופון – פתח את עוזי ולחץ על הכפתור"
             return
         }
         launchTurn {
+            wokenByVoice = fromWake
             if (beep) beep()
             var text = firstText
             var followUp = false
@@ -661,6 +665,14 @@ class Assistant private constructor(private val app: Context) {
             keepListening = true
             return "כן${Persona.addr(app)}?"
         }
+        if (!driveMode && (wokenByVoice || AssistActivity.visible) && !prefs.lockedFull && LockGuard.locked(app)) {
+            alternatives = emptyList() // השערה דומה לא תעקוף את ההגנה
+            if (!LockGuard.isPublic(text)) {
+                setRoute("נעול")
+                endConversation = true
+                return LockGuard.REPLY
+            }
+        }
         localCommand(text, confirm)?.let { r ->
             when (r.action) {
                 LocalCommands.Action.STOP -> return null
@@ -726,6 +738,7 @@ class Assistant private constructor(private val app: Context) {
     fun changeDriveMode(on: Boolean) {
         if (driveMode == on) return
         driveMode = on
+        loopGaveUp = false
         DiagLog.log("🚗", if (on) "מצב נהיגה הופעל" else "מצב נהיגה כובה")
         DriveDnd.apply(app, on)
         trackJob?.cancel()
@@ -784,11 +797,20 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    private fun wakeAllowed() = !micHeld && (driveMode || (screenVisible && prefs.wakeDaily && !VoiceWake.running))
+    /** הלולאה של זיהוי הדיבור נכשלה שוב ושוב בנסיעה הזו → "זיהוי הקול שלי" מחליף אותה */
+    @Volatile private var loopGaveUp = false
+
+    /** בנהיגה: VoiceWake מקשיב במקום הלולאה (בחירת המשתמש, או גיבוי) */
+    val driveByVoice: Boolean
+        get() = driveMode && prefs.wakeWord && VoiceWake.running && (prefs.voiceWakeDrive || loopGaveUp)
+
+    /** מקור הקשבה אחד בכל רגע: או הלולאה כאן, או VoiceWake */
+    private fun wakeAllowed() = !micHeld &&
+        (if (driveMode) !driveByVoice else screenVisible && prefs.wakeDaily && !VoiceWake.running)
 
     private fun resumeWake() {
         if (!wakeAllowed() || !prefs.wakeWord || !hasMic()) {
-            wakeStatus = ""
+            wakeStatus = if (driveByVoice) "😴 ישן – אמור \"היי עוזי\"" else ""
             return
         }
         if (job != null || wakeJob?.isActive == true) return
@@ -797,30 +819,44 @@ class Assistant private constructor(private val app: Context) {
 
     /**
      * VoiceWake חושד ששמע "היי עוזי": מוודאים בזיהוי דיבור על אותו שמע (`pipe`), ואם כן – מתחילים סבב עם הבקשה שנאמרה.
-     * רשום כ-wakeJob: לחיצה על המיקרופון באמצע מבטלת אותו כמו את הלולאה הרגילה. done נקרא תמיד, ב-main.
+     * רשום כ-wakeJob: לחיצה על המיקרופון באמצע מבטלת אותו כמו את הלולאה הרגילה.
+     * done (ב-main): true = התעורר, false = לא "עוזי", null = הזיהוי לא עבד (אין רשת / עסוק / בוטל).
      */
-    fun verifyWake(pipe: ParcelFileDescriptor, onDevice: Boolean, onPartial: (String) -> Unit, done: (Boolean) -> Unit) {
+    fun verifyWake(pipe: ParcelFileDescriptor, onDevice: Boolean, onPartial: (String) -> Unit, done: (Boolean?) -> Unit) {
         if (job != null || wakeJob?.isActive == true) {
-            done(false)
+            done(null)
             return
         }
         wakeJob = scope.launch {
-            var request: String? = null
+            var result: Boolean? = null
             try {
-                muteBeep(prefs.quietWake)
-                val text = speech.listen(preferOffline = !isOnline(), onDevice = onDevice, maxMs = 11_000, audio = pipe, onPartial = onPartial)
-                request = text?.let { WakeWord.match(it) }
+                val text = try {
+                    muteBeep(prefs.quietWake)
+                    speech.listen(preferOffline = !isOnline(), onDevice = onDevice, maxMs = 11_000, audio = pipe, onPartial = onPartial)
+                } finally {
+                    muteBeep(false)
+                }
+                val request = text?.let { WakeWord.match(it) }
+                result = request != null
+                if (request != null) {
+                    wakeJob = null // כמו ב-wakeLoop: ש-startTurn לא יחכה לעצמו
+                    wake(request)
+                }
             } catch (e: SpeechException) {
                 DiagLog.log("🗣️ הקול שלי", "אימות: שגיאה ${e.code}")
             } finally {
-                muteBeep(false)
-                if (request == null) done(false)
+                done(result)
             }
-            val req = request ?: return@launch
-            wakeJob = null // כמו ב-wakeLoop: ש-startTurn לא יחכה לעצמו
-            startTurn(firstText = req.ifBlank { null }, beep = req.isBlank())
-            done(true)
         }
+    }
+
+    /** התעוררות מ-VoiceWake. request ריק = צליל והקשבה. במסך כבוי/נעול מציגים את חלון העוזר, אם Android מרשה */
+    fun wake(request: String) {
+        if (!driveMode && AssistActivity.needsLockScreenWindow(app)) {
+            clearTurn()
+            AssistActivity.open(app, attach = true)
+        }
+        startTurn(firstText = request.ifBlank { null }, beep = request.isBlank(), fromWake = true)
     }
 
     /** בסוף ההקלטה: האם זיהוי הדיבור יודע לקבל שמע מצינור, ומזהה בו "היי עוזי". מחזיר מצב ל-`voiceWakeVerify` */
@@ -936,6 +972,13 @@ class Assistant private constructor(private val app: Context) {
                 }
                 failures++
                 if (failures <= 3) DiagLog.log("🎤 היי עוזי", "שגיאה ${e.code}: ${e.message}")
+                if (failures >= 6 && driveMode && VoiceWake.running) {
+                    DiagLog.log("🎤 היי עוזי", "זיהוי הדיבור נכשל שוב ושוב – עובר ל\"זיהוי הקול שלי\"")
+                    loopGaveUp = true
+                    wakeJob = null
+                    wakeStatus = "😴 ישן – אמור \"היי עוזי\""
+                    return
+                }
                 wakeStatus = when (e.code) {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                         "⚠️ \"היי עוזי\" בלי אינטרנט צריך עברית אופליין – ראה הגדרות"

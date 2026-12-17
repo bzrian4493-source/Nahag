@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- עוזי כעוזר דיגיטלי. שני השירותים חובה – בלעדיהם Android פוסל את העוזר -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="com.nahag.app.UziRecognitionService"
+    android:sessionService="com.nahag.app.UziSessionService"
+    android:settingsActivity="com.nahag.app.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

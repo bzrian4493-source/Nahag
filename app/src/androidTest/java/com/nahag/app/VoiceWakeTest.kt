@@ -65,4 +65,75 @@ class VoiceWakeTest {
             Prefs(app).voiceWake = false
         }
     }
+
+    private fun waitFor(what: String, sec: Int, ok: () -> Boolean) {
+        val until = System.currentTimeMillis() + sec * 1000
+        while (!ok()) {
+            if (System.currentTimeMillis() > until) throw AssertionError("$what לא קרה. סטטוס: ${VoiceWake.status} · ${VoiceWake.last}\n" + DiagLog.read().takeLast(1500))
+            Thread.sleep(50)
+        }
+    }
+
+    /** חדר שקט, ופעם אחת (אחרי arm) ההקלטה. בקצב אמיתי, כמו מיקרופון */
+    private inner class FakeRoom : Mic(null) {
+        private val r = java.util.Random(5)
+        override fun read(x: ShortArray, at: Int, n: Int): Int {
+            Thread.sleep(n * 1000L / Kws.RATE)
+            for (i in 0 until n) {
+                val say = voice
+                x[at + i] = if (say != null && pos < say.size) say[pos++] else (r.nextGaussian() * 8).toInt().toShort()
+            }
+            return n
+        }
+        override val silenced get() = mute
+        override fun close() {}
+    }
+    @Volatile private var voice: ShortArray? = null
+    @Volatile private var pos = 0
+    @Volatile private var mute = false
+
+    /** מהאזנה לפקודה וחזרה, מעבר לנהיגה וחזרה, והשתקה של Android – על המנוע האמיתי עם מיקרופון מדומה */
+    @Test fun handoffBetweenListeningAndCommand() {
+        app.getSharedPreferences("nahag", 0).edit().remove("last_crash").commit()
+        VoiceWake.save(app, listOf(0, 1, 0, 1, 0).map { clip(it) })
+        val prefs = Prefs(app)
+        prefs.voiceWake = true
+        prefs.voiceWakeVerify = ""
+        VoiceWake.testMic = { FakeRoom() }
+        val a = Assistant.get(app)
+        try {
+            ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use {
+                waitFor("האזנה", 15) { VoiceWake.recording }
+                Thread.sleep(3000)
+                assertFalse("התעורר משקט", a.busy)
+                // "היי עוזי" → סבב מתחיל והמיקרופון משתחרר
+                pos = 0
+                voice = clip(2)
+                waitFor("התעוררות", 8) { a.busy }
+                waitFor("שחרור המיקרופון", 2) { !VoiceWake.recording }
+                voice = null
+                waitFor("סוף הסבב", 60) { !a.busy }
+                waitFor("חזרה להאזנה", 5) { VoiceWake.recording }
+                // נהיגה: הלולאה הרגילה מקשיבה, ואנחנו משחררים
+                ins.runOnMainSync { a.changeDriveMode(true) }
+                waitFor("שחרור בנהיגה", 3) { !VoiceWake.recording }
+                assertFalse(a.driveByVoice)
+                // בחירה בזיהוי הקול בנהיגה
+                prefs.voiceWakeDrive = true
+                ins.runOnMainSync { a.refreshHandsFree() }
+                waitFor("זיהוי הקול בנהיגה", 5) { a.driveByVoice && VoiceWake.recording }
+                prefs.voiceWakeDrive = false
+                ins.runOnMainSync { a.changeDriveMode(false) }
+                waitFor("חזרה מנהיגה", 5) { VoiceWake.recording }
+                // Android משתיק את המיקרופון → לא ממשיכים להעמיד פנים
+                mute = true
+                waitFor("זיהוי השתקה", 6) { VoiceWake.status.contains("השתיק") }
+                assertFalse(VoiceWake.recording)
+            }
+        } finally {
+            VoiceWake.testMic = null
+            prefs.voiceWakeDrive = false
+            ins.runOnMainSync { a.changeDriveMode(false); a.stopAll(); VoiceWake.delete(app) }
+        }
+    }
 }
