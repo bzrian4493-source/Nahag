@@ -30,7 +30,9 @@
   ניתוב `respond()` (מובנה → AI), לולאת מילת הפעלה במצב נהיגה (`wakeLoop`, זיהוי על המכשיר ב-Android 12+ ואז
   `EXTRA_PREFER_OFFLINE`; מושהית בשיחת טלפון). `launchTurn` – סבב אחד בכל פעם, בסוף מחזיר את מילת ההפעלה.
   **מצב רציף (Android 13+):** `speech.listenSegmented` – סשן Segmented אחד עד 5 דק' (`EXTRA_SEGMENTED_SESSION` =
-  MINIMUM_LENGTH), כל קטע → `WakeWord.match`; בלי "רענון" אחרי כל משפט. `segmentedOk` נכבה לבד (לא נתמך / 3 שגיאות) → הלולאה הרגילה. ביומן: "מצב רציף פעיל/לא נתמך".
+  MINIMUM_LENGTH), כל קטע → `WakeWord.match`; בלי "רענון" אחרי כל משפט. `segmentedOk` נכבה לבד ל-5 דק' (3 סגירות מהירות / 3 שגיאות; סגירה אחרי דקה = סוף סשן רגיל של Google) → הלולאה הרגילה.
+  **הזיהוי של Google עוצר את המוזיקה בכל פתיחה** (הוכח ביומן: "מוזיקה נעצרה" בכפולות של 12 ש' = `maxMs` של הלולאה הרגילה): כשמתנגנת מוזיקה הלולאה הרגילה מושהית,
+  והרציפה מושהית אחרי 2 עצירות (`onMusicStopped` מ-Hub, `musicHits`, מתאפס בכל נסיעה); אם VoiceWake רץ – עובר אליו. ביומן: "מצב רציף פעיל/לא נתמך".
   בלולאת ההמתנה `muteBeep` (`quiet_wake`, ברירת מחדל כן) משתיק STREAM_SYSTEM/NOTIFICATION, ו-MUSIC רק אם לא התנגנה
   מוזיקה ב-3 הדק' האחרונות (`musicLikely`: isMusicActive או `Live.track.playing`; בין שירים isMusicActive נהיה false לרגע – גרם ל"מוזיקה נכבית" בנהיגה),
   `guardMusic` (כל 2ש' ב-shouldStop) מחזיר קול אם התחילה מוזיקה; ומחזיר ב-finally של כל הקשבה. ביומן: "🎵 מוזיקה נעצרה" בנהיגה; `quickEmpty` – השהיה הולכת וגדלה כשההקשבה נגמרת מהר בלי דיבור.
@@ -170,9 +172,9 @@
   קול: `tts_voice` ("" = אוטומטי: עברי מותקן, בלי אינטרנט, איכות גבוהה קודם), `VoicePicker` בהגדרות ← אישיות וקול. `forEar` – דק'/ק"מ/%/₪ למילים מלאות.
 - `ChatEngine.kt` – בסיס משותף: system prompt, הרצת כלים + אישור קולי (`executeTool`).
 - `GeminiEngine.kt` – Gemini `generateContent` + function calling. `thinkingConfig.thinkingBudget=0` (מהיר; אם 400 על thinking –
-  שולח שוב בלי ו-`noThinking=false`). timeout: חיבור 10ש', קריאה 12ש' (גיבוי 15ש'); timeout → ישר למודל הבא. עומס במודל הראשי → ישר למודלי גיבוי
+  שולח שוב בלי וזוכר את המודל ב-`noBudget`). timeout: חיבור 10ש', קריאה 12ש' (גיבוי 15ש'); timeout → ישר למודל הבא. עומס במודל הראשי → ישר למודלי גיבוי
   חינמיים `FALLBACK_MODELS` (3.5-flash-lite, 3.6-flash, 3.1-flash-lite, flash-lite-latest; 2.5/2.0 כבר לא זמינים למשתמשים חדשים),
-  שנשלחים בלי thoughtSignature (`cleanContents`, אחרת 400); 400 → ניסיון אחד בלי thinkingConfig; 400/403/404 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
+  `contentsFor`: כל הודעת מודל מסומנת ב-`_model`; הודעה של אותו מודל נשלחת כמו שהיא, ושל מודל אחר בלי החתימה שלו ועם `skip_thought_signature_validator` על קריאת הכלי הראשונה (בלי חתימה = 400); גיבוי שהצליח נשאר ראשון 5 דק' (`sticky`); 400 → ניסיון אחד בלי thinkingConfig; 400/403/404 בגיבוי → המודל הבא. כל ניסיון ב-`DiagLog`. שומר את תוכן המודל כמו שהוא (thoughtSignature).
   כלי בלי פרמטרים נשלח בלי `parameters`.
 - `ClaudeEngine.kt` + `ClaudeClient.kt` – Claude `/v1/messages` + tool use.
 - כל הרשת: HttpURLConnection + org.json (בלי ספריות). היסטוריה בזיכרון, 24 הודעות.
@@ -245,6 +247,7 @@
   `follow_up_v3` (שיחה רציפה, ברירת מחדל 7 שניות; לא כשמתנגנת מוזיקה) + `follow_up_drive` (בנהיגה, ברירת מחדל כבוי), `barge_in`, `assist_overlay`, `home_address`, `work_address`, `media_button`, `giant_button`, `music_app`, `music_autoplay`, `nav_provider`, `nav_overlay`.
 
 ## כללים קבועים
+- **`mutableStateOf` בתוך `object` → להוסיף ל-`UziApp.touchStates`** (אחרת thread רקע יוצר אותו באמצע ציור המסך → קריסה "created after the snapshot was taken").
 - **Compose: אין `return` מוקדם בפונקציות @Composable גדולות** (גרם ל-VerifyError שקרס בפתיחה, build-52). במקום זה: עטיפה קטנה
   עם if/else שקוראת לגוף נפרד (`DailyScreen`→`DailyScreenBody`, `MainScreen`→`MainScreenBody`).
 - **המשתמש לא רוצה לשלם.** ברירת המחדל Gemini עם מפתח AI Studio בלי Billing = חינם (מכסה יומית). לא להוסיף שום דבר שדורש תשלום בלי לשאול.

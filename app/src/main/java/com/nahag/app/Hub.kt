@@ -380,6 +380,7 @@ class NahagNotificationListener : NotificationListenerService() {
             try {
                 val a = Assistant.get(this)
                 if (a.driveMode) DiagLog.log("🎵 מוזיקה נעצרה", "מצב ${st?.state} · עוזי ${a.state}")
+                a.onMusicStopped()
             } catch (e: Exception) { }
         }
         Live.track = TrackInfo(

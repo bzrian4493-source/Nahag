@@ -739,6 +739,12 @@ class Assistant private constructor(private val app: Context) {
         if (driveMode == on) return
         driveMode = on
         loopGaveUp = false
+        if (on) {
+            // נסיעה חדשה – הזדמנות חדשה למצב הרציף, ולהקשבה עם מוזיקה
+            segmentedOffUntil = 0L
+            segmentedMisses = 0
+            musicHits = 0
+        }
         DiagLog.log("🚗", if (on) "מצב נהיגה הופעל" else "מצב נהיגה כובה")
         DriveDnd.apply(app, on)
         trackJob?.cancel()
@@ -788,6 +794,7 @@ class Assistant private constructor(private val app: Context) {
         screenVisible = v
         if (driveMode) return
         if (v) {
+            musicHits = 0
             resumeWake()
         } else {
             wakeJob?.cancel()
@@ -905,13 +912,31 @@ class Assistant private constructor(private val app: Context) {
                 delay(3000)
                 continue
             }
+            val segmented = segmentedOk && Build.VERSION.SDK_INT >= 33
+            if (musicNow() && (!segmented || musicHits >= 2)) {
+                // זיהוי הדיבור של Google עוצר את המוזיקה בכל פתיחה (במצב הרגיל – כל 12 שניות)
+                if (driveMode && VoiceWake.running) {
+                    DiagLog.log("🎤 היי עוזי", "מתנגנת מוזיקה – עובר ל\"זיהוי הקול שלי\"")
+                    loopGaveUp = true
+                    wakeJob = null
+                    wakeStatus = "😴 ישן – אמור \"היי עוזי\""
+                    return
+                }
+                if (!musicHoldLogged) DiagLog.log("🎤 היי עוזי", "מתנגנת מוזיקה – מושהה כדי לא לעצור אותה")
+                musicHoldLogged = true
+                wakeStatus = "🎵 מתנגנת מוזיקה – לחץ על המיקרופון"
+                delay(2000)
+                continue
+            }
+            musicHoldLogged = false
             wakeStatus = "😴 ישן – אמור \"היי עוזי\""
             // מצב רציף (Android 13+): מיקרופון אחד פתוח עד 5 דקות, בלי "רענון" אחרי כל משפט
-            if (segmentedOk && Build.VERSION.SDK_INT >= 33) {
+            if (segmented && Build.VERSION.SDK_INT >= 33) {
                 var request: String? = null
                 val t0 = System.currentTimeMillis()
                 val got = try {
                     muteBeep(prefs.quietWake)
+                    listenStartedAt = t0
                     speech.listenSegmented(
                         sessionMs = 5 * 60_000L,
                         onDevice = wakeOnDevice,
@@ -931,7 +956,7 @@ class Assistant private constructor(private val app: Context) {
                     failures++
                     if (failures <= 3) DiagLog.log("🎤 היי עוזי", "שגיאה (רציף) ${e.code}: ${e.message}")
                     if (failures >= 3) {
-                        segmentedOk = false
+                        segmentedOffUntil = System.currentTimeMillis() + SEGMENTED_RETRY_MS
                         DiagLog.log("🎤 היי עוזי", "מצב רציף נכשל – חוזר למצב רגיל")
                     }
                     delay((failures * 2000L).coerceAtMost(15_000L))
@@ -940,11 +965,17 @@ class Assistant private constructor(private val app: Context) {
                     muteBeep(false)
                     Power.addListening(app, System.currentTimeMillis() - t0)
                 }
-                if (got == null) {
-                    segmentedOk = false
-                    DiagLog.log("🎤 היי עוזי", "מצב רציף לא נתמך בטלפון – חוזר למצב רגיל")
+                // null אחרי דקה = השירות פשוט סיים את הסשן. רק סגירות מהירות חוזרות = לא נתמך
+                if (got == null && System.currentTimeMillis() - t0 < 10_000) {
+                    if (++segmentedMisses >= 3) {
+                        segmentedMisses = 0
+                        segmentedOffUntil = System.currentTimeMillis() + SEGMENTED_RETRY_MS
+                        DiagLog.log("🎤 היי עוזי", "מצב רציף לא עובד כרגע – מצב רגיל ל-5 דקות")
+                    }
+                    delay(500)
                     continue
                 }
+                segmentedMisses = 0
                 if (!segmentedLogged) {
                     segmentedLogged = true
                     DiagLog.log("🎤 היי עוזי", "מצב רציף פעיל")
@@ -962,6 +993,7 @@ class Assistant private constructor(private val app: Context) {
             val started = System.currentTimeMillis()
             val text = try {
                 muteBeep(prefs.quietWake)
+                listenStartedAt = started
                 speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 12_000).also { failures = 0 }
             } catch (e: SpeechException) {
                 if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
@@ -1011,8 +1043,31 @@ class Assistant private constructor(private val app: Context) {
     }
 
     private var quickEmpty = 0
-    /** מצב הקשבה רציף ל"היי עוזי" – נכבה לבד אם הטלפון לא תומך */
-    private var segmentedOk = true
+    /** מצב הקשבה רציף ל"היי עוזי" – נכבה לבד ל-5 דקות אם הוא לא עובד */
+    private val segmentedOk get() = System.currentTimeMillis() >= segmentedOffUntil
+    private var segmentedOffUntil = 0L
+    private var segmentedMisses = 0
+
+    /** מתי נפתחה ההקשבה האחרונה של הלולאה, וכמה פעמים היא עצרה את המוזיקה (בנסיעה הזו) */
+    private var listenStartedAt = 0L
+    private var musicHits = 0
+    private var musicHoldLogged = false
+    private var musicNowAt = 0L
+
+    /** מתנגנת מוזיקה עכשיו (כולל הפסקה קצרה בין שירים) */
+    private fun musicNow(): Boolean {
+        val now = System.currentTimeMillis()
+        if (audio.isMusicActive || Live.track?.playing == true) musicNowAt = now
+        return musicNowAt != 0L && now - musicNowAt < 6_000
+    }
+
+    /** מ-Hub (main): המוזיקה נעצרה. מיד אחרי פתיחת הקשבה = ההקשבה עצרה אותה */
+    fun onMusicStopped() {
+        if (wakeJob?.isActive != true || System.currentTimeMillis() - listenStartedAt > 3_000) return
+        musicHits++
+        if (musicHits <= 2) DiagLog.log("🎤 היי עוזי", "ההקשבה עצרה את המוזיקה ($musicHits)")
+    }
+
     private var segmentedLogged = false
     private var beepMuted = false
     private var musicMuted = false
@@ -1097,6 +1152,8 @@ class Assistant private constructor(private val app: Context) {
     }
 
     companion object {
+        private const val SEGMENTED_RETRY_MS = 5 * 60_000L
+
         /** שגיאות שבהן זיהוי על המכשיר לא מתאים → זיהוי רגיל */
         private val ON_DEVICE_FALLBACK = setOf(
             SpeechRecognizer.ERROR_CLIENT,

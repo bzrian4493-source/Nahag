@@ -86,6 +86,7 @@
     </queries>
 
     <application
+        android:name=".UziApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="עוזי"

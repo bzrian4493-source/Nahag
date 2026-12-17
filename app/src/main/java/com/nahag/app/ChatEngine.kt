@@ -30,7 +30,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
         val tool = tools.firstOrNull { it.name == name } ?: return "כלי לא מוכר: $name" to true
         return try {
             if (tool.needsConfirmation && !confirm(tool.confirmationPrompt(input))) {
-                "המשתמש לא אישר. הפעולה לא בוצעה. אל תנסה שוב בלי בקשה חדשה." to false
+                "$DECLINED. הפעולה לא בוצעה. אל תנסה שוב בלי בקשה חדשה." to false
             } else {
                 withContext(Dispatchers.Main) { onStatus(tool.statusText(input)) }
                 tool.run(input, context) to false
@@ -46,6 +46,7 @@ abstract class ChatEngine(protected val context: Context, protected val tools: L
         withContext(Dispatchers.Main) { onStatus(text) }
 
     companion object {
+        const val DECLINED = "המשתמש לא אישר"
         const val MAX_TOOL_ROUNDS = 6
         const val MAX_HISTORY = 24
 

@@ -37,11 +37,12 @@ class GeminiEngine(
     ): String = withContext(Dispatchers.IO) {
         trimHistory()
         val start = history.size
+        var done: String? = null // מה הכלים החזירו בסבב הזה (גם שגיאות)
         try {
             history.add(textMessage("user", userText))
             for (round in 0 until MAX_TOOL_ROUNDS) {
                 val content = send()
-                history.add(content.put("role", "model"))
+                history.add(content.put("role", "model").put(OWNER, lastModel))
                 val parts = content.optJSONArray("parts") ?: JSONArray()
 
                 val responses = JSONArray()
@@ -49,6 +50,7 @@ class GeminiEngine(
                     val call = parts.getJSONObject(i).optJSONObject("functionCall") ?: continue
                     val name = call.getString("name")
                     val (out, isError) = executeTool(name, call.optJSONObject("args") ?: JSONObject(), confirm, onStatus)
+                    done = listOfNotNull(done, if (out.startsWith(DECLINED)) "בוטל." else out).joinToString(" ")
                     val response = JSONObject().put(if (isError) "error" else "result", out)
                     responses.put(
                         JSONObject().put(
@@ -67,25 +69,48 @@ class GeminiEngine(
             "הבקשה מסובכת מדי, נסה לפשט אותה."
         } catch (e: Throwable) {
             while (history.size > start) history.removeAt(history.lastIndex)
+            // הפעולה כבר בוצעה ורק הניסוח נכשל – עונים את התוצאה, לא "שגיאה" (שלא יבקשו שוב ותישלח פעמיים)
+            val result = done
+            if (result != null && (e is GeminiApiException || e is java.io.IOException)) {
+                DiagLog.log("⚠️ Gemini", "נכשל אחרי שהפעולה בוצעה – עונה את התוצאה")
+                return@withContext result
+            }
             throw e
         }
     }
 
-    /** לבטל "חשיבה" של המודל (מהיר בהרבה). נכבה לבד אם המודל לא תומך */
-    @Volatile
-    private var noThinking = true
+    /** מודלים שלא מקבלים thinkingBudget=0 – לא מבזבזים עליהם בקשה נוספת בכל פעם */
+    private val noBudget = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** המודל שענה אחרון */
+    private var lastModel = ""
+
+    /** המודל שנבחר תקוע/עמוס → כמה דקות מתחילים ישר מהגיבוי שהצליח (אחרת 12 שניות המתנה בכל שלב) */
+    private var sticky = ""
+    private var stickyFor = ""
+    private var stickyUntil = 0L
 
     /**
      * שולח עם המודל שנבחר; בעומס (5xx) מנסה שוב אחרי רגע, ואם עדיין עמוס / נגמרה המכסה (429) –
      * עובר למודל חינמי אחר. כל ניסיון נרשם ביומן התקלות.
      */
     private fun send(): JSONObject {
-        val chain = (listOf(model().trim()) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
+        val primary = model().trim()
+        val first = sticky.takeIf { stickyFor == primary && System.currentTimeMillis() < stickyUntil }.orEmpty()
+        val chain = (listOf(first, primary) + FALLBACK_MODELS).filter { it.isNotBlank() }.distinct()
         var last: GeminiBusy? = null
         for ((i, m) in chain.withIndex()) {
             for (attempt in 0..1) {
                 try {
-                    val c = sendWith(m, fallback = i > 0)
+                    val c = sendWith(m, fallback = m != primary)
+                    lastModel = m
+                    if (m == primary) {
+                        sticky = ""
+                    } else if (m != first) {
+                        sticky = m
+                        stickyFor = primary
+                        stickyUntil = System.currentTimeMillis() + STICKY_MS
+                    }
                     if (i > 0 || attempt > 0) DiagLog.log("✅ Gemini", "הצליח עם $m (ניסיון ${attempt + 1})")
                     return c
                 } catch (e: java.net.SocketTimeoutException) {
@@ -106,34 +131,15 @@ class GeminiEngine(
     }
 
     /** מחזיר את ה-content של המועמד הראשון */
-    /** מודל גיבוי: בלי thoughtSignature/thought של מודל אחר (אחרת 400 "invalid argument") */
-    private fun cleanContents(): JSONArray {
-        val out = JSONArray()
-        for (c in history) {
-            val copy = JSONObject(c.toString())
-            val parts = copy.optJSONArray("parts") ?: JSONArray()
-            val np = JSONArray()
-            for (i in 0 until parts.length()) {
-                val p = parts.optJSONObject(i) ?: continue
-                if (p.optBoolean("thought", false)) continue
-                p.remove("thoughtSignature")
-                p.remove("thought_signature")
-                if (p.length() > 0) np.put(p)
-            }
-            if (np.length() > 0) out.put(copy.put("parts", np))
-        }
-        return out
-    }
-
-    private fun sendWith(modelName: String, fallback: Boolean = false, thinking: Boolean = noThinking): JSONObject {
+    private fun sendWith(modelName: String, fallback: Boolean = false, thinking: Boolean = modelName !in noBudget): JSONObject {
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
-            .put("contents", if (fallback) cleanContents() else JSONArray(history))
+            .put("contents", contentsFor(history, modelName))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations())))
             .put(
                 "generationConfig",
                 JSONObject().put("maxOutputTokens", 1024).apply {
-                    // בלי "חשיבה" – תשובה מהירה. אם המודל לא תומך – שולחים שוב בלי (noThinking = false)
+                    // בלי "חשיבה" – תשובה מהירה. אם המודל לא תומך – שולחים שוב בלי (noBudget)
                     if (thinking) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
                 },
             )
@@ -152,14 +158,10 @@ class GeminiEngine(
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code == 400 && thinking && text.contains("thinking", ignoreCase = true)) {
-                noThinking = false
-                return sendWith(modelName, fallback, false)
-            }
-            if (code == 400 && thinking) {
+            if (code == 400 && thinking && !text.contains("thought_signature")) {
                 // חלק מהמודלים מחזירים "invalid argument" כללי על thinkingBudget=0 – ניסיון נוסף בלי
                 DiagLog.log("⚠️ Gemini", "$modelName → 400, מנסה שוב בלי thinkingConfig")
-                return sendWith(modelName, fallback, false)
+                return sendWith(modelName, fallback, false).also { noBudget.add(modelName) }
             }
             if (fallback && (code == 400 || code == 404 || code == 403)) {
                 // מודל הגיבוי לא קיבל את הבקשה – לנסות את הבא
@@ -237,6 +239,47 @@ class GeminiEngine(
         private val FALLBACK_MODELS = listOf(
             "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest",
         )
+
+        private const val STICKY_MS = 5 * 60_000L
+
+        /** שדה פנימי בהיסטוריה: איזה מודל כתב את ההודעה. לא נשלח */
+        internal const val OWNER = "_model"
+
+        /** ערך רשמי של Google להיסטוריה שעברה ממודל אחר (ai.google.dev ← thought-signatures ← FAQ) */
+        internal const val DUMMY_SIGNATURE = "skip_thought_signature_validator"
+
+        /**
+         * ההיסטוריה כפי ש-modelName צריך לקבל אותה: הודעות שהוא כתב – בדיוק כמו שהן (thoughtSignature חובה ב-Gemini 3);
+         * הודעות של מודל אחר – בלי החתימות שלו, ועם חתימת "דלג" על קריאת הכלי הראשונה (בלעדיה: 400 missing thought_signature).
+         */
+        internal fun contentsFor(history: List<JSONObject>, modelName: String): JSONArray {
+            val out = JSONArray()
+            for (c in history) {
+                val copy = JSONObject(c.toString())
+                val owner = copy.remove(OWNER)
+                if (copy.optString("role") != "model" || owner == modelName) {
+                    out.put(copy)
+                    continue
+                }
+                val parts = copy.optJSONArray("parts") ?: JSONArray()
+                val np = JSONArray()
+                var signed = false
+                for (i in 0 until parts.length()) {
+                    val p = parts.optJSONObject(i) ?: continue
+                    if (p.optBoolean("thought", false)) continue
+                    p.remove("thoughtSignature")
+                    p.remove("thought_signature")
+                    if (p.length() == 0) continue
+                    if (p.has("functionCall") && !signed) {
+                        p.put("thoughtSignature", DUMMY_SIGNATURE)
+                        signed = true
+                    }
+                    np.put(p)
+                }
+                if (np.length() > 0) out.put(copy.put("parts", np))
+            }
+            return out
+        }
 
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models"
     }

@@ -41,6 +41,30 @@ class CommandsTest {
         )) assertNotNull("צריך להיות מקומי: $s", ask(s))
     }
 
+    @Test fun songWordAloneIsLocal() {
+        // באג אמיתי: "שיר" עבר ל-AI, לקח 29 שניות ונכשל
+        for (s in listOf("שיר", "שירים")) assertNotNull("צריך להיות מקומי: $s", ask(s))
+    }
+
+    @Test fun geminiHistoryAcrossModels() {
+        // באג אמיתי: 400 "Function call is missing a thought_signature" במודל הגיבוי אחרי כלי
+        val user = org.json.JSONObject("""{"role":"user","parts":[{"text":"שיר"}]}""")
+        val call = org.json.JSONObject(
+            """{"role":"model","_model":"a","parts":[{"thought":true,"text":"x"},
+               {"functionCall":{"name":"music"},"thoughtSignature":"SIG"},{"functionCall":{"name":"battery"}}]}""",
+        )
+        val same = GeminiEngine.contentsFor(listOf(user, call), "a").getJSONObject(1)
+        assertEquals("SIG", same.getJSONArray("parts").getJSONObject(1).getString("thoughtSignature"))
+        assertTrue(!same.has("_model"))
+        val other = GeminiEngine.contentsFor(listOf(user, call), "b").getJSONObject(1)
+        val parts = other.getJSONArray("parts")
+        assertEquals(2, parts.length())
+        assertEquals(GeminiEngine.DUMMY_SIGNATURE, parts.getJSONObject(0).getString("thoughtSignature"))
+        assertTrue(!parts.getJSONObject(1).has("thoughtSignature"))
+        assertTrue(!other.has("_model"))
+        assertEquals("SIG", call.getJSONArray("parts").getJSONObject(1).getString("thoughtSignature")) // ההיסטוריה לא השתנתה
+    }
+
     @Test fun addAndListTask() {
         val r = ask("תוסיף משימה להיום ספירת מזומן")
         assertNotNull(r)
