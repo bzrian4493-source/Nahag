@@ -2077,6 +2077,9 @@ fun SettingsScreen(
             SettingsSection("🚗", "ידיים חופשיות", "רכב, \"היי עוזי\", כפתורים בהגה", open == "hands", { toggle("hands") }) {
                 HandsFreeSettings(prefs, onLoadCarDevices, overlayGranted, onRequestOverlay, onHandsFreeChanged)
             }
+            SettingsSection("🗣️", "זיהוי הקול שלי", "\"היי עוזי\" גם כשעוזי סגור – ניסיוני", open == "voicewake", { toggle("voicewake") }) {
+                VoiceWakeSettings(prefs, onRequestOverlay)
+            }
             SettingsSection("🧭", "ניווט ומקומות", "כתובות בית ועבודה, דשבורד", open == "nav", { toggle("nav") }) {
                 NavSettings(prefs)
             }
@@ -2411,7 +2414,7 @@ private fun MusicSettings(prefs: Prefs) {
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -2419,7 +2422,7 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun Choice(title: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(title: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -3038,7 +3041,7 @@ private fun DailyHelperSettings(prefs: Prefs) {
     Text("🔋 סוללה", fontSize = 16.sp, fontWeight = FontWeight.Bold)
     Text(
         "היום \"היי עוזי\" הקשיב $mins דקות" + (if (level >= 0) " · סוללה $level%" else "") +
-            ". זה מה שהכי צורך סוללה בעוזי, ורק במצב נהיגה. מחוץ לרכב עוזי כמעט לא עושה כלום ברקע.",
+            ". זה מה שהכי צורך סוללה בעוזי: במצב נהיגה, וגם ביום־יום אם הפעלת \"זיהוי הקול שלי\".",
         fontSize = 13.sp, color = Color.LightGray,
     )
     SwitchRow("\"היי עוזי\" רק כשהטלפון בטעינה", onlyCharging) { onlyCharging = it; prefs.wakeOnlyCharging = it }

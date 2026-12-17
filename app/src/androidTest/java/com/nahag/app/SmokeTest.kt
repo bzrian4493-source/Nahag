@@ -57,7 +57,7 @@ class SmokeTest {
         if (!inSettings) rule.onNodeWithContentDescription("הגדרות").performSemanticsAction(SemanticsActions.OnClick)
         tick()
         for (title in listOf(
-            "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "ניווט ומקומות", "מוזיקה",
+            "אישיות וקול", "בינה מלאכותית", "זיהוי דיבור", "ידיים חופשיות", "זיהוי הקול שלי", "ניווט ומקומות", "מוזיקה",
             "הודעות ושיחות", "סיכום בוקר", "עוזר יומי", "פניות סניף", "מה אפשר להגיד", "עדכונים", "יומן תקלות",
         )) {
             clickText(title)

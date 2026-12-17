@@ -113,6 +113,26 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wake_daily", true)
         set(v) = sp.edit().putBoolean("wake_daily", v).apply()
 
+    /** "זיהוי הקול שלי" (VoiceWake) – כבוי עד שהמשתמש מקליט ומדליק */
+    var voiceWake: Boolean
+        get() = sp.getBoolean("voice_wake", false)
+        set(v) = sp.edit().putBoolean("voice_wake", v).apply()
+
+    /** איך מאמתים "עוזי" על אותו שמע: "google" / "device" / "" = לא נתמך בטלפון (נקבע בסוף ההקלטה) */
+    var voiceWakeVerify: String
+        get() = str("voice_wake_verify", "")
+        set(v) = sp.edit().putString("voice_wake_verify", v).apply()
+
+    /** 0 נמוכה / 1 רגילה / 2 גבוהה */
+    var voiceWakeSensitivity: Int
+        get() = sp.getInt("voice_wake_sens", 1)
+        set(v) = sp.edit().putInt("voice_wake_sens", v).apply()
+
+    /** להקשיב גם כשהמסך כבוי או נעול – יותר סוללה, ומי שליד הטלפון יכול לדבר איתו */
+    var voiceWakeScreenOff: Boolean
+        get() = sp.getBoolean("voice_wake_screen_off", false)
+        set(v) = sp.edit().putBoolean("voice_wake_screen_off", v).apply()
+
     /** "היי עוזי" רק כשהטלפון בטעינה (חוסך סוללה) */
     var wakeOnlyCharging: Boolean
         get() = sp.getBoolean("wake_charging", false)

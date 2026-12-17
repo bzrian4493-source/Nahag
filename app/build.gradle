@@ -15,6 +15,8 @@ android {
         minSdk 26
         targetSdk 34
         versionCode runNumber ? runNumber.toInteger() : 1
+        // בלי x86 ישן; x86_64 בשביל האמולטור של QA
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
         versionName runNumber ? "0.1." + runNumber : "0.1-local"
     }
 
@@ -45,6 +47,7 @@ android {
 
     packaging {
         resources { excludes += '/META-INF/{AL2.0,LGPL2.1}' }
+        jniLibs { useLegacyPackaging true } // דחוס – הורדת עדכון קטנה יותר
     }
 
     lint {
@@ -71,6 +74,9 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+
+    // "זיהוי הקול שלי" (KwsModel) – חינם, רץ בטלפון
+    implementation 'org.tensorflow:tensorflow-lite:2.14.0'
 
     // QA
     testImplementation 'junit:junit:4.13.2'

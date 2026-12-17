@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -24,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.SocketTimeoutException
 
@@ -79,7 +81,19 @@ class Assistant private constructor(private val app: Context) {
         while (history.size > 40) history.removeAt(0)
     }
 
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
+
+    /** סבב שיחה פעיל (נקרא גם מה-thread של VoiceWake) */
+    val busy: Boolean get() = job != null || micHeld
+
+    /** מקליטים את הקול לרישום (VoiceWakeUi) – אף אחד אחר לא תופס את המיקרופון */
+    @Volatile private var micHeld = false
+
+    fun holdMic(on: Boolean) {
+        micHeld = on
+        refreshHandsFree()
+    }
+
     private var wakeJob: Job? = null
     private var trackJob: Job? = null
     private var wakeOnDevice = true
@@ -594,6 +608,7 @@ class Assistant private constructor(private val app: Context) {
                 oldWake.join()
                 delay(250) // שהמזהה הקודם ישתחרר
             }
+            if (listen) VoiceWake.awaitReleased()
             error = null
             // מוזיקה מפריעה למיקרופון → עוצרים אותה לזמן הסבב (audio focus זמני), והיא חוזרת לבד בסוף
             val held = holdMusic(listen)
@@ -769,7 +784,7 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    private fun wakeAllowed() = driveMode || (screenVisible && prefs.wakeDaily)
+    private fun wakeAllowed() = !micHeld && (driveMode || (screenVisible && prefs.wakeDaily && !VoiceWake.running))
 
     private fun resumeWake() {
         if (!wakeAllowed() || !prefs.wakeWord || !hasMic()) {
@@ -778,6 +793,60 @@ class Assistant private constructor(private val app: Context) {
         }
         if (job != null || wakeJob?.isActive == true) return
         wakeJob = scope.launch { wakeLoop() }
+    }
+
+    /**
+     * VoiceWake חושד ששמע "היי עוזי": מוודאים בזיהוי דיבור על אותו שמע (`pipe`), ואם כן – מתחילים סבב עם הבקשה שנאמרה.
+     * רשום כ-wakeJob: לחיצה על המיקרופון באמצע מבטלת אותו כמו את הלולאה הרגילה. done נקרא תמיד, ב-main.
+     */
+    fun verifyWake(pipe: ParcelFileDescriptor, onDevice: Boolean, onPartial: (String) -> Unit, done: (Boolean) -> Unit) {
+        if (job != null || wakeJob?.isActive == true) {
+            done(false)
+            return
+        }
+        wakeJob = scope.launch {
+            var request: String? = null
+            try {
+                muteBeep(prefs.quietWake)
+                val text = speech.listen(preferOffline = !isOnline(), onDevice = onDevice, maxMs = 11_000, audio = pipe, onPartial = onPartial)
+                request = text?.let { WakeWord.match(it) }
+            } catch (e: SpeechException) {
+                DiagLog.log("🗣️ הקול שלי", "אימות: שגיאה ${e.code}")
+            } finally {
+                muteBeep(false)
+                if (request == null) done(false)
+            }
+            val req = request ?: return@launch
+            wakeJob = null // כמו ב-wakeLoop: ש-startTurn לא יחכה לעצמו
+            startTurn(firstText = req.ifBlank { null }, beep = req.isBlank())
+            done(true)
+        }
+    }
+
+    /** בסוף ההקלטה: האם זיהוי הדיבור יודע לקבל שמע מצינור, ומזהה בו "היי עוזי". מחזיר מצב ל-`voiceWakeVerify` */
+    suspend fun testVerify(clips: List<ShortArray>): String {
+        if (Build.VERSION.SDK_INT < 33) return ""
+        for (mode in listOf(VoiceWakeService.MODE_GOOGLE, VoiceWakeService.MODE_DEVICE)) {
+            for (clip in clips.take(2)) {
+                val pipe = AudioPipe()
+                try {
+                    pipe.put(clip)
+                    pipe.put(ShortArray(Kws.RATE))
+                    pipe.end()
+                    val text = withTimeoutOrNull(9_000) {
+                        speech.listen(preferOffline = !isOnline(), onDevice = mode == VoiceWakeService.MODE_DEVICE, maxMs = 7_000, audio = pipe.read)
+                    }
+                    DiagLog.log("🗣️ הקול שלי", "בדיקת אימות $mode: \"${text.orEmpty().take(40)}\"")
+                    if (text != null && WakeWord.match(text) != null) return mode
+                } catch (e: SpeechException) {
+                    DiagLog.log("🗣️ הקול שלי", "בדיקת אימות $mode: שגיאה ${e.code}")
+                } finally {
+                    pipe.release()
+                }
+                delay(300)
+            }
+        }
+        return ""
     }
 
     /** מקשיב ברצף (עדיף על המכשיר, בלי אינטרנט) עד ששומע "היי עוזי". */

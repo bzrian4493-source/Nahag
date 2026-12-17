@@ -202,6 +202,14 @@
   `AssistActivity` = `ACTION_ASSIST` (לחיצה ארוכה על כפתור ההפעלה כשעוזי הוא העוזר הדיגיטלי; Activity שקוף, לא מעל מסך נעילה, נסגר לבד),
   `AssistOverlay` = אותו חלון מעל אפליקציה אחרת בתחילת סבב עם הקשבה (`launchTurn(listen)`; `assist_overlay`, צריך הצגה מעל אפליקציות).
   **בכוונה בלי VoiceInteractionService:** הוא מחייב RecognitionService משלנו, שהופך לזיהוי הדיבור ברירת המחדל של כל הטלפון ושובר הכתבה באפליקציות אחרות.
+- `VoiceWake.kt` + `KwsCore.kt` + `VoiceWakeUi.kt` – **"זיהוי הקול שלי"** (`voice_wake`, כבוי כברירת מחדל; Android 10+): "היי עוזי" במצב בית גם כשעוזי סגור.
+  `KwsCore` = Kotlin טהור: mel (Slaney 60–3800, זהה ל-openWakeWord) → `assets/speech_embedding.tflite` (Google, Apache-2.0; TensorFlow Lite 2.14) → DTW מול
+  5 הקלטות המשתמש (`filesDir/voice_wake/*.pcm`, לא יוצאות מהטלפון). **החסרת `MEAN` קריטית לדיוק – לא להסיר.** בשקט המודל ישן (`gate`).
+  חשד → `Assistant.verifyWake`: אותו שמע בצינור (`AudioPipe`) לזיהוי הדיבור (`EXTRA_AUDIO_SOURCE`, 13+) → `WakeWord.match`; `voice_wake_verify` =
+  google/device/"" נקבע ב-`testVerify` בסוף ההקלטה ("" = אין אימות, סף מחמיר). מחקר: בלי אימות "היי רוני"/"היי עומרי" מעירים.
+  `VoiceWakeService` (FGS microphone, NOT_STICKY) עולה רק מ-`sync` כשעוזי על המסך; אחרי הדלקה – התראה. `pausedBy`: סבב/נהיגה/שיחה/נעול/סוללה ≤15%/אפליקציה
+  אחרת מקליטה. כשרץ – `wakeLoop` במצב בית כבוי. `awaitReleased` לפני כל סבב. בנהיגה לא פעיל (רעש: זיהוי יורד ל-70–85% ב-SNR 5–10).
+  ביומן "🗣️ הקול שלי" – דמיון בלבד, בלי טקסט (דיבור של אחרים). בדיקות: `KwsCoreTest`, `VoiceWakeTest` (אמולטור, מנוע אמיתי). **לא נבדק על מכשיר.**
 - `BargeIn.kt` – קטיעה באמצע תשובה (`Assistant.speakReply`, `barge_in`): מקשיב בזמן ההקראה ומסנן את ההד של עוזי לפי מילות התשובה.
   "עוזי"/"עצור"/"רגע" או 3 מילים חדשות ברצף; בנהיגה/מוזיקה (`strict`) רק מילות קטיעה. 3 שגיאות זיהוי → נכבה עד הפעלה מחדש. לא פעיל באישורי "כן או לא?".
   **לא נבדק על מכשיר** – תלוי בעוצמת ההד; ביומן "✋ קטיעה".

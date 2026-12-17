@@ -3,10 +3,12 @@ package com.nahag.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -32,6 +34,7 @@ class SpeechInput(private val context: Context) {
      * מחזיר את הטקסט שנאמר, או null אם לא נשמע כלום. זורק SpeechException בשגיאה אמיתית.
      * onDevice – זיהוי על המכשיר בלבד (Android 12+, בלי אינטרנט, בלי צפצוף) אם זמין.
      * hints – מילים להעדיף (Android 13+). acceptPartial – true על תוצאה חלקית = מסיימים מיד ומחזירים אותה.
+     * audio – במקום המיקרופון: שמע 16kHz מונו 16bit מצינור (Android 13+; לא כל שירות תומך).
      * noSpeechTimeoutMs – אם לא התחילו לדבר תוך הזמן הזה, מחזיר null (0 = ברירת המחדל של המערכת).
      */
     suspend fun listen(
@@ -41,19 +44,20 @@ class SpeechInput(private val context: Context) {
         maxMs: Long = 0,
         hints: List<String> = emptyList(),
         acceptPartial: ((String) -> Boolean)? = null,
+        audio: ParcelFileDescriptor? = null,
         onPartial: (String) -> Unit = {},
     ): String? {
         alternatives = emptyList()
         // קודם הזיהוי של Google (תומך בעברית), ואם הוא נכשל בשפה – ברירת המחדל של המערכת
         val google = if (onDevice) null else HebrewSpeech.googleService(context)
         try {
-            return listenOnce(preferOffline, onDevice, google, noSpeechTimeoutMs, maxMs, hints, acceptPartial, onPartial)
+            return listenOnce(preferOffline, onDevice, google, noSpeechTimeoutMs, maxMs, hints, acceptPartial, audio, onPartial)
         } catch (e: SpeechException) {
-            if (e.code !in LANGUAGE_ERRORS) throw e
+            if (e.code !in LANGUAGE_ERRORS || audio != null) throw e // הצינור כבר נקרא – אין ניסיון שני
             HebrewSpeech.requestDownload(context)
             if (google == null) throw e
         }
-        return listenOnce(preferOffline, onDevice, null, noSpeechTimeoutMs, maxMs, hints, acceptPartial, onPartial)
+        return listenOnce(preferOffline, onDevice, null, noSpeechTimeoutMs, maxMs, hints, acceptPartial, audio, onPartial)
     }
 
     private suspend fun listenOnce(
@@ -64,6 +68,7 @@ class SpeechInput(private val context: Context) {
         maxMs: Long,
         hints: List<String>,
         acceptPartial: ((String) -> Boolean)?,
+        audio: ParcelFileDescriptor?,
         onPartial: (String) -> Unit,
     ): String? =
         suspendCancellableCoroutine { cont ->
@@ -156,6 +161,12 @@ class SpeechInput(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, Hypotheses.MAX)
                 if (Build.VERSION.SDK_INT >= 33 && hints.isNotEmpty()) {
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints))
+                }
+                if (Build.VERSION.SDK_INT >= 33 && audio != null) {
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Kws.RATE)
                 }
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 // בלי אינטרנט: זיהוי על המכשיר (צריך חבילת עברית אופליין מורדת)

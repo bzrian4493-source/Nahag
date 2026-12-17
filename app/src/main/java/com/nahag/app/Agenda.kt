@@ -147,6 +147,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Reminders.rescheduleAll(context)
             Morning.schedule(context)
+            VoiceWakeService.remindAfterBoot(context)
         }
     }
 }

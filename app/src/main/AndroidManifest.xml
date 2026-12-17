@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- "היי עוזי" גם כשהמסך כבוי (רק אם הופעל בהגדרות) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- זיהוי התחברות לבלוטוס של הרכב -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -145,6 +147,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Driving voice assistant waiting for user tap" />
+        </service>
+
+        <!-- "זיהוי הקול שלי": האזנה ל"היי עוזי" במצב בית, כבוי כברירת מחדל -->
+        <service
+            android:name=".VoiceWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Wake word listening, waiting for user to open the app" />
         </service>
 
         <!-- גישה להתראות: הודעות וואטסאפ, הנחיות ניווט, השיר שמתנגן -->

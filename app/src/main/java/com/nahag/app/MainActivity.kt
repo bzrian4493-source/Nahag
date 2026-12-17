@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         NavOverlay.appVisible = true
         Assistant.get(this).setScreenVisible(true)
+        VoiceWake.sync(this) // "זיהוי הקול שלי": מותר להתחיל רק כשעוזי על המסך
         overlayGranted = Settings.canDrawOverlays(this)
         hasAccess = Hub.hasAccess(this)
         calendarGranted = Agenda.hasCalendar(this)

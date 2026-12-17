@@ -204,6 +204,7 @@ class AssistActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        VoiceWake.sync(this)
         panel.start()
         handler.post(idleCheck)
     }
