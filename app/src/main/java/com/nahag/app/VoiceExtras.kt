@@ -104,9 +104,11 @@ object Repeat {
 object OpenAppTool : AssistantTool {
     override val name = "open_app"
     override val description = "פותח אפליקציה שמותקנת בטלפון לפי השם שלה ('תפתח את יוטיוב'). לא לניווט ליעד ולא להשמעת שיר."
-    override val inputSchema: JSONObject = JSONObject().put("type", "object")
+    override val inputSchema: JSONObject by lazy {
+        JSONObject().put("type", "object")
         .put("properties", JSONObject().put("app", JSONObject().put("type", "string").put("description", "שם האפליקציה")))
         .put("required", JSONArray().put("app"))
+    }
     override fun statusText(input: JSONObject) = "פותח אפליקציה…"
 
     private val VERBS = listOf("תפתח לי", "פתח לי", "תפתחי", "תפתח", "פתח")
@@ -173,9 +175,11 @@ object OpenAppTool : AssistantTool {
 object FlashlightTool : AssistantTool {
     override val name = "flashlight"
     override val description = "מדליק או מכבה את הפנס של הטלפון."
-    override val inputSchema: JSONObject = JSONObject().put("type", "object")
+    override val inputSchema: JSONObject by lazy {
+        JSONObject().put("type", "object")
         .put("properties", JSONObject().put("on", JSONObject().put("type", "boolean").put("description", "true = להדליק")))
         .put("required", JSONArray().put("on"))
+    }
     override fun statusText(input: JSONObject) = "פנס…"
 
     /** "תדליק פנס" → true, "תכבה את הפנס" → false, null = לא על הפנס */
