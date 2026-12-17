@@ -143,16 +143,17 @@ class Assistant private constructor(private val app: Context) {
                 status = "חושב…"
                 endConversation = false
                 keepListening = false
-                val reply = respond(said)
+                // לפני הצליל וההקראה: גם הקול של עוזי עצמו נחשב isMusicActive
+                val music = audio.isMusicActive
+                val reply = respondWithSound(said)
                 if (reply == null) {
                     endConversation = true
                     break
                 }
                 answer = reply
                 addHistory(said, reply)
-                // לפני ההקראה: גם הקול של עוזי עצמו נחשב isMusicActive
-                val music = audio.isMusicActive
-                val cut = speakReply(reply)
+                if (WakeWord.match(said) != "") Repeat.last = reply // "כן, אדוני?" לא נחשב
+                val cut = speakReply(reply, music)
                 wasCut = cut != null
                 if (cut != null) {
                     // קטעו את עוזי: הבקשה שנאמרה מעליו, ואם לא נשמעה בקשה – מקשיבים לה
@@ -198,13 +199,25 @@ class Assistant private constructor(private val app: Context) {
         if (state == VoiceState.LISTENING) stopAll() else endConversation = true
     }
 
+    /** צליל עדין כל שנייה וחצי בזמן שמחכים לתשובה. לא בזמן שעוזי שואל "כן או לא?" ומקשיב */
+    private suspend fun respondWithSound(said: String): String? = coroutineScope {
+        val sound = if (!prefs.thinkSound) null else launch {
+            delay(900) // פקודה מובנית עונה מיד – בלי צליל
+            while (true) {
+                if (state == VoiceState.THINKING) ThinkSound.play()
+                delay(1500)
+            }
+        }
+        try { respond(said) } finally { sound?.cancel() }
+    }
+
     private var bargeFailures = 0
 
     /**
      * מקריא תשובה ובמקביל מקשיב אם המשתמש מדבר מעליה (`BargeIn`).
      * null = הוקרא עד הסוף; אחרת מה שהמשתמש אמר ("" = רק קטע). באישורים ("כן או לא?") לא משתמשים בזה.
      */
-    private suspend fun speakReply(reply: String): String? = coroutineScope {
+    private suspend fun speakReply(reply: String, music: Boolean): String? = coroutineScope {
         state = VoiceState.SPEAKING
         val spoken = Speaker.forEar(Speaker.cleanForSpeech(reply))
         // תשובה קצרה נגמרת לפני שהמיקרופון נפתח
@@ -212,7 +225,7 @@ class Assistant private constructor(private val app: Context) {
             speaker.speak(reply, prefs.speechRate)
             return@coroutineScope null
         }
-        val strict = driveMode || audio.isMusicActive
+        val strict = driveMode || music || Live.track?.playing == true
         var cut = false
         fun check(p: String) {
             if (!cut && BargeIn.isInterrupt(p, spoken, strict)) {
@@ -270,6 +283,7 @@ class Assistant private constructor(private val app: Context) {
 
     /** הקראה קצרה בלי הקשבה אחריה */
     fun say(text: String) {
+        Repeat.last = text
         launchTurn(listen = false) {
             state = VoiceState.SPEAKING
             speaker.speak(text, prefs.speechRate)
@@ -278,6 +292,7 @@ class Assistant private constructor(private val app: Context) {
 
     /** הודעה יזומה (למשל פנייה חדשה בסניף): מחכה עד דקה שעוזי יתפנה, ורק במצב נהיגה. */
     fun announce(text: String, force: Boolean = false) {
+        if (Mute.active(prefs)) return // "שקט לרבע שעה" – גם ממועדפים
         if (!force && Messages.isQuiet(prefs)) return // שעות שקטות (force = מועדף שעוקף)
         scope.launch {
             val until = System.currentTimeMillis() + 60_000
@@ -373,8 +388,9 @@ class Assistant private constructor(private val app: Context) {
     /** מקריא הודעת וואטסאפ */
     fun readMessage(m: ChatMsg) {
         heard = ""
-        answer = "${m.sender}: ${m.text}"
-        say("${m.sender} כתב: ${m.text}")
+        val line = SpokenMessage.line(m.sender, m.text, SpokenMessage.hide(app))
+        answer = line
+        say(line)
     }
 
     /** תשובה קולית להודעה: מקשיב, מקריא, ושולח רק אחרי "כן" ברור. */

@@ -27,6 +27,7 @@ object LocalCommands {
         "כמה פניות פתוחות בסניף, מה הדחוף, תסגור את הפנייה של ואז שם, " +
         "סיכום בוקר, מה מזג האוויר מחר, סע הביתה, " +
         "דוח מצב, ספירת מזומן ואז שלוש של מאתיים, כמה יצא, סיים ספירה, מתי לצאת, יוצא לעבודה, יוצא הביתה, לילה טוב, " +
+        "תפתח את ואז אפליקציה, תדליק פנס, תחזור על זה, שקט לרבע שעה, " +
         "תזכור ש, כשאגיע לסניף תזכיר לי, מצב שמשה, מצב משקפיים, " +
         "שיחה חדשה, עצור, ותודה כדי לסיים."
 
@@ -47,6 +48,11 @@ object LocalCommands {
         if (t.isEmpty()) return null
 
         if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ", "תפסיק", "מספיק", "תעצור")) return Result("", Action.STOP)
+
+        // "תחזור על זה", "שקט לרבע שעה", "תדליק פנס"
+        Repeat.command(t)?.let { return Result(it) }
+        Mute.command(t, context)?.let { return Result(it, Action.DONE) }
+        FlashlightTool.parse(t)?.let { return Result(run(FlashlightTool, JSONObject().put("on", it), context, confirm), Action.DONE) }
 
         // "עוזי, תקלה [מה קרה]" – מסמן ביומן את הרגע + תמונת מצב
         BugMark.parse(t)?.let { return Result(BugMark.mark(context, it)) }
@@ -179,6 +185,8 @@ object LocalCommands {
             if (navApp != null) input.put("app", navApp.key)
             return Result(run(NavigateTool, input, context, confirm))
         }
+        // "תפתח את יוטיוב" – אחרון, ורק אם יש אפליקציה כזו; אחרת ה-AI ("תפתח רשימה חדשה")
+        OpenAppTool.parse(t)?.let { q -> OpenAppTool.open(q, context)?.let { return Result(it, Action.DONE) } }
         return null
     }
 

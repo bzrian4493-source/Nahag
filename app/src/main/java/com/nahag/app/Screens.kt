@@ -2222,6 +2222,14 @@ private fun AssistantSettings(prefs: Prefs) {
     }
     var overlay by remember { mutableStateOf(prefs.assistOverlay) }
     SwitchRow("חלון צף כשמדברים עם עוזי מעל אפליקציה אחרת", overlay) { overlay = it; prefs.assistOverlay = it }
+    var think by remember { mutableStateOf(prefs.thinkSound) }
+    SwitchRow("צליל עדין בזמן שעוזי חושב", think) { think = it; prefs.thinkSound = it }
+    var tileHelp by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { tileHelp = !DriveTileService.requestAdd(context) }) { Text("הוסף כפתור נהיגה לווילון") }
+    if (tileHelp) Text(
+        "גרור את הווילון עד למטה ← עיפרון (עריכה) ← גרור את \"מצב נהיגה\" למעלה.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
 }
 
 /** ידיים חופשיות: רכב בבלוטוס, "היי עוזי", שיחה רציפה, כפתורים בהגה, כפתור ענק */
@@ -3133,6 +3141,12 @@ private fun MessageSettings(prefs: Prefs) {
     Text(
         if (privacy) "עוזי יגיד רק \"הודעה חדשה מדני\". התוכן – רק כשמבקשים \"מה כתב דני\"."
         else "עוזי מקריא גם את תוכן ההודעה (נוסעים ישמעו).",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    var hideCodes by remember { mutableStateOf(prefs.hideCodes) }
+    SwitchRow("לא להקריא קודי אימות בנהיגה", hideCodes) { hideCodes = it; prefs.hideCodes = it }
+    Text(
+        "להשתיק הקראות לזמן קצר: \"שקט לרבע שעה\". לחזור: \"תחזור להקריא\". לשמוע שוב: \"תחזור על זה\".",
         fontSize = 14.sp, color = Color.LightGray,
     )
     Spacer(Modifier.height(6.dp))

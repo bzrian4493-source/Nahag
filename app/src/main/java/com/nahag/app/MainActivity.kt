@@ -225,6 +225,12 @@ class MainActivity : ComponentActivity() {
                 showTasks = false
                 startDrive(greet = true)
             }
+            ACTION_TILE_DRIVE -> {
+                showSettings = false
+                showLists = null
+                showTasks = false
+                if (!assistant.driveMode) startDrive(greet = false)
+            }
             MicWidget.ACTION_ASK -> {
                 showSettings = false
                 showLists = null
@@ -457,6 +463,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val ACTION_TILE_DRIVE = "com.nahag.app.TILE_DRIVE"
         const val ACTION_AUTO_DRIVE = "com.nahag.app.AUTO_DRIVE"
     }
 }

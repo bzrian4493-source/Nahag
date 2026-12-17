@@ -169,4 +169,53 @@ class LogicTest {
         assertFalse(AssistOverlay.shouldShow(enabled = true, canDraw = true, appOnScreen = false, panelOpen = true))
         assertFalse(AssistOverlay.shouldShow(enabled = true, canDraw = false, appOnScreen = false, panelOpen = false))
     }
+
+    @Test fun verificationCodesAreNotSpoken() {
+        for (s in listOf(
+            "קוד האימות שלך הוא 482913", "סיסמה חד פעמית: 5521", "Your WhatsApp code: 123-456", "123456 is your verification code",
+            "הקוד שלך לכניסה 99821",
+        )) {
+            assertTrue(s, SpokenMessage.isCode(s))
+            assertFalse(s, SpokenMessage.line("הבנק", s, hideCodes = true).any { it.isDigit() })
+            assertTrue(s, SpokenMessage.line("הבנק", s, hideCodes = false).any { it.isDigit() })
+        }
+        // קוד לשער מחבר, סכומים וטלפונים – מוקראים
+        for (s in listOf("הקוד לשער 4521", "העברתי לך 2500 שקל", "ניפגש ב-18:30", "קוד האימות עוד לא הגיע"))
+            assertFalse(s, SpokenMessage.isCode(s))
+        assertEquals("דני כתב: תראה קישור מעולה", SpokenMessage.line("דני", "תראה https://example.com/a?b=1 מעולה", true))
+    }
+
+    @Test fun muteMinutes() {
+        assertEquals(15, Mute.minutes("שקט לרבע שעה"))
+        assertEquals(30, Mute.minutes("שקט חצי שעה"))
+        assertEquals(60, Mute.minutes("תשתוק לשעה"))
+        assertEquals(120, Mute.minutes("שקט לשעתיים"))
+        assertEquals(20, Mute.minutes("שקט ל-20 דקות"))
+        assertEquals(10, Mute.minutes("שקט לעשר דקות"))
+        assertEquals(25, Mute.minutes("שקט לעשרים וחמש דקות"))
+        assertNull(Mute.minutes("אל תקריא הודעות"))
+    }
+
+    @Test fun openAppMatching() {
+        val apps = listOf(
+            "com.whatsapp" to "WhatsApp", "com.whatsapp.w4b" to "WhatsApp Business", "com.google.android.youtube" to "YouTube",
+            "com.sec.android.app.camera" to "מצלמה", "com.bank.app" to "בנק הפועלים", "io.ymusic.android" to "YMusic",
+        )
+        assertEquals("com.whatsapp.w4b", OpenAppTool.match("וואטסאפ עסקי", apps))
+        assertEquals("com.whatsapp", OpenAppTool.match("וואטסאפ", apps))
+        assertEquals("com.google.android.youtube", OpenAppTool.match("יוטיוב", apps))
+        assertEquals("com.sec.android.app.camera", OpenAppTool.match("המצלמה", apps))
+        assertEquals("com.bank.app", OpenAppTool.match("בנק", apps))
+        assertEquals("io.ymusic.android", OpenAppTool.match("ymusic", apps))
+        assertNull(OpenAppTool.match("רשימה חדשה", apps))
+        assertEquals("המצלמה", OpenAppTool.parse("תפתח את המצלמה"))
+        assertNull(OpenAppTool.parse("מתי הבנק נפתח"))
+    }
+
+    @Test fun flashlightPhrases() {
+        assertEquals(true, FlashlightTool.parse("תדליק את הפנס"))
+        assertEquals(false, FlashlightTool.parse("תכבה פנס"))
+        assertNull(FlashlightTool.parse("תזכיר לי לקנות פנס"))
+        assertNull(FlashlightTool.parse("צריך לקנות פנס"))
+    }
 }

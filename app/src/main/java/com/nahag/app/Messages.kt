@@ -83,7 +83,7 @@ object Messages {
         if (quiet && !(fav && prefs.favBreakQuiet)) return false // נשמר בהתראות, נכנס ל"מה פספסתי", בלי חלון ובלי קול
         // קבוצות לא מוקראות בנהיגה (רק אם זה מועדף) – נכנסות ל"מה פספסתי"
         if (m.group && !fav) return !assistant.driveMode
-        if (assistant.driveMode && prefs.msgAnnounce && (fav || !prefs.favOnlyAnnounce)) {
+        if (assistant.driveMode && prefs.msgAnnounce && !Mute.active(prefs) && (fav || !prefs.favOnlyAnnounce)) {
             val now = System.currentTimeMillis()
             // לא יותר מפעם בדקה לאותו צ'אט (קבוצות פעילות)
             if (now - (lastAnnounced[m.sender] ?: 0L) > 60_000L) {
@@ -96,9 +96,7 @@ object Messages {
 
     private fun announceText(prefs: Prefs, m: ChatMsg): String =
         if (prefs.msgPrivacy) "הודעה חדשה מ${m.sender}."
-        else "${m.sender} כתב: ${short(m.text)}"
-
-    private fun short(s: String, max: Int = 220): String = if (s.length <= max) s else s.take(max) + "…"
+        else SpokenMessage.line(m.sender, m.text, prefs.hideCodes, 220) // נקרא רק בנהיגה
 
     // ───── "מה פספסתי?" ─────
 
@@ -131,7 +129,7 @@ object Messages {
         val sb = StringBuilder(listOf(head, parts.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" "))
         if (people.isNotEmpty()) {
             if (!prefs.msgPrivacy && people.size <= 2) {
-                for (m in people.take(2)) sb.append(" ${m.sender} כתב: ${short(m.text, 160)}.")
+                for (m in people.take(2)) sb.append(" ${SpokenMessage.line(m.sender, m.text, SpokenMessage.hide(ctx), 160)}.")
             } else {
                 sb.append(" לשמוע? אמור: מה כתב ${people.first().sender}.")
             }
@@ -209,7 +207,8 @@ object ReadMessageTool : AssistantTool {
     override suspend fun run(input: JSONObject, context: Context): String {
         val name = input.optString("name")
         val m = Messages.find(name) ?: return if (name.isBlank()) "אין הודעות חדשות." else "אין הודעה חדשה מ$name."
-        return if (m.count > 1) "${m.sender} שלח ${m.count} הודעות. האחרונה: ${m.text}" else "${m.sender} כתב: ${m.text}"
+        val line = SpokenMessage.line(m.sender, m.text, SpokenMessage.hide(context))
+        return if (m.count > 1) "${m.sender} שלח ${m.count} הודעות. האחרונה: ${line.removePrefix("${m.sender} כתב: ")}" else line
     }
 }
 

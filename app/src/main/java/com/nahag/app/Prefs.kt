@@ -64,6 +64,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("barge_in", true)
         set(v) = sp.edit().putBoolean("barge_in", v).apply()
 
+    /** צליל עדין בזמן שעוזי חושב (ThinkSound) */
+    var thinkSound: Boolean
+        get() = sp.getBoolean("think_sound", true)
+        set(v) = sp.edit().putBoolean("think_sound", v).apply()
+
+    /** בנהיגה לא להקריא קודי אימות (SpokenMessage) */
+    var hideCodes: Boolean
+        get() = sp.getBoolean("hide_codes", true)
+        set(v) = sp.edit().putBoolean("hide_codes", v).apply()
+
+    /** "שקט לרבע שעה": בלי הקראת הודעות עד הזמן הזה (Mute), 0 = לא פעיל */
+    var muteUntil: Long
+        get() = sp.getLong("mute_until", 0L)
+        set(v) = sp.edit().putLong("mute_until", v).apply()
+
     /** חלון עוזי צף מעל אפליקציה אחרת בזמן שיחה (AssistOverlay) */
     var assistOverlay: Boolean
         get() = sp.getBoolean("assist_overlay", true)

@@ -145,4 +145,29 @@ class CommandsTest {
         c.pause().stop().destroy()
         assertEquals(false, AssistActivity.visible)
     }
+
+    @Test fun muteAndResume() {
+        val p = Prefs(ctx)
+        assertEquals(LocalCommands.Action.STOP, ask("שקט")!!.action)
+        assertEquals(false, Mute.active(p))
+        assertTrue(ask("שקט לרבע שעה")!!.reply.contains("רבע שעה"))
+        assertEquals(true, Mute.active(p))
+        assertEquals(false, Mute.active(p, System.currentTimeMillis() + 16 * 60_000L))
+        ask("תחזור להקריא")
+        assertEquals(false, Mute.active(p))
+        ask("אל תקריא הודעות")
+        assertEquals(true, Mute.active(p))
+    }
+
+    @Test fun repeatLastReply() {
+        Repeat.last = "הודעה חדשה מדני."
+        assertEquals("הודעה חדשה מדני.", ask("תחזור על זה")!!.reply)
+        assertEquals("הודעה חדשה מדני.", ask("מה אמרת?")!!.reply)
+    }
+
+    @Test fun flashlightAndUnknownAppAreSafe() {
+        assertNotNull(ask("תדליק פנס")) // בלי פנס (מדמה) – תשובה, לא קריסה
+        assertNull(ask("תפתח את אפליקציה שלא קיימת")) // עובר ל-AI
+        assertTrue(ask("תוסיף פנס לרשימת הקניות")!!.reply.contains("פנס"))
+    }
 }

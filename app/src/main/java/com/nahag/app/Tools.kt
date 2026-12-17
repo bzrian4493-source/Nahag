@@ -114,5 +114,6 @@ object Tools {
         AddTaskTool, ListTasksTool, CompleteTaskTool, MoveTaskTool, DeleteTaskTool, DayPlanTool,
         StatusReportTool, RememberTool, PlaceReminderTool, LeaveTool,
         AddExpenseTool, BudgetSummaryTool,
+        OpenAppTool, FlashlightTool,
     )
 }

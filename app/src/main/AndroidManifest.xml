@@ -111,6 +111,18 @@
             </intent-filter>
         </activity>
 
+        <!-- כפתור "מצב נהיגה" בווילון ההגדרות המהירות -->
+        <service
+            android:name=".DriveTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_drive"
+            android:label="מצב נהיגה"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- חלון עוזר צף: לחיצה ארוכה על כפתור ההפעלה, כשעוזי נבחר כעוזר הדיגיטלי הראשי -->
         <activity
             android:name=".AssistActivity"
