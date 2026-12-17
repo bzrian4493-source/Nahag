@@ -138,4 +138,44 @@ class VoiceWakeTest {
             ins.runOnMainSync { a.changeDriveMode(false); a.stopAll(); VoiceWake.delete(app) }
         }
     }
+
+    private fun shell(cmd: String) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+    }
+
+    /** מסך כבוי, מצב "תמיד": "היי עוזי" מדליק את המסך ומציג את חלון העוזר עם הסבב שהתחיל */
+    @Test fun wakesWithScreenOff() {
+        app.getSharedPreferences("nahag", 0).edit().remove("last_crash").commit()
+        shell("appops set com.nahag.app SYSTEM_ALERT_WINDOW allow")
+        VoiceWake.save(app, listOf(0, 1, 0, 1, 0).map { clip(it) })
+        val prefs = Prefs(app)
+        prefs.voiceWake = true
+        prefs.voiceWakeVerify = ""
+        prefs.voiceWakeMode = WakePolicy.ALWAYS
+        voice = null
+        mute = false
+        VoiceWake.testMic = { FakeRoom() }
+        val a = Assistant.get(app)
+        val pm = app.getSystemService(android.os.PowerManager::class.java)
+        try {
+            ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use {
+                waitFor("האזנה", 15) { VoiceWake.recording }
+                shell("input keyevent 223")
+                waitFor("כיבוי מסך", 10) { !pm.isInteractive && !NavOverlay.appVisible }
+                Thread.sleep(2000)
+                assertTrue("הפסיק להקשיב במסך כבוי: ${VoiceWake.status}", VoiceWake.recording)
+                pos = 0
+                voice = clip(2)
+                waitFor("התעוררות במסך כבוי", 8) { a.busy }
+                waitFor("חלון עוזר והמסך נדלק", 8) { AssistActivity.visible && pm.isInteractive }
+            }
+        } finally {
+            voice = null
+            VoiceWake.testMic = null
+            prefs.voiceWakeMode = WakePolicy.BALANCED
+            ins.runOnMainSync { a.stopAll(); VoiceWake.delete(app) }
+            shell("input keyevent 224")
+            shell("input keyevent 82")
+        }
+    }
 }

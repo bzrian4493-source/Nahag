@@ -4,7 +4,7 @@
 P=com.nahag.app; ROLE=android.app.role.ASSISTANT; FAIL=0
 ok() { echo "QA PASS: $1"; }
 bad() { echo "QA FAIL: $1"; FAIL=1; }
-check() { local n="$1"; shift; for i in $(seq 1 "${T:-20}"); do if eval "$@" >/dev/null 2>&1; then ok "$n"; return 0; fi; sleep 1; done; bad "$n"; return 1; }
+check() { local n="$1"; shift; for i in $(seq 1 "${T:-20}"); do if eval "$@" >/dev/null 2>&1; then ok "$n"; return 0; fi; sleep 1; done; bad "$n"; adb shell dumpsys activity activities | grep -E "ResumedActivity" | head -3; return 1; }
 sec() { adb shell settings get secure "$1" | tr -d '\r'; }
 svc() { adb shell dumpsys activity services $P/.VoiceWakeService | grep -q "isForeground=true"; }
 rec() { adb shell dumpsys audio | sed -n '/RecordActivityMonitor/,/^$/p' | grep "pack:$P" | tail -1; }
@@ -38,7 +38,7 @@ check "microphone really recording" mic_on
 echo "QA INFO: $(rec)"; rec | grep -q "silenced:true" && bad "mic silenced" || ok "mic not silenced"
 
 echo "--- 2. assist button"
-adb shell input keyevent 3; adb shell cmd voiceinteraction show
+adb shell input keyevent 3; sleep 1; adb shell input keyevent 219 # KEYCODE_ASSIST – אותו מסלול כמו לחיצה ארוכה על הכפתור
 check "assistant window opens" 'adb shell dumpsys activity activities | grep -q "ResumedActivity.*AssistActivity"'
 adb shell input keyevent 4; sleep 2
 
@@ -53,7 +53,7 @@ T=30 check "screen on again: microphone open" mic_on
 echo "--- 4. locked with PIN"
 adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 2; adb shell input keyevent 224; sleep 2
 adb shell dumpsys window | grep -E "isKeyguardShowing|mKeyguardShowing|KeyguardShowing" | head -3
-adb shell cmd voiceinteraction show
+adb shell input keyevent 219
 check "assistant window opens above the lock screen" 'adb shell dumpsys activity activities | grep -q "ResumedActivity.*AssistActivity"'
 adb shell dumpsys trust | grep -q "deviceLocked=1" && ok "device stayed locked" || bad "device not locked"
 adb shell input keyevent 4; adb shell locksettings clear --old 1234; sleep 1; adb shell input keyevent 82
