@@ -158,7 +158,9 @@ class VoiceWakeTest {
         val a = Assistant.get(app)
         val pm = app.getSystemService(android.os.PowerManager::class.java)
         try {
-            ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use {
+            // בלי use: הסגירה של ActivityScenario נתקעת כשהמסך כבוי
+            ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java))
+            run {
                 waitFor("האזנה", 15) { VoiceWake.recording }
                 shell("input keyevent 223")
                 waitFor("כיבוי מסך", 10) { !pm.isInteractive && !NavOverlay.appVisible }
@@ -168,6 +170,7 @@ class VoiceWakeTest {
                 voice = clip(2)
                 waitFor("התעוררות במסך כבוי", 8) { a.busy }
                 waitFor("חלון עוזר והמסך נדלק", 8) { AssistActivity.visible && pm.isInteractive }
+                android.util.Log.i("QA", "QA PASS: screen-off wake, window shown, screen on")
             }
         } finally {
             voice = null
