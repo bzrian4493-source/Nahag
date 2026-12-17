@@ -35,6 +35,8 @@ data class ChatMsg(
     val pkg: String = "com.whatsapp",
     /** קבוצה (לא שיחה פרטית) */
     val group: Boolean = false,
+    /** ההודעה האחרונה בהתראה היא שלי (אחרי "השב" וואטסאפ מפרסם את ההתראה שוב) */
+    val mine: Boolean = false,
 )
 
 /** מה שאפליקציית הניווט מציגה בהתראה שלה (Google Maps: חץ + מרחק + זמן הגעה) */
@@ -136,7 +138,7 @@ object Hub {
     /** שליטה בנגן שמתנגן עכשיו. false = אין נגן פעיל (אז משתמשים ב-Music) */
     fun media(action: Music.Action): Boolean = NahagNotificationListener.instance?.control(action) ?: false
 
-    /** תשובה להודעה דרך כפתור "השב" של ההתראה. נקרא רק אחרי אישור קולי. */
+    /** תשובה להודעה דרך כפתור "השב" של ההתראה. נקרא רק אחרי אישור קולי, או מ-AutoReply (בתנאים שם). */
     fun sendReply(ctx: Context, msg: ChatMsg, text: String): Boolean {
         val action = msg.reply ?: return false
         val inputs = action.remoteInputs ?: return false
@@ -147,6 +149,7 @@ object Hub {
         RemoteInput.addResultsToIntent(inputs, intent, results)
         return try {
             action.actionIntent.send(ctx, 0, intent)
+            AutoReply.mark(ctx, msg.sender)
             true
         } catch (e: PendingIntent.CanceledException) {
             false
@@ -274,6 +277,7 @@ class NahagNotificationListener : NotificationListenerService() {
         var sender = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         var text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         var count = 1
+        var mine = false
         val style = try {
             NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         } catch (e: Exception) {
@@ -286,6 +290,8 @@ class NahagNotificationListener : NotificationListenerService() {
             (msgs.isEmpty() && (sender.contains(" @ ") || Regex("^.+: .+").matches(sender)))
         if (msgs.isNotEmpty()) {
             val last = msgs.last()
+            val me = style?.user?.name?.toString()
+            mine = last.person == null || (!me.isNullOrBlank() && last.person?.name?.toString() == me)
             val person = last.person?.name?.toString()
             val conv = style?.conversationTitle?.toString()
             if (conv != null && person != null && conv != person) group = true
@@ -299,7 +305,7 @@ class NahagNotificationListener : NotificationListenerService() {
         sender = Messages.cleanName(sender).ifBlank { sender }
         if (sender.isBlank() || text.isBlank()) return null
         val reply = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
-        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName, group)
+        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName, group, mine)
     }
 
     private fun isNavigation(sbn: StatusBarNotification): Boolean {

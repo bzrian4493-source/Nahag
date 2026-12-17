@@ -64,6 +64,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("barge_in", true)
         set(v) = sp.edit().putBoolean("barge_in", v).apply()
 
+    /** מענה אוטומטי למועדפים בנהיגה (AutoReply) – כבוי עד שהמשתמש מדליק */
+    var autoReply: Boolean
+        get() = sp.getBoolean("auto_reply_on", false)
+        set(v) = sp.edit().putBoolean("auto_reply_on", v).apply()
+
+    var autoReplyText: String
+        get() = str("auto_reply_text", "").ifBlank { AutoReply.DEFAULT_TEXT }
+        set(v) = put("auto_reply_text", v.trim())
+
     /** צליל עדין בזמן שעוזי חושב (ThinkSound) */
     var thinkSound: Boolean
         get() = sp.getBoolean("think_sound", true)

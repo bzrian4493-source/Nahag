@@ -218,4 +218,22 @@ class LogicTest {
         assertNull(FlashlightTool.parse("תזכיר לי לקנות פנס"))
         assertNull(FlashlightTool.parse("צריך לקנות פנס"))
     }
+
+    @Test fun autoReplyOnlyExactFavorite() {
+        val favs = listOf(Favorite("דניאל כהן", "050-1234567", "דני"), Favorite("אמא ❤️", "0521112222", ""))
+        assertTrue(AutoReply.isExact("דניאל כהן", favs))
+        assertTrue(AutoReply.isExact("אמא", favs))
+        assertTrue(AutoReply.isExact("+972 50-123-4567", favs))
+        // שם דומה או חלקי – אדם אחר
+        for (s in listOf("דניאל", "דני", "דניאל כהן לוי", "אמא של יוסי", "+972 50-123-4568", "")) assertFalse(s, AutoReply.isExact(s, favs))
+    }
+
+    @Test fun autoReplyOncePerDrive() {
+        val start = 100 * 3_600_000L
+        val now = start + 10 * 60_000L
+        assertTrue(AutoReply.due(0L, start, now))
+        assertFalse(AutoReply.due(start + 60_000L, start, now + 5 * 3_600_000L)) // כבר ענינו בנסיעה הזו
+        assertFalse(AutoReply.due(start - 5 * 60_000L, start, now)) // התנתק והתחבר – אותה נסיעה
+        assertTrue(AutoReply.due(start - 3_600_000L, start, now))
+    }
 }

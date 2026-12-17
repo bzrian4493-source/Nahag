@@ -170,4 +170,52 @@ class CommandsTest {
         assertNull(ask("תפתח את אפליקציה שלא קיימת")) // עובר ל-AI
         assertTrue(ask("תוסיף פנס לרשימת הקניות")!!.reply.contains("פנס"))
     }
+
+    private fun chat(sender: String, group: Boolean = false, mine: Boolean = false): ChatMsg {
+        val pi = android.app.PendingIntent.getBroadcast(ctx, 0, android.content.Intent("test.REPLY"), android.app.PendingIntent.FLAG_MUTABLE)
+        val action = android.app.Notification.Action.Builder(null as android.graphics.drawable.Icon?, "השב", pi)
+            .addRemoteInput(android.app.RemoteInput.Builder("k").build()).build()
+        return ChatMsg("key", sender, "מה קורה", 1, System.currentTimeMillis(), action, group = group, mine = mine)
+    }
+
+    private fun sentReplies(): List<String> = org.robolectric.Shadows.shadowOf(ctx as android.app.Application).broadcastIntents
+        .filter { it.action == "test.REPLY" }
+        .map { android.app.RemoteInput.getResultsFromIntent(it)?.getCharSequence("k").toString() }
+
+    @Test fun autoReplyRules() {
+        ctx.getSharedPreferences("auto_reply", Context.MODE_PRIVATE).edit().clear().commit()
+        Favorites.save(ctx, listOf(Favorite("דניאל כהן", "0501234567", "דני"), Favorite("אמא", "0521112222", "")))
+        val start = System.currentTimeMillis() - 60_000L
+        fun go(m: ChatMsg, driving: Boolean = true) = AutoReply.handle(ctx, m, driving, start)
+
+        assertEquals("כבוי כברירת מחדל", false, go(chat("דניאל כהן")))
+        Prefs(ctx).autoReply = true
+        assertEquals("לא בנהיגה", false, go(chat("דניאל כהן"), driving = false))
+        assertEquals("קבוצה", false, go(chat("דניאל כהן", group = true)))
+        assertEquals("הודעה שלי", false, go(chat("דניאל כהן", mine = true)))
+        assertEquals("לא מועדף", false, go(chat("דניאל לוי")))
+        assertTrue(sentReplies().isEmpty())
+
+        assertEquals(true, go(chat("דניאל כהן")))
+        assertEquals(listOf(AutoReply.DEFAULT_TEXT), sentReplies())
+        assertEquals("פעם אחת בנסיעה", false, go(chat("דניאל כהן")))
+        // עניתי לאמא בעצמי → לא לענות גם אוטומטית
+        assertEquals(true, Hub.sendReply(ctx, chat("אמא"), "כבר מגיע"))
+        assertEquals(false, go(chat("אמא")))
+        assertEquals(2, sentReplies().size)
+        assertTrue(ask("למי ענית")!!.reply.let { it.contains("דניאל כהן") && !it.contains("אמא") })
+    }
+
+    @Test fun autoReplyByVoiceNeedsYes() {
+        val p = Prefs(ctx)
+        ask("תפעיל מענה אוטומטי", yes)
+        assertEquals("בלי מועדפים לא נדלק", false, p.autoReply)
+        Favorites.save(ctx, listOf(Favorite("אמא", "0521112222", "")))
+        ask("תפעיל מענה אוטומטי", no)
+        assertEquals(false, p.autoReply)
+        ask("תפעיל מענה אוטומטי", yes)
+        assertEquals(true, p.autoReply)
+        ask("תכבה מענה אוטומטי", no)
+        assertEquals(false, p.autoReply)
+    }
 }

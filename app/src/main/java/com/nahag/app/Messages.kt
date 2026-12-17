@@ -12,7 +12,7 @@ import java.util.Locale
 /**
  * הודעות (שלב 5): אילו אפליקציות מקריאים, הקראה אוטומטית בנהיגה, מצב פרטיות (רק שם השולח),
  * שעות שקטות, "מה פספסתי?" ותשובה "אני בדרך" עם זמן הגעה מהניווט.
- * כל שליחה – רק דרך כלי עם needsConfirmation (אישור קולי).
+ * כל שליחה – רק דרך כלי עם needsConfirmation (אישור קולי). היוצא מן הכלל היחיד: `AutoReply`.
  */
 object Messages {
 
@@ -80,6 +80,7 @@ object Messages {
         val prefs = assistant.prefs
         val fav = Favorites.isFavorite(ctx, m.sender)
         val quiet = isQuiet(prefs)
+        val answered = AutoReply.handle(ctx, m, assistant.driveMode, driveStart) // גם בשעות שקטות: השליחה שקטה
         if (quiet && !(fav && prefs.favBreakQuiet)) return false // נשמר בהתראות, נכנס ל"מה פספסתי", בלי חלון ובלי קול
         // קבוצות לא מוקראות בנהיגה (רק אם זה מועדף) – נכנסות ל"מה פספסתי"
         if (m.group && !fav) return !assistant.driveMode
@@ -88,7 +89,7 @@ object Messages {
             // לא יותר מפעם בדקה לאותו צ'אט (קבוצות פעילות)
             if (now - (lastAnnounced[m.sender] ?: 0L) > 60_000L) {
                 lastAnnounced[m.sender] = now
-                assistant.announce(announceText(prefs, m), force = quiet)
+                assistant.announce(announceText(prefs, m) + if (answered) " עניתי שאתה נוהג." else "", force = quiet)
             }
         }
         return !prefs.favOnlyAnnounce || fav || !assistant.driveMode

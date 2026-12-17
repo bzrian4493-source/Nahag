@@ -3164,6 +3164,25 @@ private fun MessageSettings(prefs: Prefs) {
 
 /** אנשי קשר מועדפים: בחירה מאנשי הקשר, כינוי, הקראה רק ממועדפים, עקיפת שעות שקטות */
 @Composable
+private fun AutoReplySettings(prefs: Prefs) {
+    var on by remember { mutableStateOf(prefs.autoReply) }
+    var text by remember { mutableStateOf(prefs.autoReplyText) }
+    SwitchRow("🚗 לענות אוטומטית למועדפים כשאני נוהג", on) { on = it; prefs.autoReply = it }
+    Text(
+        "ההודעה נשלחת לבד, בלי לשאול אותך: רק במצב נהיגה, רק למועדפים ברשימה, פעם אחת לכל אחד בנסיעה, ולא בקבוצות.",
+        fontSize = 14.sp, color = Color.LightGray,
+    )
+    if (on) OutlinedTextField(
+        value = text,
+        onValueChange = { text = it; prefs.autoReplyText = it },
+        label = { Text("מה לשלוח") },
+        placeholder = { Text(AutoReply.DEFAULT_TEXT) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
 private fun FavoritesSettings(prefs: Prefs) {
     val ctx = LocalContext.current
     var favs by remember { mutableStateOf(Favorites.all(ctx)) }
@@ -3200,6 +3219,7 @@ private fun FavoritesSettings(prefs: Prefs) {
             TextButton(onClick = { Favorites.remove(ctx, f); favs = Favorites.all(ctx) }) { Text("✕") }
         }
     }
+    if (favs.isNotEmpty()) AutoReplySettings(prefs)
     if (!adding) {
         OutlinedButton(onClick = { adding = true }) { Text("➕ הוסף מועדף") }
     } else if (!WhatsApp.hasContacts(ctx)) {
