@@ -20,7 +20,7 @@ data class RingingCall(
 /**
  * מענה לשיחות בקול: התראת השיחה (CATEGORY_CALL) מגיעה ל-NahagNotificationListener → `detect` מוצא את כפתורי "ענה"/"דחה"
  * (קודם extras של CallStyle, אחרת לפי שם הכפתור) → `Assistant.onIncomingCall` מנמיך צלצול, שואל "לענות?",
- * ולוחץ על הכפתור בהתראה. בלי הרשאות טלפון נוספות.
+ * מקשיב עד סוף הצלצול, ולוחץ על הכפתור בהתראה. בלי הרשאות טלפון נוספות.
  * `call_voice` (ברירת מחדל כן) – בנהיגה; `call_voice_daily` (ברירת מחדל כבוי) – גם מחוץ לנהיגה.
  */
 object CallAnswer {
@@ -59,9 +59,63 @@ object CallAnswer {
         return RingingCall(sbn.key, sbn.packageName, who, answer, decline)
     }
 
-    fun isAnswer(t: String) = ANSWER_WORDS.any { t.contains(it) } || t.contains("תענה") || t.contains("עונה")
-    fun isDecline(t: String) = DECLINE_WORDS.any { t.contains(it) } || t.contains("תדחה") || t.contains("לא עכשיו") ||
-        t.contains("תנתק") || t.contains("לא לענות")
+    enum class Reply { ANSWER, DECLINE, SILENCE }
+
+    private val SAY_ANSWER = setOf("ענה", "תענה", "תעני", "עני", "עונה", "לענות", "קבל", "תקבל", "תרים", "הרם", "answer", "accept")
+    private val SAY_DECLINE = setOf("דחה", "תדחה", "תדחי", "לדחות", "דוחה", "נתק", "תנתק", "סרב", "תסרב", "decline", "reject")
+    private val SAY_SILENCE = setOf("תשתיק", "השתק", "תשתיקי", "להשתיק", "שקט", "תתעלם", "התעלם", "silence", "mute")
+
+    /** מילים ומילות קודקוד לזיהוי בזמן צלצול */
+    val HINTS = listOf("ענה", "תענה", "דחה", "תדחה", "תשתיק", "כן", "לא")
+
+    /**
+     * מה המשתמש ביקש לעשות בשיחה המצלצלת, לפי מילים שלמות. null = לא ברור, ממשיכים להקשיב.
+     * partial – באמצע משפט: רק פקודה מפורשת, בלי "כן"/"לא" ובלי שלילה (המשפט עוד לא נגמר).
+     * afterQuestion – מיד אחרי "לענות?": אז גם "כן" ו"לא" מספיקים. אחרת אלה יכולים להיות נוסעים שמדברים.
+     */
+    fun reply(text: String, partial: Boolean = false, afterQuestion: Boolean = true): Reply? {
+        val w = YesNo.words(text)
+        if (w.isEmpty()) return null
+        val answer = w.any { it in SAY_ANSWER }
+        val decline = w.any { it in SAY_DECLINE }
+        val silence = w.any { it in SAY_SILENCE }
+        val never = "אל" in w
+        val no = never || "לא" in w || "בלי" in w
+        if (partial && no) return null
+        if (listOf(answer, decline, silence).count { it } > 1) return null // "לענות או לדחות" – הד של השאלה
+        return when {
+            silence -> if (no) null else Reply.SILENCE
+            decline -> if (no) null else Reply.DECLINE // "אל תדחה" – לא מנתקים ולא עונים
+            // "אל תענה" = לא לענות, אבל לא ביקשו לנתק למתקשר. "לא לענות" = תשובה לשאלה "לענות?"
+            answer && never -> Reply.SILENCE
+            answer && no -> Reply.DECLINE
+            answer -> Reply.ANSWER
+            partial || !afterQuestion || w.size > 4 -> null
+            no -> Reply.DECLINE
+            YesNo.isYes(text) -> Reply.ANSWER
+            else -> null
+        }
+    }
+
+    fun repeatOn(ctx: Context) = sp(ctx).getBoolean("call_repeat", true)
+    fun setRepeat(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("call_repeat", v).apply()
+
+    /**
+     * "תשתיק": הצלצול נפסק, המתקשר ממשיך לשמוע חיוג. השתקה מלאה דורשת גישת "נא לא להפריע" (יש למי שאישר גישה להתראות);
+     * אם נחסם – הצלצול נשאר בעוצמה הנמוכה של lowerRinger. מחזיר פונקציה שמבטלת.
+     */
+    fun muteRinger(ctx: Context): () -> Unit {
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return {}
+        return try {
+            am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0)
+            val undo = { try { am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) { } }
+            undo
+        } catch (e: Exception) {
+            DiagLog.log("📞", "השתקה מלאה נחסמה")
+            val none = { }
+            none
+        }
+    }
 
     fun press(p: PendingIntent?): Boolean = try {
         p?.send(); p != null

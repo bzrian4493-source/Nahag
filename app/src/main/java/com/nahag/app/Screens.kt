@@ -2139,12 +2139,14 @@ private fun CallVoiceSettings() {
     var daily by remember { mutableStateOf(CallAnswer.dailyOn(ctx)) }
     Text("📞 מענה לשיחות בקול", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
     Text(
-        "כשמגיעה שיחה (טלפון או וואטסאפ) עוזי מנמיך את הצלצול ושואל \"לענות?\" – אומרים \"ענה\" או \"דחה\". " +
+        "כשמגיעה שיחה (טלפון או וואטסאפ) עוזי מנמיך את הצלצול ושואל \"לענות?\" – אומרים \"ענה\", \"דחה\" או \"תשתיק\" (הצלצול נפסק, בלי לנתק). " +
             "צריך גישה להתראות (כבר מאושרת).",
         fontSize = 13.sp, color = LuxMuted,
     )
     SwitchRow("במצב נהיגה", drive) { drive = it; CallAnswer.setDrive(ctx, it) }
     SwitchRow("גם מחוץ לנהיגה (בבית / בסניף)", daily) { daily = it; CallAnswer.setDaily(ctx, it) }
+    var again by remember { mutableStateOf(CallAnswer.repeatOn(ctx)) }
+    SwitchRow("לחזור על שם המתקשר אם לא עניתי", again) { again = it; CallAnswer.setRepeat(ctx, it) }
 }
 
 @Composable

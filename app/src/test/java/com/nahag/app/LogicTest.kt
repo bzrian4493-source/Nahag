@@ -100,11 +100,18 @@ class LogicTest {
     }
 
     @Test fun callWords() {
-        assertTrue(CallAnswer.isAnswer("ענה"))
-        assertTrue(CallAnswer.isAnswer("תענה"))
-        assertTrue(CallAnswer.isDecline("דחה"))
-        assertTrue(CallAnswer.isDecline("לא עכשיו"))
-        assertFalse(CallAnswer.isAnswer("דחה"))
+        val a = CallAnswer.Reply.ANSWER; val d = CallAnswer.Reply.DECLINE; val m = CallAnswer.Reply.SILENCE
+        for (x in listOf("ענה", "תענה", "כן", "כן תענה", "שנייה אני עונה", "אוקיי")) assertEquals(x, a, CallAnswer.reply(x))
+        for (x in listOf("דחה", "תדחה", "לא", "לא עכשיו", "אני לא עונה", "לא לענות")) assertEquals(x, d, CallAnswer.reply(x))
+        // באג: "אל תענה" ענה לשיחה
+        for (x in listOf("אל תענה", "תשתיק", "תתעלם")) assertEquals(x, m, CallAnswer.reply(x))
+        for (x in listOf("אל תדחה", "לכן חשבתי", "מי זה", "לענות או לדחות", "אמרתי לו את זה אתמול כן", "")) assertNull(x, CallAnswer.reply(x))
+        // באמצע משפט: רק פקודה מפורשת
+        assertEquals(a, CallAnswer.reply("תענה", partial = true))
+        for (x in listOf("כן", "לא", "אל", "אל תענה")) assertNull(x, CallAnswer.reply(x, partial = true))
+        // לא אחרי שאלה – "כן" של נוסע לא עונה
+        assertNull(CallAnswer.reply("כן", afterQuestion = false))
+        assertEquals(a, CallAnswer.reply("ענה", afterQuestion = false))
     }
 
     @Test fun hebrewTime() {
@@ -235,5 +242,25 @@ class LogicTest {
         assertFalse(AutoReply.due(start + 60_000L, start, now + 5 * 3_600_000L)) // כבר ענינו בנסיעה הזו
         assertFalse(AutoReply.due(start - 5 * 60_000L, start, now)) // התנתק והתחבר – אותה נסיעה
         assertTrue(AutoReply.due(start - 3_600_000L, start, now))
+    }
+
+    @Test fun confirmNeedsClearYes() {
+        for (x in listOf("כן", "כן תשלח", "תשלח לו", "יאללה", "אוקיי", "בטח כן")) assertTrue(x, YesNo.isYes(x))
+        // "לכן" הכיל "כן" ואישר שליחה
+        for (x in listOf("לכן חשבתי", "לא", "אל תשלח", "כן אבל לא עכשיו", "שכנה", "רגע", "מוכן", "", "אמרתי לאמא שהכול בסדר אצלנו היום כן"))
+            assertFalse(x, YesNo.isYes(x))
+    }
+
+    @Test fun hypothesesPick() {
+        // שם של מועדף בהשערה שנייה, כשהשם בראשונה לא מוכר
+        val all = listOf("תתקשר לאימה", "תתקשר לאמא", "תתקשר לרמה")
+        assertEquals("תתקשר לאמא", Hypotheses.refineName(all, listOf("אמא")) { false })
+        assertEquals("יש איש קשר כזה – לא מחליפים", "תתקשר לאימה", Hypotheses.refineName(all, listOf("אמא")) { it == "אימה" })
+        assertEquals("תתקשר לאימה", Hypotheses.refineName(all, listOf("דני")) { false })
+        // לא שליחה/חיוג – לא נוגעים
+        assertEquals("מה זה אימה", Hypotheses.refineName(listOf("מה זה אימה", "מה זה אמא"), listOf("אמא")) { false })
+        // השערה שונה לגמרי, או משפט ארוך – לא מנסים
+        assertEquals(listOf("שיר הבא"), Hypotheses.alternatives(listOf("שירה בא", "שיר הבא", "מה השעה עכשיו")))
+        assertTrue(Hypotheses.alternatives(listOf("ספר לי על ההיסטוריה של העיר ירושלים", "ספר לי על ההיסטוריה של העיר ירושליים")).isEmpty())
     }
 }

@@ -20,6 +20,10 @@ class SpeechException(message: String, val code: Int = 0) : Exception(message)
 class SpeechInput(private val context: Context) {
 
     private var current: SpeechRecognizer? = null
+
+    /** כל ההשערות של ההקשבה האחרונה, הטובה ראשונה (ראה Hypotheses) */
+    var alternatives: List<String> = emptyList()
+        private set
     private val main = Handler(Looper.getMainLooper())
 
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
@@ -27,6 +31,7 @@ class SpeechInput(private val context: Context) {
     /**
      * מחזיר את הטקסט שנאמר, או null אם לא נשמע כלום. זורק SpeechException בשגיאה אמיתית.
      * onDevice – זיהוי על המכשיר בלבד (Android 12+, בלי אינטרנט, בלי צפצוף) אם זמין.
+     * hints – מילים להעדיף (Android 13+). acceptPartial – true על תוצאה חלקית = מסיימים מיד ומחזירים אותה.
      * noSpeechTimeoutMs – אם לא התחילו לדבר תוך הזמן הזה, מחזיר null (0 = ברירת המחדל של המערכת).
      */
     suspend fun listen(
@@ -34,18 +39,21 @@ class SpeechInput(private val context: Context) {
         onDevice: Boolean = false,
         noSpeechTimeoutMs: Long = 0,
         maxMs: Long = 0,
+        hints: List<String> = emptyList(),
+        acceptPartial: ((String) -> Boolean)? = null,
         onPartial: (String) -> Unit = {},
     ): String? {
+        alternatives = emptyList()
         // קודם הזיהוי של Google (תומך בעברית), ואם הוא נכשל בשפה – ברירת המחדל של המערכת
         val google = if (onDevice) null else HebrewSpeech.googleService(context)
         try {
-            return listenOnce(preferOffline, onDevice, google, noSpeechTimeoutMs, maxMs, onPartial)
+            return listenOnce(preferOffline, onDevice, google, noSpeechTimeoutMs, maxMs, hints, acceptPartial, onPartial)
         } catch (e: SpeechException) {
             if (e.code !in LANGUAGE_ERRORS) throw e
             HebrewSpeech.requestDownload(context)
             if (google == null) throw e
         }
-        return listenOnce(preferOffline, onDevice, null, noSpeechTimeoutMs, maxMs, onPartial)
+        return listenOnce(preferOffline, onDevice, null, noSpeechTimeoutMs, maxMs, hints, acceptPartial, onPartial)
     }
 
     private suspend fun listenOnce(
@@ -54,6 +62,8 @@ class SpeechInput(private val context: Context) {
         service: ComponentName?,
         noSpeechTimeoutMs: Long,
         maxMs: Long,
+        hints: List<String>,
+        acceptPartial: ((String) -> Boolean)?,
         onPartial: (String) -> Unit,
     ): String? =
         suspendCancellableCoroutine { cont ->
@@ -113,10 +123,18 @@ class SpeechInput(private val context: Context) {
                     val p = firstResult(partialResults)
                     if (!p.isNullOrBlank()) began = true
                     p?.let(onPartial)
+                    // "ענה" באמצע צלצול – לא מחכים לסוף המשפט
+                    if (!closed && !p.isNullOrBlank() && acceptPartial?.invoke(p) == true) {
+                        r.cancel()
+                        close()
+                        if (cont.isActive) cont.resume(p)
+                    }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (closed) return
                     close()
+                    alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { !it.isNullOrBlank() }
                     if (cont.isActive) cont.resume(firstResult(results)?.takeIf { it.isNotBlank() })
                 }
 
@@ -135,7 +153,10 @@ class SpeechInput(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "he-IL")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, Hypotheses.MAX)
+                if (Build.VERSION.SDK_INT >= 33 && hints.isNotEmpty()) {
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints))
+                }
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 // בלי אינטרנט: זיהוי על המכשיר (צריך חבילת עברית אופליין מורדת)
                 if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)

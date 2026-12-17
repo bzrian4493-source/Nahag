@@ -100,7 +100,7 @@
   "יוצא הביתה"/"סיימתי לעבוד" (סיכום היום+ניווט הביתה+מוזיקה), "לילה טוב" (`Evening.build`). `Action.MUSIC_AFTER` → מוזיקה אחרי ההקראה.
 - `CallAnswer.kt` – **מענה לשיחות בקול** (טלפון + וואטסאפ, בלי הרשאות טלפון): `detect` בהתראת CATEGORY_CALL (`android.answerIntent`/
   `declineIntent` או כפתורים "ענה"/"דחה"; בלי "ענה" = שיחה פעילה) → `Live.ringing` → `Assistant.onIncomingCall`: `lowerRinger` (מנמיך, לא משתיק),
-  "שיחה נכנסת מX. לענות?" ×2 → `press` על כפתור ההתראה. גם "ענה"/"דחה" ב-`LocalCommands` כשמצלצל. `call_voice` (נהיגה, כן) /
+  "שיחה נכנסת מX. לענות?" (עד 3, `call_repeat`) והקשבה עד סוף הצלצול → `reply` (ANSWER/DECLINE/SILENCE, מילים שלמות; "ענה" גם מתוצאה חלקית, "כן"/"לא" רק אחרי השאלה) → `press` על כפתור ההתראה. "תשתיק" = `muteRinger`. גם "ענה"/"דחה" ב-`LocalCommands` כשמצלצל. `call_voice` (נהיגה, כן) /
   `call_voice_daily` (כבוי). הגדרות: `CallVoiceSettings` בכרטיס "הודעות ושיחות". **לא נבדק על מכשיר – מיקרופון בזמן צלצול לא מובטח.**
 - `Branch.kt` – חיבור לאפליקציית **פניות סניף** (`com.branch.inbox`, ריפו BranchInbox, הצד שלה: `NahagBridge.java`).
   `contentResolver.call("content://com.branch.inbox.nahag", summary/list/find/case/close/remind)` – רק אחרי
@@ -212,6 +212,9 @@
 - `AutoReply.kt` – **מענה אוטומטי בנהיגה** ("אני נוהג, אחזור אליך", `auto_reply_on` כבוי כברירת מחדל, `auto_reply_text`): מ-`Messages.onIncoming`, דרך "השב" של ההתראה.
   רק מועדף בשם **זהה** (`isExact`, לא `isFavorite`), לא קבוצה/הודעה שלי (`ChatMsg.mine`), פעם בנסיעה (30 דק' לפחות בין תשובות), לא אחרי תשובה שלי
   (`Hub.sendReply` → `mark`). פקודות: "תפעיל מענה אוטומטי" (באישור) / "תכבה…" / "למי ענית". הגדרות: `AutoReplySettings` בתוך המועדפים.
+- `SpeechPick.kt` – `YesNo.isYes` (כל אישורי "כן או לא?"): מילים שלמות, ספק = לא. `Hypotheses`: `SpeechInput.listen` מבקש 5 השערות (`alternatives`) + `hints`
+  (EXTRA_BIASING_STRINGS, Android 13+). `Assistant.localCommand` – השערה דומה רק אם הראשונה לא פקודה; `refine` – שם מועדף בשליחה/חיוג. ביומן "👂 השערה".
+  אישורים והכתבת הודעה = תמיד ההשערה הראשונה. לא להשוות פקודות עם `contains` על מילה קצרה ("אל תענה" ענה לשיחה).
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
 - `Assistant.respond()` – הניתוב: מובנה → AI. `respondInner` מסיר קודם "היי עוזי" (`WakeWord.match`) – גם בהקלדה; "היי עוזי" לבד → "כן, אדוני?" + ממשיך להקשיב. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).

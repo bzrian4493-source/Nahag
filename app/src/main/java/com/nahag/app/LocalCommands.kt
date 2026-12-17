@@ -60,8 +60,11 @@ object LocalCommands {
 
         // שיחה מצלצלת: "ענה" / "דחה"
         Live.ringing?.let { c ->
-            if (CallAnswer.isAnswer(t)) return Result(if (CallAnswer.press(c.answer)) "" else "לא הצלחתי לענות", Action.DONE)
-            if (CallAnswer.isDecline(t)) return Result(if (CallAnswer.press(c.decline)) "דחיתי" else "לא הצלחתי לדחות", Action.DONE)
+            when (CallAnswer.reply(t, afterQuestion = false)) {
+                CallAnswer.Reply.ANSWER -> return Result(if (CallAnswer.press(c.answer)) "" else "לא הצלחתי לענות", Action.DONE)
+                CallAnswer.Reply.DECLINE -> return Result(if (CallAnswer.press(c.decline)) "דחיתי" else "לא הצלחתי לדחות", Action.DONE)
+                else -> {}
+            }
         }
 
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)

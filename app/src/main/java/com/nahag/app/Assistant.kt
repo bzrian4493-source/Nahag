@@ -121,14 +121,21 @@ class Assistant private constructor(private val app: Context) {
             endConversation = false
             keepListening = false
             while (true) {
+                alternatives = emptyList()
                 val said = text ?: run {
                     state = VoiceState.LISTENING
                     status = if (followUp) "ממשיך להקשיב… אפשר להמשיך לדבר" else ""
                     heard = ""
                     // אם לא מתחילים לדבר תוך 6 שניות – מפסיקים להקשיב
                     val wait = if (keepListening) 12_000L else if (followUp && !wasCut) followSeconds() * 1000L else 6_000L
-                    speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait) { heard = it }
+                    speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait, hints = Hypotheses.hints(app)) { heard = it }
                         ?.takeIf { it.isNotBlank() }
+                        ?.let { first ->
+                            val all = speech.alternatives
+                            val best = Hypotheses.refine(all, app) ?: first
+                            alternatives = if (best == first) Hypotheses.alternatives(all) else emptyList()
+                            best
+                        }
                 }
                 if (said == null) {
                     if (!followUp) {
@@ -212,6 +219,24 @@ class Assistant private constructor(private val app: Context) {
     }
 
     private var bargeFailures = 0
+
+    /** השערות נוספות של הזיהוי למשפט הנוכחי – נבדקות רק אם הראשונה לא פקודה מובנית */
+    private var alternatives: List<String> = emptyList()
+
+    /** הפקודה המובנית הראשונה שמתאימה: מה שנשמע, ואם לא – השערה דומה. "עצור" רק מההשערה הראשונה */
+    private suspend fun localCommand(text: String, confirm: suspend (String) -> Boolean): LocalCommands.Result? {
+        LocalCommands.handle(text, app, confirm)?.let { return it }
+        for (alt in alternatives) {
+            val t = WakeWord.match(alt) ?: alt
+            if (t.isBlank()) continue
+            val r = LocalCommands.handle(t, app, confirm) ?: continue
+            if (r.action == LocalCommands.Action.STOP) continue
+            DiagLog.log("👂 השערה", "\"${text.take(40)}\" → \"${t.take(40)}\"")
+            heard = t
+            return r
+        }
+        return null
+    }
 
     /**
      * מקריא תשובה ובמקביל מקשיב אם המשתמש מדבר מעליה (`BargeIn`).
@@ -305,48 +330,75 @@ class Assistant private constructor(private val app: Context) {
         }
     }
 
-    /** שיחה נכנסת: מנמיך צלצול, "שיחה נכנסת מדני. לענות?" → "ענה" / "דחה" → לוחץ על הכפתור בהתראת השיחה */
+    /**
+     * שיחה נכנסת: מנמיך צלצול, "שיחה נכנסת מדני. לענות?", ומקשיב עד סוף הצלצול ל"ענה" / "דחה" / "תשתיק" (`CallAnswer.reply`).
+     * "ענה" מתקבל באמצע משפט; "כן"/"לא" רק מיד אחרי השאלה. אחרי "תשתיק" עוד אפשר להגיד "ענה".
+     */
     fun onIncomingCall(c: RingingCall) {
         if (!CallAnswer.enabled(app, driveMode)) return
         if (!hasMic()) return
         heard = ""
         launchTurn {
             val restore = CallAnswer.lowerRinger(app)
+            var unmute: (() -> Unit)? = null
+            fun ringing() = Live.ringing?.key == c.key
             try {
                 val who = c.caller.ifBlank { "מספר לא מזוהה" }
                 answer = "📞 שיחה נכנסת: $who"
-                var tries = 0
-                var done = false
-                while (!done && tries < 2 && Live.ringing?.key == c.key) {
-                    tries++
-                    state = VoiceState.SPEAKING
-                    speaker.speak(if (tries == 1) "שיחה נכנסת מ$who. לענות?" else "לענות או לדחות?", prefs.speechRate)
-                    if (Live.ringing?.key != c.key) break
+                val maxAsks = if (CallAnswer.repeatOn(app)) 3 else 1
+                val until = System.currentTimeMillis() + 60_000
+                var asks = 0
+                var listens = 0
+                var errors = 0
+                while (ringing() && System.currentTimeMillis() < until && errors < 5) {
+                    // שואלים בהתחלה, ושוב אחרי כל שתי הקשבות בלי תשובה
+                    val ask = unmute == null && asks < maxAsks && listens % 2 == 0
+                    if (ask) {
+                        asks++
+                        state = VoiceState.SPEAKING
+                        speaker.speak(if (asks == 1) "שיחה נכנסת מ$who. לענות?" else "$who מתקשר. לענות או לדחות?", prefs.speechRate)
+                        if (!ringing()) break
+                    }
+                    listens++
                     state = VoiceState.LISTENING
                     heard = ""
-                    val reply = try {
-                        withContext(Dispatchers.Main) { speech.listen(preferOffline = !isOnline()) { heard = it } }
+                    val said = try {
+                        speech.listen(
+                            preferOffline = !isOnline(), hints = CallAnswer.HINTS,
+                            acceptPartial = { !ringing() || CallAnswer.reply(it, partial = true) != null },
+                        ) { heard = it }.also { errors = 0 }
                     } catch (e: SpeechException) {
+                        errors++
+                        DiagLog.log("📞", "שגיאת הקשבה ${e.code}")
                         null
                     }
-                    val t = reply?.trim()?.lowercase().orEmpty()
-                    DiagLog.log("📞", "תשובה: \"$t\"")
-                    if (Live.ringing?.key != c.key) break
-                    when {
-                        CallAnswer.isDecline(t) || (t.isNotBlank() && !isYes(t) && t.contains("לא")) -> {
-                            done = true
-                            CallAnswer.press(c.decline)
-                            state = VoiceState.SPEAKING
-                            speaker.speak("דחיתי", prefs.speechRate)
-                        }
-                        CallAnswer.isAnswer(t) || isYes(t) -> {
-                            done = true
+                    if (!ringing()) break
+                    val reply = said?.let { CallAnswer.reply(it, afterQuestion = ask) }
+                    if (said != null) DiagLog.log("📞", "נשמע: \"${said.take(40)}\" → ${reply ?: "לא ברור"}")
+                    when (reply) {
+                        CallAnswer.Reply.ANSWER -> {
+                            unmute?.invoke()
+                            unmute = null
                             restore() // הצלצול חוזר לפני המענה – שלא תישאר עוצמה נמוכה
                             if (!CallAnswer.press(c.answer)) speaker.speak("לא הצלחתי לענות", prefs.speechRate)
+                            return@launchTurn
                         }
+                        CallAnswer.Reply.DECLINE -> {
+                            val ok = CallAnswer.press(c.decline)
+                            state = VoiceState.SPEAKING
+                            speaker.speak(if (ok) "דחיתי" else "לא הצלחתי לדחות", prefs.speechRate)
+                            return@launchTurn
+                        }
+                        CallAnswer.Reply.SILENCE -> if (unmute == null) {
+                            unmute = CallAnswer.muteRinger(app)
+                            answer = "🔕 $who – מושתק. אפשר עוד להגיד \"ענה\""
+                        }
+                        null -> {}
                     }
+                    delay(250) // שהמזהה ישתחרר
                 }
             } finally {
+                unmute?.invoke()
                 restore()
                 state = VoiceState.IDLE
             }
@@ -594,7 +646,7 @@ class Assistant private constructor(private val app: Context) {
             keepListening = true
             return "כן${Persona.addr(app)}?"
         }
-        LocalCommands.handle(text, app, confirm)?.let { r ->
+        localCommand(text, confirm)?.let { r ->
             when (r.action) {
                 LocalCommands.Action.STOP -> return null
                 LocalCommands.Action.NEW_CONVERSATION -> { gemini.reset(); claude.reset() }
@@ -624,7 +676,7 @@ class Assistant private constructor(private val app: Context) {
         state = VoiceState.LISTENING
         heard = ""
         val reply = try {
-            speech.listen(preferOffline = !isOnline()) { heard = it }
+            speech.listen(preferOffline = !isOnline(), hints = CONFIRM_HINTS) { heard = it }
         } catch (e: SpeechException) {
             null
         }
@@ -952,13 +1004,8 @@ class Assistant private constructor(private val app: Context) {
                 instance ?: Assistant(context.applicationContext).also { instance = it }
             }
 
-        private val NO_WORDS = listOf("לא", "בטל", "עזוב", "אל ")
-        private val YES_WORDS = listOf("כן", "אישור", "מאשר", "בטח", "יאללה", "תשלח", "שלח", "תתקשר", "חייג", "בסדר", "אוקיי", "ok")
+        private val CONFIRM_HINTS = listOf("כן", "לא", "תשלח", "בטל")
 
-        fun isYes(text: String): Boolean {
-            val t = " ${text.trim().lowercase()} "
-            if (NO_WORDS.any { t.contains(" $it") }) return false
-            return YES_WORDS.any { t.contains(it) }
-        }
+        fun isYes(text: String): Boolean = YesNo.isYes(text)
     }
 }
