@@ -1,5 +1,6 @@
 package com.nahag.app
 
+import kotlin.coroutines.coroutineContext
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -821,8 +822,13 @@ class Assistant private constructor(private val app: Context) {
             wakeStatus = if (driveByVoice) "😴 ישן – אמור \"היי עוזי\"" else ""
             return
         }
-        if (job != null || wakeJob?.isActive == true) return
-        wakeJob = scope.launch { wakeLoop() }
+        val old = wakeJob
+        if (job != null || old?.isActive == true) return
+        // הלולאה הקודמת בוטלה אבל אולי עוד משחררת את המיקרופון – מחכים לה לפני שפותחים חדשה
+        wakeJob = scope.launch {
+            old?.join()
+            wakeLoop()
+        }
     }
 
     /**
@@ -846,9 +852,13 @@ class Assistant private constructor(private val app: Context) {
                 }
                 val request = text?.let { WakeWord.match(it) }
                 result = request != null
-                if (request != null) {
+                // תוקף: רק אם האימות הזה עדיין הנוכחי (לא בוטל, לא התחיל סבב אחר בינתיים)
+                val self = coroutineContext[Job]
+                if (request != null && wakeJob === self && job == null && !micHeld) {
                     wakeJob = null // כמו ב-wakeLoop: ש-startTurn לא יחכה לעצמו
                     wake(request)
+                } else if (request != null) {
+                    result = null
                 }
             } catch (e: SpeechException) {
                 DiagLog.log("🗣️ הקול שלי", "אימות: שגיאה ${e.code}")
@@ -1148,6 +1158,7 @@ class Assistant private constructor(private val app: Context) {
     private fun friendlyError(e: Exception): String = when (e) {
         is SpeechException, is ClaudeApiException, is GeminiApiException -> e.message ?: "שגיאה"
         is SocketTimeoutException -> "החיבור איטי מדי. נסה שוב"
+        is AiTimeout -> e.message.orEmpty()
         is IOException -> "אין חיבור לאינטרנט"
         else -> "משהו השתבש: ${e.message ?: e.javaClass.simpleName}"
     }

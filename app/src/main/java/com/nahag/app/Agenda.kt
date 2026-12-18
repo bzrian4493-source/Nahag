@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import com.nahag.app.SafeJson.need
+import com.nahag.app.SafeJson.needLong
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -40,16 +42,10 @@ object Reminders {
         private set
 
     fun list(ctx: Context): List<Reminder> {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                Reminder(o.getInt("id"), o.getString("text"), o.getLong("at"))
-            }.sortedBy { it.at }
-        } catch (e: Exception) {
-            emptyList()
-        }
+        return SafeJson.load(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE), KEY) { o ->
+            val id = o.needLong("id") ?: return@load null
+            Reminder(id.toInt(), o.need("text") ?: return@load null, o.needLong("at") ?: return@load null)
+        }.sortedBy { it.at }
     }
 
     private fun save(ctx: Context, list: List<Reminder>) {
@@ -105,8 +101,38 @@ object Reminders {
         ctx.getSystemService(AlarmManager::class.java)?.cancel(pending(ctx, id))
     }
 
-    /** אחרי הפעלה מחדש של הטלפון */
-    fun rescheduleAll(ctx: Context) = list(ctx).forEach { schedule(ctx, it) }
+    /**
+     * אחרי הדלקה, שינוי שעון/אזור זמן, ובכל פתיחה של עוזי. תזכורות שהזמן שלהן עבר בזמן שהטלפון היה כבוי:
+     * אחת – מוצגת רגיל; כמה – התראה אחת "פספסת N" במקום מבול.
+     */
+    fun rescheduleAll(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val (past, future) = list(ctx).partition { it.at < now - 60_000 }
+        future.forEach { schedule(ctx, it) }
+        when {
+            past.size == 1 -> schedule(ctx, past[0])
+            past.size > 1 -> {
+                save(ctx, future)
+                past.forEach { cancelAlarm(ctx, it.id) }
+                notifyText(ctx, 1, "⏰ פספסת ${past.size} תזכורות", past.joinToString("\n") { "• ${it.text}" })
+            }
+        }
+    }
+
+    private fun notifyText(ctx: Context, id: Int, title: String, text: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "תזכורות", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title)
+            .setContentText(text.lineSequence().firstOrNull().orEmpty())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try { nm.notify(id, n) } catch (e: SecurityException) { }
+    }
 
     fun fire(ctx: Context, id: Int) {
         val r = list(ctx).firstOrNull { it.id == id } ?: return
@@ -144,6 +170,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in setOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
+            Reminders.rescheduleAll(context)
+            return
+        }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Reminders.rescheduleAll(context)
             Morning.schedule(context)
@@ -481,8 +511,13 @@ object CancelReminderTool : AssistantTool {
         .put("properties", props("query" to "מילים מהתזכורת, או ריק למחיקת הכול"))
     override val needsConfirmation = true
     override fun confirmationPrompt(input: JSONObject): String {
-        val q = input.optString("query")
-        return if (q.isBlank()) "למחוק את כל התזכורות" else "למחוק את התזכורת על $q"
+        val q = input.optString("query").trim()
+        val n = App.ctx?.let { c -> Reminders.list(c).count { q.isBlank() || it.text.contains(q) } } ?: 0
+        return when {
+            q.isBlank() -> "למחוק את כל $n התזכורות"
+            n > 1 -> "למחוק $n תזכורות על $q"
+            else -> "למחוק את התזכורת על $q"
+        }
     }
 
     override suspend fun run(input: JSONObject, context: Context): String {

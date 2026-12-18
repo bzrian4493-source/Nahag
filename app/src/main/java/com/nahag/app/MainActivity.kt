@@ -213,6 +213,7 @@ class MainActivity : ComponentActivity() {
         locationGranted = Morning.hasLocation(this)
         val app = applicationContext
         Thread { try { LeaveAlert.plan(app) } catch (e: Exception) { } }.start()
+        Thread { try { Reminders.rescheduleAll(app) } catch (e: Exception) { } }.start()
     }
 
     private fun connectCalendar() {

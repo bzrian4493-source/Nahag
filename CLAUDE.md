@@ -214,6 +214,14 @@
   `SecretBox` (מפתחות API ב-AndroidKeyStore AES-GCM, `enc1:`; בלי כספת – טקסט רגיל), `ApkCheck` (Updater: שם `Nahag.apk` בלבד, `digest` של GitHub,
   ≤80MB, חבילה + חתימה). `WhatsApp.lock/locked` – הנמען נקבע באישור; `ambiguous` → 4 ספרות אחרונות; `WaSendService` לוחץ רק אם כותרת הצ'אט
   (`conversation_contact_name`) תואמת `Pending.expect`. מסך נעול: `LockGuard` על כל סבב (לא בנהיגה), הגדרות → `LockedNotice`, `setShowWhenLocked(false)` ב-onStop מחוץ לנהיגה.
+- **אמינות (שלב 2):** `SafeJson` – כל הרשימות (תזכורות/משימות/רשימות/מקומות/זיכרון) נקראות פר־פריט; פגום → `<key>_bak` לפני דריסה.
+  `Reminders.rescheduleAll` (פתיחה, הדלקה, TIME_SET/TIMEZONE_CHANGED): כמה שעברו → התראה אחת "פספסת N". `Tasks.moveTo` מזיז גם תזכורת.
+  `VoiceWakeService`: `generation` + `startLoop` (join לקודמת) + `watchdog` (דקה בלי פעימה → לולאה חדשה), Throwable → stopSelf. `Speaker.speak` – timeout לפי אורך.
+  `Assistant.resumeWake` מחכה ל-join של הלולאה הקודמת; `verifyWake` מעיר רק אם הוא עדיין `wakeJob` הנוכחי.
+  `ChatEngine`: `UNTRUSTED_TOOLS` → `UNTRUSTED_MARK` לפני התוצאה; אחר כך `STATE_TOOLS` דורשים "כן"; `remember_fact` תמיד (`ALWAYS_CONFIRM`) מה-AI.
+  `guarded`: 25ש' המתנה לרשת (זמן אישור/כלים לא נספר), ניתוק `active` בביטול, `AiTimeout`; בלי היסטוריה לא מאוזנת (max_tokens / נגמרו סבבים).
+  `LocalCommands.isNegated` לפני כל כלל (אחרי "ענה/דחה" כשמצלצל). `Lists.removeMatching`: קניות = זהה בלבד, עותק אחד.
+  `Hub.dedupeKey` = מפתח התראה + זמן ההודעה; `mine` לא נחשב נכנס; ניתוק ה-listener מנקה את `Live`.
 - `AssistService.kt` – **עוזר דיגיטלי מלא:** `UziInteractionService` (VoiceInteractionService) / `UziSessionService` (רק פותח את `AssistActivity`) /
   `UziRecognitionService` (חובה לפי Android; לא מזהה כלום, `selectableAsDefault=false`). קוד המקור של Android 14/15 (`onRoleHoldersChanged`): בחירת עוזר
   **לא** משנה את `voice_recognition_service` – ההנחה הקודמת כאן הייתה שגויה. נבחר ומחובר → `onReady` → `VoiceWake.sync` (מיקרופון מהרקע מותר, גם אחרי הדלקה).

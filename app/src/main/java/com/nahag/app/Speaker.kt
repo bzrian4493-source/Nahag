@@ -127,7 +127,13 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
                 pending.remove(id)
                 return
             }
-            done.await()
+            // מנוע שנתקע לא תוקע את עוזי: מקסימום לפי אורך הטקסט
+            val limit = 4_000L + (clean.length * 140L / rate.coerceAtLeast(0.5f)).toLong()
+            if (kotlinx.coroutines.withTimeoutOrNull(limit) { done.await() } == null) {
+                pending.remove(id)
+                tts.stop()
+                DiagLog.log("🔈 הקראה", "נתקעה – נעצרה אחרי ${limit / 1000} שניות")
+            }
         } catch (e: CancellationException) {
             tts.stop()
             throw e

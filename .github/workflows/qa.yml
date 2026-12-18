@@ -37,9 +37,11 @@ jobs:
               print('LINTCOUNT', v, k)
           PY
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # מכסת אחסון מלאה לא עוצרת גרסה
         if: always()
         with:
           name: qa-reports
+          retention-days: 3
           path: |
             app/build/reports/
             app/build/test-results/
@@ -79,9 +81,11 @@ jobs:
             bash scripts/qa_assistant.sh
             bash scripts/qa_upgrade.sh
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # מכסת אחסון מלאה לא עוצרת גרסה
         if: always()
         with:
           name: smoke-reports
+          retention-days: 3
           path: |
             app/build/reports/androidTests/
             logcat.txt

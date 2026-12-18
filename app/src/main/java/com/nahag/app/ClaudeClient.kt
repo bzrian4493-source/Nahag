@@ -8,7 +8,7 @@ import java.net.URL
 class ClaudeApiException(message: String) : Exception(message)
 
 /** קריאה בודדת ל-Messages API. חוסמת – להריץ על Dispatchers.IO. */
-class ClaudeClient(private val apiKey: String, private val model: String) {
+class ClaudeClient(private val apiKey: String, private val model: String, private val onConn: (HttpURLConnection) -> Unit = {}) {
 
     fun send(system: String, tools: JSONArray, messages: JSONArray): JSONObject {
         val body = JSONObject()
@@ -27,6 +27,7 @@ class ClaudeClient(private val apiKey: String, private val model: String) {
             setRequestProperty("x-api-key", apiKey)
             setRequestProperty("anthropic-version", "2023-06-01")
         }
+        onConn(conn)
         try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

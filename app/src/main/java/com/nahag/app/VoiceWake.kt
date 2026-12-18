@@ -278,7 +278,8 @@ class VoiceWakeService : Service() {
         VoiceWake.running = true
         Assistant.get(this).refreshHandsFree() // הלולאה הישנה במצב בית נכבית
         DiagLog.log("🗣️ הקול שלי", "פעיל, אימות: ${prefs.voiceWakeVerify.ifEmpty { "אין" }}")
-        Thread({ loop() }, "voice-wake").start()
+        startLoop()
+        main.postDelayed(watchdog, 30_000)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -293,6 +294,7 @@ class VoiceWakeService : Service() {
     override fun onDestroy() {
         if (alive) DiagLog.log("🗣️ הקול שלי", "כובה")
         alive = false
+        main.removeCallbacks(watchdog)
         VoiceWake.running = false
         VoiceWake.status = ""
         releaseLock()
@@ -333,7 +335,46 @@ class VoiceWakeService : Service() {
         return null
     }
 
-    private fun loop() {
+    /** כל לולאה מקבלת מספר דור; לולאה ישנה (שנתקעה) יוצאת ברגע שמתחילה חדשה */
+    @Volatile private var generation = 0
+    /** פעימה מהלולאה – אם נעצרה יותר מדקה, ה-watchdog מתחיל לולאה חדשה */
+    @Volatile private var beat = SystemClock.elapsedRealtime()
+    private var loopThread: Thread? = null
+
+    private fun current(gen: Int) = alive && gen == generation
+
+    private fun startLoop() {
+        val old = loopThread
+        val gen = ++generation
+        beat = SystemClock.elapsedRealtime()
+        loopThread = Thread({
+            old?.join(3_000) // שהמיקרופון של הלולאה הקודמת ישתחרר לפני שפותחים שוב
+            try {
+                loop(gen)
+            } catch (t: Throwable) { // כולל OutOfMemory/UnsatisfiedLink – לא מתים בשקט
+                DiagLog.log("🗣️ הקול שלי", "הלולאה נפלה: ${t.javaClass.simpleName} ${t.message?.take(80)}")
+                VoiceWake.recording = false
+                main.post {
+                    VoiceWake.last = "⚠️ ההאזנה נעצרה בגלל תקלה – פתח את עוזי כדי להפעיל שוב"
+                    if (current(gen)) stopSelf()
+                }
+            }
+        }, "voice-wake-$gen").apply { start() }
+    }
+
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!alive) return
+            if (SystemClock.elapsedRealtime() - beat > 60_000) {
+                DiagLog.log("🗣️ הקול שלי", "הלולאה לא הגיבה דקה – מתחיל מחדש")
+                VoiceWake.recording = false
+                startLoop()
+            }
+            main.postDelayed(this, 30_000)
+        }
+    }
+
+    private fun loop(gen: Int) {
         val model: KwsModel
         var templates: List<List<FloatArray>>
         try {
@@ -354,7 +395,8 @@ class VoiceWakeService : Service() {
         }
         model.use {
             var failures = 0
-            while (alive) {
+            while (current(gen)) {
+                beat = SystemClock.elapsedRealtime()
                 if (reload) {
                     reload = false
                     templates = VoiceWake.load(this).mapNotNull { Kws.template(it, model) }
@@ -378,7 +420,7 @@ class VoiceWakeService : Service() {
                 val t0 = SystemClock.elapsedRealtime()
                 try {
                     updateLock()
-                    listen(mic, model, templates)
+                    listen(mic, model, templates, gen)
                 } catch (e: Exception) {
                     DiagLog.error("הקול שלי", e)
                     SystemClock.sleep(2000)
@@ -406,7 +448,7 @@ class VoiceWakeService : Service() {
     }
 
     /** מקשיב עד שצריך לעצור או עד שהתעוררנו. חוזר אחרי שעה לכל היותר (ה-WakeLock מתחדש) */
-    private fun listen(mic: Mic, model: KwsModel, templates: List<List<FloatArray>>) {
+    private fun listen(mic: Mic, model: KwsModel, templates: List<List<FloatArray>>, gen: Int) {
         val stream = KwsStream(model)
         val block = ShortArray(Kws.BLOCK)
         val ring = ArrayDeque<ShortArray>() // 2 שניות אחרונות, בזיכרון בלבד
@@ -414,8 +456,9 @@ class VoiceWakeService : Service() {
         var cooldown = 0
         var silent = 0
         val until = SystemClock.elapsedRealtime() + 55 * 60_000L
-        while (alive && SystemClock.elapsedRealtime() < until) {
+        while (current(gen) && SystemClock.elapsedRealtime() < until) {
             if (!readBlock(mic, block)) return
+            beat = SystemClock.elapsedRealtime()
             n++
             if (Assistant.get(this).busy) return
             if (n % 8 == 0) {

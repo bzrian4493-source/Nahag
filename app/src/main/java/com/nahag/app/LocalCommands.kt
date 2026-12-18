@@ -49,15 +49,6 @@ object LocalCommands {
 
         if (t in setOf("עצור", "די", "שקט", "בטל", "תשתוק", "סטופ", "תפסיק", "מספיק", "תעצור")) return Result("", Action.STOP)
 
-        // "תחזור על זה", "שקט לרבע שעה", "תדליק פנס"
-        Repeat.command(t)?.let { return Result(it) }
-        AutoReply.command(t, context, confirm)?.let { return Result(it) }
-        Mute.command(t, context)?.let { return Result(it, Action.DONE) }
-        FlashlightTool.parse(t)?.let { return Result(run(FlashlightTool, JSONObject().put("on", it), context, confirm), Action.DONE) }
-
-        // "עוזי, תקלה [מה קרה]" – מסמן ביומן את הרגע + תמונת מצב
-        BugMark.parse(t)?.let { return Result(BugMark.mark(context, it)) }
-
         // שיחה מצלצלת: "ענה" / "דחה"
         Live.ringing?.let { c ->
             when (CallAnswer.reply(t, afterQuestion = false)) {
@@ -66,6 +57,18 @@ object LocalCommands {
                 else -> {}
             }
         }
+
+        // שלילה לפני כל כלל אחר: "אל תפעיל מוזיקה" לא מפעיל, "לא צריך לשלוח" לא שולח
+        if (isNegated(t)) return Result("בסדר, לא עושה.", Action.DONE)
+
+        // "תחזור על זה", "שקט לרבע שעה", "תדליק פנס"
+        Repeat.command(t)?.let { return Result(it) }
+        AutoReply.command(t, context, confirm)?.let { return Result(it) }
+        Mute.command(t, context)?.let { return Result(it, Action.DONE) }
+        FlashlightTool.parse(t)?.let { return Result(run(FlashlightTool, JSONObject().put("on", it), context, confirm), Action.DONE) }
+
+        // "עוזי, תקלה [מה קרה]" – מסמן ביומן את הרגע + תמונת מצב
+        BugMark.parse(t)?.let { return Result(BugMark.mark(context, it)) }
 
         // ספירת מזומן (לפני "זהו"/"תודה" – כשסופרים, "זהו" = סיום ספירה)
         CashCount.command(raw, context)?.let { (reply, more) -> return Result(reply, if (more) Action.CONTINUE else Action.NONE) }
@@ -757,6 +760,12 @@ object LocalCommands {
         if (words.contains("מה רשמתי") || words == "פתקים" || words == "הפתקים" || (mentionsNote && has(words, *READ_WORDS)))
             return run(GetListTool, notes, context, confirm)
         return null
+    }
+
+    /** פקודה שלילית בתחילת המשפט. "אל תשכח…" / "אל תיתן לי לשכוח" הן בקשות – לא שלילה */
+    fun isNegated(t: String): Boolean {
+        if (Regex("^(אל|לא) (תשכח|תשכחי|תיתן לי לשכוח|תתן לי לשכוח|לשכוח)").containsMatchIn(t)) return false
+        return Regex("^(אל ת\\S+|אל ל\\S+|לא ל\\S+|לא צריך|לא צריכה|אין צורך|אין צריך|בלי ל\\S+|עזוב|עזבי|לא משנה)( |$)").containsMatchIn(t)
     }
 
     private fun normalize(s: String) =

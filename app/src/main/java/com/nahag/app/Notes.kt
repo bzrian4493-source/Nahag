@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import com.nahag.app.SafeJson.need
+import com.nahag.app.SafeJson.needLong
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,18 +31,11 @@ object Lists {
         private set
 
     fun all(ctx: Context): List<ListItem> {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                ListItem(
-                    o.getLong("id"), ListKind.of(o.optString("kind")), o.getString("text"),
-                    o.optBoolean("done"), o.optLong("created"),
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
+        return SafeJson.load(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE), KEY) { o ->
+            ListItem(
+                o.needLong("id") ?: return@load null, ListKind.of(o.optString("kind")), o.need("text") ?: return@load null,
+                o.optBoolean("done"), o.optLong("created"),
+            )
         }
     }
 
@@ -98,8 +93,13 @@ object Lists {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
         val mine = all(ctx).filter { it.kind == kind }
-        val exact = mine.filter { same(it.text, q) }
-        val hits = exact.ifEmpty { mine.filter { it.text.lowercase().contains(q) || q.contains(it.text.lowercase()) } }
+        // קניות: רק פריט זהה ("קניתי חלב" לא מוחק "חלב סויה"), ועותק אחד בכל פעם.
+        // פתקים: גם חלק מהטקסט, אבל רק אם יש בדיוק פתק אחד כזה
+        val exact = mine.filter { same(it.text, q) || same(it.text.removePrefix("ה"), q.removePrefix("ה")) }.take(1)
+        val hits = exact.ifEmpty {
+            if (kind != ListKind.NOTES) emptyList()
+            else mine.filter { it.text.lowercase().contains(q) }.takeIf { it.size == 1 }.orEmpty()
+        }
         if (hits.isNotEmpty()) save(ctx, all(ctx).filter { r -> hits.none { it.id == r.id } })
         return hits
     }
@@ -233,7 +233,11 @@ object RemoveFromListTool : AssistantTool {
         val kind = ListKind.of(input.optString("list"))
         val items = if (kind == ListKind.SHOPPING) Lists.splitItems(input.optString("item")) else listOf(input.optString("item"))
         val removed = items.flatMap { Lists.removeMatching(context, kind, it) }
-        if (removed.isEmpty()) return "לא מצאתי את זה ב${kind.title}"
+        if (removed.isEmpty()) {
+            val near = Lists.items(context, kind).filter { r -> items.any { q -> q.isNotBlank() && r.text.contains(q.trim(), true) } }
+            return if (near.isEmpty()) "לא מצאתי את זה ב${kind.title}"
+            else "לא מחקתי. יש ב${kind.title}: ${Lists.joinHe(near.map { it.text })}. אמור את השם המדויק"
+        }
         return if (kind == ListKind.NOTES) "מחקתי את הפתק: ${removed.first().text}"
         else "הורדתי מהרשימה: ${Lists.joinHe(removed.map { it.text })}"
     }

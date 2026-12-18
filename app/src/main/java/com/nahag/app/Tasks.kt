@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import com.nahag.app.SafeJson.need
+import com.nahag.app.SafeJson.needLong
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,18 +43,12 @@ object Tasks {
     fun dayKey(offset: Int = 0): String = DAY.format(Date(Agenda.dayStart(offset)))
     fun dayKeyOf(ms: Long): String = DAY.format(Date(ms))
 
-    fun all(ctx: Context): List<Task> = try {
-        val arr = JSONArray(sp(ctx).getString(KEY, "[]"))
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            Task(
-                o.getLong("id"), o.getString("text"), o.optString("day"), o.optInt("minute", -1),
-                o.optBoolean("important"), o.optBoolean("done"), o.optLong("doneAt"), o.optLong("created"),
-                o.optInt("rem"),
-            )
-        }
-    } catch (e: Exception) {
-        emptyList()
+    fun all(ctx: Context): List<Task> = SafeJson.load(sp(ctx), KEY) { o ->
+        Task(
+            o.needLong("id") ?: return@load null, o.need("text") ?: return@load null, o.optString("day"), o.optInt("minute", -1),
+            o.optBoolean("important"), o.optBoolean("done"), o.optLong("doneAt"), o.optLong("created"),
+            o.optInt("rem"),
+        )
     }
 
     private fun save(ctx: Context, list: List<Task>) {
@@ -110,8 +106,20 @@ object Tasks {
         save(ctx, all(ctx).filter { it.id != id })
     }
 
-    fun moveTo(ctx: Context, id: Long, day: String) =
-        save(ctx, all(ctx).map { if (it.id == id) it.copy(day = day) else it })
+    /** הזזה ליום אחר – גם התזכורת שלה זזה לאותה שעה ביום החדש */
+    fun moveTo(ctx: Context, id: Long, day: String) {
+        save(ctx, all(ctx).map { t ->
+            if (t.id != id) return@map t
+            var rem = t.reminderId
+            if (rem != 0) {
+                Reminders.remove(ctx, rem)
+                rem = 0
+                val at = if (t.minute >= 0 && day.isNotEmpty()) atMillis(day, t.minute) else 0L
+                if (at > System.currentTimeMillis()) rem = Reminders.add(ctx, t.text, at).id
+            }
+            t.copy(day = day, reminderId = rem)
+        })
+    }
 
     /** חיפוש משימה פתוחה לפי מילים ("ספירת מזומן", "מזומן") */
     fun find(ctx: Context, query: String, includeDone: Boolean = false): Task? {

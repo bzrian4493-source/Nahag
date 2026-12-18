@@ -37,6 +37,8 @@ data class ChatMsg(
     val group: Boolean = false,
     /** ההודעה האחרונה בהתראה היא שלי (אחרי "השב" וואטסאפ מפרסם את ההתראה שוב) */
     val mine: Boolean = false,
+    /** זמן ההודעה עצמה (MessagingStyle), 0 אם אין */
+    val msgTime: Long = 0L,
 )
 
 /** מה שאפליקציית הניווט מציגה בהתראה שלה (Google Maps: חץ + מרחק + זמן הגעה) */
@@ -87,6 +89,9 @@ object Live {
 }
 
 object Hub {
+    /** מפתח לזיהוי הודעה שכבר טופלה. לוגיקה טהורה (LogicTest) */
+    fun dedupeKey(m: ChatMsg): String = m.key + "|" + (if (m.msgTime > 0) m.msgTime.toString() else m.sender + "|" + m.text)
+
     val CHAT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
     val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze")
 
@@ -176,7 +181,7 @@ class NahagNotificationListener : NotificationListenerService() {
 
     private var sessions: MediaSessionManager? = null
     private var controller: MediaController? = null
-    private var lastIncoming = ""
+    private val seenIncoming = ArrayDeque<String>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = updateTrack()
@@ -211,6 +216,12 @@ class NahagNotificationListener : NotificationListenerService() {
         controller = null
         if (instance === this) instance = null
         Live.connected = false
+        // בלי גישה להתראות המידע הזה כבר לא מתעדכן – לא להציג/להקריא מצב ישן
+        Live.ringing = null
+        Live.incoming = null
+        Live.nav = null
+        seenIncoming.clear()
+        Live.messages = emptyList()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -227,9 +238,13 @@ class NahagNotificationListener : NotificationListenerService() {
         if (sbn.packageName in Hub.chatApps(this)) {
             val m = parseChat(sbn) ?: return
             if (m.group && Prefs(this).hideGroups && !Favorites.isFavorite(this, m.sender)) return
-            val sig = m.sender + "|" + m.text
-            if (sig != lastIncoming && System.currentTimeMillis() - m.time < 20_000) {
-                lastIncoming = sig
+            // הודעה שאני שלחתי (תשובה מהטלפון / מענה אוטומטי) – לא "הודעה נכנסת"
+            if (m.mine) return
+            // אותה הודעה = אותה התראה + אותו זמן הודעה. "כן" פעמיים מאותו אדם = שתי הודעות
+            val sig = Hub.dedupeKey(m)
+            if (sig !in seenIncoming && System.currentTimeMillis() - m.time < 20_000) {
+                seenIncoming.addLast(sig)
+                while (seenIncoming.size > 50) seenIncoming.removeFirst()
                 if (Messages.onIncoming(this, m)) Live.incoming = m
             }
         } else if (sbn.packageName in Hub.NAV_APPS || sbn.notification.category == Notification.CATEGORY_TRANSPORT) {
@@ -278,6 +293,7 @@ class NahagNotificationListener : NotificationListenerService() {
         var text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         var count = 1
         var mine = false
+        var msgTime = 0L
         val style = try {
             NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         } catch (e: Exception) {
@@ -301,11 +317,12 @@ class NahagNotificationListener : NotificationListenerService() {
             }
             text = last.text?.toString().orEmpty()
             count = msgs.size
+            msgTime = last.timestamp
         }
         sender = Messages.cleanName(sender).ifBlank { sender }
         if (sender.isBlank() || text.isBlank()) return null
         val reply = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
-        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName, group, mine)
+        return ChatMsg(sbn.key, sender, text, count, sbn.postTime, reply, sbn.packageName, group, mine, msgTime)
     }
 
     private fun isNavigation(sbn: StatusBarNotification): Boolean {

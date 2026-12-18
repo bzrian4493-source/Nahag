@@ -275,4 +275,72 @@ class CommandsTest {
         p.geminiKey = ""
         assertEquals("", p.geminiKey)
     }
+
+    @Test fun negationDoesNothing() {
+        for (t in listOf("אל תפעיל מוזיקה", "אל תשלח הודעה לאמא", "לא צריך לנגן כלום", "אל תדליק פנס", "אל תפעיל מענה אוטומטי", "לא לשלוח"))
+            assertEquals(t, "בסדר, לא עושה.", ask(t)?.reply)
+        assertFalse(ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).getBoolean("auto_reply_on", false))
+        // אלה בקשות, לא שלילה
+        assertFalse(LocalCommands.isNegated("אל תשכח לקנות חלב"))
+        assertFalse(LocalCommands.isNegated("לא לשכוח את הפגישה"))
+        assertFalse(LocalCommands.isNegated("תפעיל מוזיקה"))
+    }
+
+    @Test fun boughtMilkKeepsSoyMilk() {
+        Lists.add(ctx, ListKind.SHOPPING, listOf("חלב סויה", "לחם"))
+        ask("קניתי חלב", yes)
+        assertEquals(listOf("חלב סויה", "לחם"), Lists.open(ctx, ListKind.SHOPPING).map { it.text }.sorted())
+        ask("קניתי לחם", yes)
+        assertEquals(listOf("חלב סויה"), Lists.open(ctx, ListKind.SHOPPING).map { it.text })
+    }
+
+    @Test fun corruptItemDoesNotWipeList() {
+        val raw = """[{"id":1,"kind":"shopping","text":"חלב"},{"id":"x"},7,{"id":2,"kind":"shopping","text":"לחם"}]"""
+        val (items, bad) = SafeJson.parse(raw) { o -> with(SafeJson) { o.needLong("id")?.let { it to (o.need("text") ?: return@parse null) } } }
+        assertTrue(bad)
+        assertEquals(listOf("חלב", "לחם"), items.map { it.second })
+        assertTrue(SafeJson.parse("{oops") { it }.second)
+        // מהשמירה עצמה: הגיבוי נשמר לפני שנדרס
+        val sp = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
+        val key = "lists_v1"
+        sp.edit().putString(key, raw).commit()
+        assertEquals(2, Lists.all(ctx).size)
+        assertEquals(raw, sp.getString("${key}_bak", null))
+    }
+
+    @Test fun movingTaskMovesItsReminder() {
+        val tomorrow = Tasks.dayKey(1)
+        val t = Tasks.add(ctx, "להתקשר לספק", tomorrow, minute = 10 * 60)
+        assertTrue(t.reminderId != 0)
+        Tasks.moveTo(ctx, t.id, Tasks.dayKey(2))
+        val moved = Tasks.all(ctx).first { it.id == t.id }
+        val r = Reminders.list(ctx).single()
+        assertEquals(moved.reminderId, r.id)
+        assertEquals(Tasks.atMillis(Tasks.dayKey(2), 600), r.at)
+    }
+
+    @Test fun missedRemindersBecomeOneSummary() {
+        val sp = ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE)
+        val old = System.currentTimeMillis() - 3_600_000
+        val raw = org.json.JSONArray().apply {
+            for (i in 1..3) put(org.json.JSONObject().put("id", i).put("text", "תזכורת $i").put("at", old))
+            put(org.json.JSONObject().put("id", 9).put("text", "עתידית").put("at", System.currentTimeMillis() + 3_600_000))
+        }.toString()
+        sp.edit().putString("reminders", raw).commit()
+        assertEquals(4, Reminders.list(ctx).size)
+        Reminders.rescheduleAll(ctx)
+        assertEquals(listOf("עתידית"), Reminders.list(ctx).map { it.text })
+    }
+
+    @Test fun sameTextTwiceIsTwoMessages() {
+        val a = ChatMsg("k1", "דני", "כן", 1, 0L, null, "com.whatsapp", msgTime = 1000L)
+        val b = a.copy(msgTime = 2000L)
+        assertTrue(Hub.dedupeKey(a) != Hub.dedupeKey(b))
+        assertEquals(Hub.dedupeKey(a), Hub.dedupeKey(a.copy(count = 2)))
+    }
+
+    @Test fun rememberNeedsYesFromAi() {
+        assertTrue("remember_fact" in ChatEngine.ALWAYS_CONFIRM)
+        assertTrue("read_message" in ChatEngine.UNTRUSTED_TOOLS)
+    }
 }

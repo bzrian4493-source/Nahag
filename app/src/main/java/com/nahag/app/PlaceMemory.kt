@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import com.nahag.app.SafeJson.need
+import com.nahag.app.SafeJson.needLong
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -42,11 +44,9 @@ object PlaceAlerts {
         return if (w in WORK) (if (w == "סניף") "סניף" else "עבודה") else w.removePrefix("ה")
     }
 
-    fun saved(ctx: Context): List<Place> = try {
-        val a = JSONArray(sp(ctx).getString(PLACES, "[]"))
-        (0 until a.length()).map { a.getJSONObject(it).let { o -> Place(o.getString("name"), o.getDouble("lat"), o.getDouble("lng")) } }
-    } catch (e: Exception) {
-        emptyList()
+    fun saved(ctx: Context): List<Place> = SafeJson.load(sp(ctx), PLACES) { o ->
+        val lat = o.optDouble("lat"); val lng = o.optDouble("lng")
+        if (lat.isNaN() || lng.isNaN()) null else Place(o.need("name") ?: return@load null, lat, lng)
     }
 
     fun saveHere(ctx: Context, name: String): Boolean {
@@ -71,11 +71,8 @@ object PlaceAlerts {
         }
     }
 
-    fun alerts(ctx: Context): List<Alert> = try {
-        val a = JSONArray(sp(ctx).getString(ALERTS, "[]"))
-        (0 until a.length()).map { a.getJSONObject(it).let { o -> Alert(o.getLong("id"), o.getString("place"), o.getString("text")) } }
-    } catch (e: Exception) {
-        emptyList()
+    fun alerts(ctx: Context): List<Alert> = SafeJson.load(sp(ctx), ALERTS) { o ->
+        Alert(o.needLong("id") ?: return@load null, o.need("place") ?: return@load null, o.need("text") ?: return@load null)
     }
 
     private fun saveAlerts(ctx: Context, list: List<Alert>) {
@@ -183,11 +180,8 @@ object Memory {
 
     data class Fact(val id: Long, val text: String)
 
-    fun all(ctx: Context): List<Fact> = try {
-        val a = JSONArray(sp(ctx).getString(KEY, "[]"))
-        (0 until a.length()).map { a.getJSONObject(it).let { o -> Fact(o.getLong("id"), o.getString("text")) } }
-    } catch (e: Exception) {
-        emptyList()
+    fun all(ctx: Context): List<Fact> = SafeJson.load(sp(ctx), KEY) { o ->
+        Fact(o.needLong("id") ?: return@load null, o.need("text") ?: return@load null)
     }
 
     private fun save(ctx: Context, l: List<Fact>) {

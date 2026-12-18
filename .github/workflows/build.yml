@@ -18,7 +18,8 @@ jobs:
           ALLOW_TEST_KEY: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: bash scripts/sign_release.sh app/build/outputs/apk/release/app-release-unsigned.apk Nahag.apk
       - uses: actions/upload-artifact@v4
-        with: { name: Nahag-apk, path: Nahag.apk }
+        continue-on-error: true # מכסת אחסון מלאה לא עוצרת גרסה
+        with: { name: Nahag-apk, path: Nahag.apk, retention-days: 3 }
       # גרסה להורדה ישירה (בלי ZIP): github.com/<repo>/releases/latest
       - name: Publish release
         if: github.ref == 'refs/heads/main'

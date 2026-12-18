@@ -34,13 +34,20 @@ class GeminiEngine(
         userText: String,
         confirm: suspend (String) -> Boolean,
         onStatus: (String) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) { guarded { askInner(userText, confirm, onStatus) } }
+
+    private suspend fun askInner(
+        userText: String,
+        confirm: suspend (String) -> Boolean,
+        onStatus: (String) -> Unit,
+    ): String {
         trimHistory()
         val start = history.size
         var done: String? = null // מה הכלים החזירו בסבב הזה (גם שגיאות)
         try {
             history.add(textMessage("user", userText))
             for (round in 0 until MAX_TOOL_ROUNDS) {
+                checkDeadline()
                 val content = send()
                 history.add(content.put("role", "model").put(OWNER, lastModel))
                 val parts = content.optJSONArray("parts") ?: JSONArray()
@@ -61,19 +68,20 @@ class GeminiEngine(
                     )
                 }
                 if (responses.length() == 0) {
-                    return@withContext textOf(parts).ifBlank { "אין לי תשובה כרגע." }
+                    return textOf(parts).ifBlank { "אין לי תשובה כרגע." }
                 }
                 history.add(JSONObject().put("role", "user").put("parts", responses))
                 status(onStatus, "חושב…")
             }
-            "הבקשה מסובכת מדי, נסה לפשט אותה."
+            while (history.size > start) history.removeAt(history.lastIndex)
+            return done ?: "הבקשה מסובכת מדי, נסה לפשט אותה."
         } catch (e: Throwable) {
             while (history.size > start) history.removeAt(history.lastIndex)
             // הפעולה כבר בוצעה ורק הניסוח נכשל – עונים את התוצאה, לא "שגיאה" (שלא יבקשו שוב ותישלח פעמיים)
             val result = done
             if (result != null && (e is GeminiApiException || e is java.io.IOException)) {
                 DiagLog.log("⚠️ Gemini", "נכשל אחרי שהפעולה בוצעה – עונה את התוצאה")
-                return@withContext result
+                return result
             }
             throw e
         }
@@ -145,6 +153,7 @@ class GeminiEngine(
             )
 
         val m = URLEncoder.encode(modelName, "UTF-8")
+        checkDeadline()
         val conn = (URL("$BASE/$m:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -153,6 +162,7 @@ class GeminiEngine(
             setRequestProperty("content-type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey())
         }
+        active = conn
         try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

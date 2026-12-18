@@ -22,19 +22,33 @@ class ClaudeEngine(
         userText: String,
         confirm: suspend (String) -> Boolean,
         onStatus: (String) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) { guarded { askInner(userText, confirm, onStatus) } }
+
+    private suspend fun askInner(
+        userText: String,
+        confirm: suspend (String) -> Boolean,
+        onStatus: (String) -> Unit,
+    ): String {
         trimHistory()
         val start = history.size
         try {
-            val client = ClaudeClient(apiKey(), model())
+            val client = ClaudeClient(apiKey(), model()) { active = it }
             history.add(JSONObject().put("role", "user").put("content", userText))
             for (round in 0 until MAX_TOOL_ROUNDS) {
+                checkDeadline()
                 val resp = client.send(SYSTEM_PROMPT, toolsJson(), JSONArray(history))
                 val content = resp.getJSONArray("content")
-                history.add(JSONObject().put("role", "assistant").put("content", content))
+                val hasToolUse = (0 until content.length()).any { content.getJSONObject(it).optString("type") == "tool_use" }
                 if (resp.optString("stop_reason") != "tool_use") {
-                    return@withContext textOf(content).ifBlank { "אין לי תשובה כרגע." }
+                    // נקטע באמצע (max_tokens) עם בקשת כלי חלקית – לא שומרים היסטוריה לא מאוזנת
+                    if (hasToolUse) {
+                        while (history.size > start) history.removeAt(history.lastIndex)
+                        return textOf(content).ifBlank { "התשובה נקטעה. נסה לשאול בקצרה." }
+                    }
+                    history.add(JSONObject().put("role", "assistant").put("content", content))
+                    return textOf(content).ifBlank { "אין לי תשובה כרגע." }
                 }
+                history.add(JSONObject().put("role", "assistant").put("content", content))
                 val results = JSONArray()
                 for (i in 0 until content.length()) {
                     val block = content.getJSONObject(i)
@@ -55,7 +69,9 @@ class ClaudeEngine(
                 history.add(JSONObject().put("role", "user").put("content", results))
                 status(onStatus, "חושב…")
             }
-            "הבקשה מסובכת מדי, נסה לפשט אותה."
+            // נגמרו הסבבים בלי תשובה סופית – ההיסטוריה נגמרת בתוצאות כלים, לא שומרים אותה
+            while (history.size > start) history.removeAt(history.lastIndex)
+            return "הבקשה מסובכת מדי, נסה לפשט אותה."
         } catch (e: Throwable) {
             // לא להשאיר היסטוריה שבורה (tool_use בלי תוצאה)
             while (history.size > start) history.removeAt(history.lastIndex)
