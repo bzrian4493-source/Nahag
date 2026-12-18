@@ -288,7 +288,8 @@ class LogicTest {
     @Test fun hebrewTimeEdges() {
         val now = Calendar.getInstance().apply { set(2026, 11, 13, 10, 0, 0) }.timeInMillis
         at("מחר בשמונה פחות רבע לצאת", now)!!.let { assertEquals(14, it.get(Calendar.DAY_OF_MONTH)); assertEquals(7, it.get(Calendar.HOUR_OF_DAY)); assertEquals(45, it.get(Calendar.MINUTE)) }
-        at("ב-9 פחות עשרה פגישה", now)!!.let { assertEquals(20, it.get(Calendar.HOUR_OF_DAY)); assertEquals(50, it.get(Calendar.MINUTE)) }
+        // 9 בלי בוקר/ערב = בוקר (כמו קודם); 8:50 כבר עבר ב-10:00 → מחר
+        at("ב-9 פחות עשרה פגישה", now)!!.let { assertEquals(14, it.get(Calendar.DAY_OF_MONTH)); assertEquals(8, it.get(Calendar.HOUR_OF_DAY)); assertEquals(50, it.get(Calendar.MINUTE)) }
         at("בשלוש פחות רבע להתקשר", now)!!.let { assertEquals(14, it.get(Calendar.HOUR_OF_DAY)); assertEquals(45, it.get(Calendar.MINUTE)) }
         // חצות
         at("בשתים עשרה בלילה לכבות", now)!!.let { assertEquals(14, it.get(Calendar.DAY_OF_MONTH)); assertEquals(0, it.get(Calendar.HOUR_OF_DAY)) }

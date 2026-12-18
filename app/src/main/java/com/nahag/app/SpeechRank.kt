@@ -10,8 +10,9 @@ object HebNorm {
     private val NIQQUD = Regex("[\\u0591-\\u05C7]")
 
     fun routing(s: String): String = s
+        .replace('־', ' ').replace('–', ' ') // מקף עברי – לפני הניקוד (הוא בתוך אותו טווח תווים)
+        .replace('״', '"').replace('׳', '\'')
         .replace(NIQQUD, "")
-        .replace('״', '"').replace('׳', '\'').replace('־', ' ').replace('–', ' ')
         .replace(Regex("\\s+"), " ").trim()
 
     /** בלי תחילית דבוקה אחת (ו/ה/ב/ל/מ/ש/כ) – להשוואת שמות ("לדני" = "דני") */
