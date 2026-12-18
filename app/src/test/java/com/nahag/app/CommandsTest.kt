@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -241,5 +242,37 @@ class CommandsTest {
         assertEquals(true, p.autoReply)
         ask("תכבה מענה אוטומטי", no)
         assertEquals(false, p.autoReply)
+    }
+
+    /** כל פעולה שיוצאת החוצה / מוחקת: אישור קולי עם משפט ברור */
+    @Test fun externalToolsNeedConfirmation() {
+        App.ctx = ctx
+        val external = setOf(
+            "send_whatsapp", "whatsapp_call", "phone_call", "call_back", "send_location", "reply_message", "reply_on_my_way",
+            "navigate", "add_calendar_event", "cancel_reminder", "clear_list", "delete_task", "branch_close_case", "branch_remind_case", "add_expense",
+        )
+        val byName = Tools.ALL.associateBy { it.name }
+        val sample = org.json.JSONObject().put("name", "דני").put("text", "אני בדרך").put("destination", "תל אביב").put("id", "1")
+            .put("title", "פגישה").put("list", "shopping").put("index", 1).put("query", "חלב").put("amount", 50).put("item", "חלב")
+        for (n in external) {
+            val t = byName[n] ?: throw AssertionError("כלי חסר: $n")
+            assertTrue("$n בלי אישור", t.needsConfirmation)
+            assertTrue("$n: משפט אישור ריק", t.confirmationPrompt(sample).isNotBlank())
+        }
+    }
+
+    @Test fun internalIntentsNeedToken() {
+        val i = android.content.Intent("com.nahag.app.WIDGET_ASK")
+        assertFalse(IntentToken.valid(ctx, i))
+        assertFalse(IntentToken.valid(ctx, i.putExtra(IntentToken.EXTRA, "guess")))
+        assertTrue(IntentToken.valid(ctx, IntentToken.sign(ctx, android.content.Intent("x"))))
+    }
+
+    @Test fun apiKeyRoundTrip() {
+        val p = Prefs(ctx)
+        p.geminiKey = " AIzaTest123 "
+        assertEquals("AIzaTest123", p.geminiKey)
+        p.geminiKey = ""
+        assertEquals("", p.geminiKey)
     }
 }

@@ -286,7 +286,7 @@ object Morning {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "סיכום בוקר", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             ctx, 7002,
-            Intent(ctx, MainActivity::class.java).setAction(ACTION_MORNING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            IntentToken.sign(ctx, Intent(ctx, MainActivity::class.java)).setAction(ACTION_MORNING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)

@@ -28,7 +28,29 @@ import org.json.JSONObject
 object WhatsApp {
     val PKGS = listOf("com.whatsapp", "com.whatsapp.w4b")
 
-    data class Contact(val name: String, val phone: String)
+    /** ambiguous = יש באנשי הקשר עוד מספר תחת אותו שם – באישור מוקראות 4 הספרות האחרונות */
+    data class Contact(val name: String, val phone: String, val ambiguous: Boolean = false)
+
+    /** איש הקשר שהמשתמש אישר: נקבע באישור (lock) ומשמש בשליחה (locked) – שלא יתחלף בין "כן" לביצוע */
+    private val locks = HashMap<String, Pair<Contact, Long>>()
+
+    fun lock(ctx: Context, query: String): Contact? = synchronized(locks) {
+        val c = findContact(ctx, query) ?: return null
+        locks[query.trim()] = c to System.currentTimeMillis()
+        c
+    }
+
+    fun locked(ctx: Context, query: String): Contact? = synchronized(locks) {
+        locks.remove(query.trim())?.takeIf { System.currentTimeMillis() - it.second < 180_000 }?.first
+    } ?: findContact(ctx, query)
+
+    /** איך להקריא את הנמען באישור */
+    fun spoken(c: Contact?, fallback: String): String {
+        c ?: return fallback
+        if (!c.ambiguous) return c.name
+        val d = c.phone.filter { it.isDigit() }.takeLast(4)
+        return "${c.name}, במספר שמסתיים ב-${d.toList().joinToString(" ")}"
+    }
 
     enum class Kind { SEND, VOICE, VIDEO }
 
@@ -37,7 +59,25 @@ object WhatsApp {
         val until: Long,
         val done: CompletableDeferred<Boolean>,
         val kind: Kind = Kind.SEND,
+        /** מי אמור להופיע בכותרת הצ'אט (שמות ו-7 ספרות אחרונות) – בלי התאמה לא לוחצים */
+        val expect: List<String> = emptyList(),
     )
+
+    /** שמות אפשריים בכותרת הצ'אט: השם, וגם השם והכינוי של מועדף עם אותו מספר */
+    fun expected(ctx: Context, c: Contact, num: String): List<String> =
+        (listOf(c.name, num.takeLast(7)) + Favorites.all(ctx).filter { normalize(it.phone) == num }.flatMap { listOf(it.name, it.label) })
+            .filter { it.isNotBlank() }.distinct()
+
+    /** האם כותרת הצ'אט שייכת לנמען. לוגיקה טהורה (LogicTest) */
+    fun titleMatches(title: String, expect: List<String>): Boolean {
+        val digits = title.filter { it.isDigit() }
+        val t = HebName.norm(title)
+        return expect.any { e ->
+            if (e.all { it.isDigit() }) e.length >= 7 && digits.endsWith(e)
+            else HebName.norm(e).let { it.length >= 2 && (t == it || t.contains(it)) }
+        }
+    }
+
 
     /** אחרי לחיצה על שיחה – חלון קצר ללחיצה על "התקשר" בחלון האישור של וואטסאפ (אם מופיע) */
     @Volatile
@@ -136,7 +176,8 @@ object WhatsApp {
                 { it.name.length },
             )
         ).first()
-        return best
+        val other = rows.any { it.name.equals(best.name, true) && normalize(it.phone) != normalize(best.phone) }
+        return if (other) best.copy(ambiguous = true) else best
     }
 
     /** אין התאמה מדויקת – משווים בכתיב "מנורמל" (בלי ו/י, אותיות סופיות) מול כל אנשי הקשר */
@@ -236,7 +277,7 @@ object WhatsApp {
             .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val auto = autoSendOn(ctx)
         val done = CompletableDeferred<Boolean>()
-        pending = if (auto) Pending("", System.currentTimeMillis() + 15_000, done, if (video) Kind.VIDEO else Kind.VOICE) else null
+        pending = if (auto) Pending("", System.currentTimeMillis() + 15_000, done, if (video) Kind.VIDEO else Kind.VOICE, expected(ctx, contact, num)) else null
         try {
             ctx.startActivity(chat)
         } catch (e: Exception) {
@@ -257,7 +298,7 @@ object WhatsApp {
         val uri = Uri.parse("https://api.whatsapp.com/send?phone=$num&text=${Uri.encode(text)}")
         val auto = autoSendOn(ctx)
         val done = CompletableDeferred<Boolean>()
-        pending = if (auto) Pending(text, System.currentTimeMillis() + 15_000, done) else null
+        pending = if (auto) Pending(text, System.currentTimeMillis() + 15_000, done, expect = expected(ctx, contact, num)) else null
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
@@ -285,12 +326,12 @@ class WaSendService : AccessibilityService() {
             val pkg = event?.packageName?.toString()
             if (pkg in WhatsApp.PKGS) {
                 val root = rootInActiveWindow ?: return
-                val b = root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull()
-                    ?: CONFIRM_LABELS.firstNotNullOfOrNull { l ->
-                        root.findAccessibilityNodeInfosByText(l).firstOrNull {
-                            it.className?.toString()?.endsWith("Button") == true && it.text?.toString()?.trim().equals(l, true)
-                        }
+                // רק כפתור שהטקסט שלו הוא בדיוק "התקשר"/"Call" – לא כל כפתור אישור בכל חלון
+                val b = CONFIRM_LABELS.firstNotNullOfOrNull { l ->
+                    root.findAccessibilityNodeInfosByText(l).firstOrNull {
+                        it.className?.toString()?.endsWith("Button") == true && it.text?.toString()?.trim().equals(l, true)
                     }
+                }
                 if (b != null && click(b)) WhatsApp.callConfirmUntil = 0L
             }
             return
@@ -303,6 +344,9 @@ class WaSendService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg !in WhatsApp.PKGS) return
         val root = rootInActiveWindow ?: return
+        // הצ'אט הנכון? כותרת לא נמצאה או של מישהו אחר = לא לוחצים (המשתמש ילחץ בעצמו)
+        val title = TITLE_IDS.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId("$pkg:id/$id").firstOrNull()?.text?.toString() }
+        if (title == null || !WhatsApp.titleMatches(title, p.expect)) return
         if (p.kind != WhatsApp.Kind.SEND) {
             val labels = if (p.kind == WhatsApp.Kind.VIDEO) VIDEO_LABELS else VOICE_LABELS
             val btn = findByDesc(root, labels) ?: return
@@ -370,7 +414,8 @@ class WaSendService : AccessibilityService() {
     companion object {
         private val VOICE_LABELS = listOf("שיחה קולית", "שיחת קול", "Voice call", "Audio call")
         private val VIDEO_LABELS = listOf("שיחת וידאו", "שיחת וידיאו", "Video call")
-        private val CONFIRM_LABELS = listOf("התקשר", "התקשרות", "שיחה", "Call")
+        private val CONFIRM_LABELS = listOf("התקשר", "התקשרות", "Call")
+        private val TITLE_IDS = listOf("conversation_contact_name", "conversation_contact_name_text")
     }
 }
 
@@ -388,8 +433,8 @@ object SendWhatsAppTool : AssistantTool {
     override val needsConfirmation = true
 
     override fun confirmationPrompt(input: JSONObject): String {
-        val c = WhatsApp.findContact(App.ctx ?: return "", input.optString("name"))
-        return "לשלוח בוואטסאפ ל${c?.name ?: input.optString("name")}: ${input.optString("text")}"
+        val c = App.ctx?.let { WhatsApp.lock(it, input.optString("name")) }
+        return "לשלוח בוואטסאפ ל${WhatsApp.spoken(c, input.optString("name"))}: ${input.optString("text")}"
     }
 
     override fun statusText(input: JSONObject) = "שולח בוואטסאפ…"
@@ -398,7 +443,7 @@ object SendWhatsAppTool : AssistantTool {
         val name = input.optString("name").trim()
         val text = input.optString("text").trim()
         if (text.isEmpty()) return "מה לכתוב?"
-        val c = WhatsApp.findContact(context, name)
+        val c = WhatsApp.locked(context, name)
             ?: return if (!WhatsApp.hasContacts(context)) "צריך לאשר לעוזי גישה לאנשי קשר, או להוסיף את $name למועדפים: הגדרות ← הודעות."
             else "לא מצאתי את $name באנשי הקשר."
         return WhatsApp.send(context, c, text)
@@ -418,16 +463,16 @@ object WhatsAppCallTool : AssistantTool {
     override val needsConfirmation = true
 
     override fun confirmationPrompt(input: JSONObject): String {
-        val c = App.ctx?.let { WhatsApp.findContact(it, input.optString("name")) }
+        val c = App.ctx?.let { WhatsApp.lock(it, input.optString("name")) }
         val what = if (input.optBoolean("video")) "שיחת וידאו" else "להתקשר"
-        return "$what בוואטסאפ ל${c?.name ?: input.optString("name")}"
+        return "$what בוואטסאפ ל${WhatsApp.spoken(c, input.optString("name"))}"
     }
 
     override fun statusText(input: JSONObject) = "מתקשר…"
 
     override suspend fun run(input: JSONObject, context: Context): String {
         val name = input.optString("name").trim()
-        val c = WhatsApp.findContact(context, name)
+        val c = WhatsApp.locked(context, name)
             ?: return if (!WhatsApp.hasContacts(context)) "צריך לאשר גישה לאנשי קשר, או להוסיף את $name למועדפים: הגדרות ← הודעות."
             else "לא מצאתי את $name באנשי הקשר."
         return WhatsApp.call(context, c, input.optBoolean("video"))
@@ -444,15 +489,15 @@ object PhoneCallTool : AssistantTool {
     override val needsConfirmation = true
 
     override fun confirmationPrompt(input: JSONObject): String {
-        val c = App.ctx?.let { WhatsApp.findContact(it, input.optString("name")) }
-        return "להתקשר ל${c?.name ?: input.optString("name")}"
+        val c = App.ctx?.let { WhatsApp.lock(it, input.optString("name")) }
+        return "להתקשר ל${WhatsApp.spoken(c, input.optString("name"))}"
     }
 
     override fun statusText(input: JSONObject) = "מחייג…"
 
     override suspend fun run(input: JSONObject, context: Context): String {
         val name = input.optString("name").trim()
-        val c = WhatsApp.findContact(context, name)
+        val c = WhatsApp.locked(context, name)
             ?: return if (!WhatsApp.hasContacts(context)) "צריך לאשר גישה לאנשי קשר: הגדרות ← הודעות."
             else "לא מצאתי את $name באנשי הקשר."
         val direct = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED

@@ -20,18 +20,9 @@ android {
         versionName runNumber ? "0.1." + runNumber : "0.1-local"
     }
 
-    // מפתח חתימה קבוע: כל גרסה חדשה מותקנת מעל הקודמת בלי לאבד הגדרות
-    signingConfigs {
-        debug {
-            storeFile file('nahag-debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
-    }
-
+    // חתימה: debug = מפתח זמני של המחשב (בדיקות בלבד). release לא חתום כאן – scripts/sign_release.sh חותם ב-GitHub
+    // עם המפתח החדש + שרשרת החלפה מהמפתח הישן (APK Signature Scheme v3), כך שהעדכון מותקן מעל בלי הסרה.
     buildTypes {
-        debug { signingConfig signingConfigs.debug }
         release { minifyEnabled false }
     }
 

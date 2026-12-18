@@ -10,18 +10,24 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17', cache: gradle }
       # בדיקות יחידה לפני הבנייה – נכשלו = אין גרסה חדשה (QA)
-      - run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug
+      - run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleRelease
+      # חתימה במפתח הסודי (SIGNING_KEY). בענף בלי הסוד – מפתח בדיקה; ב-main בלי הסוד = אין גרסה
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALLOW_TEST_KEY: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
+        run: bash scripts/sign_release.sh app/build/outputs/apk/release/app-release-unsigned.apk Nahag.apk
       - uses: actions/upload-artifact@v4
-        with: { name: Nahag-apk, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: Nahag-apk, path: Nahag.apk }
       # גרסה להורדה ישירה (בלי ZIP): github.com/<repo>/releases/latest
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Nahag.apk
-          gh release create "build-${{ github.run_number }}" Nahag.apk \
-            --title "נהג 0.1.${{ github.run_number }}" --notes-file RELEASE_NOTES.md --latest
+          # קודם "טרום־גרסה": העדכון באפליקציה לא רואה אותה. qa.yml מסמן אותה כ-latest רק אחרי שכל הבדיקות עברו
+          gh release create "build-${{ github.run_number }}" Nahag.apk --target "${{ github.sha }}" \
+            --title "נהג 0.1.${{ github.run_number }}" --notes-file RELEASE_NOTES.md --prerelease --latest=false
           gh release list --limit 100 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][10:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag -y
       # גרסת בסיס שמורה: push של ענף baseline-* → Release קבוע (לא "latest", לא נמחק)
       - name: Publish baseline
@@ -29,6 +35,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Nahag.apk
           gh release create "${{ github.ref_name }}" Nahag.apk \
             --title "⭐ בסיס טוב – ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md --latest=false

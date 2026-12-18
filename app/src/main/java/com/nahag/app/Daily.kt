@@ -344,13 +344,13 @@ object SendLocationTool : AssistantTool {
     override val inputSchema = nameSchema()
     override val needsConfirmation = true
     override fun confirmationPrompt(input: JSONObject): String {
-        val c = App.ctx?.let { WhatsApp.findContact(it, input.optString("name")) }
-        return "לשלוח ל${c?.name ?: input.optString("name")} את המיקום שלך בוואטסאפ"
+        val c = App.ctx?.let { WhatsApp.lock(it, input.optString("name")) }
+        return "לשלוח ל${WhatsApp.spoken(c, input.optString("name"))} את המיקום שלך בוואטסאפ"
     }
     override fun statusText(input: JSONObject) = "שולח מיקום…"
     override suspend fun run(input: JSONObject, context: Context): String {
         val name = input.optString("name").trim()
-        val c = WhatsApp.findContact(context, name) ?: return "לא מצאתי את $name באנשי הקשר."
+        val c = WhatsApp.locked(context, name) ?: return "לא מצאתי את $name באנשי הקשר."
         val l = Places.current(context) ?: return "אין לי מיקום. צריך לאשר מיקום: הגדרות ← עוזר יומי."
         return WhatsApp.send(context, c, "המיקום שלי: " + Places.mapsLink(l.latitude, l.longitude))
     }
@@ -454,7 +454,7 @@ class MicWidget : AppWidgetProvider() {
 
         private fun pi(ctx: Context, code: Int, action: String, text: String? = null) = PendingIntent.getActivity(
             ctx, code,
-            Intent(ctx, MainActivity::class.java).setAction(action)
+            IntentToken.sign(ctx, Intent(ctx, MainActivity::class.java)).setAction(action)
                 .apply { if (text != null) putExtra(EXTRA_TEXT, text) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

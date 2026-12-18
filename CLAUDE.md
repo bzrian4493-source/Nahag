@@ -20,7 +20,13 @@
   בבדיקות Compose: `mainClock.autoAdvance = false` (אנימציות אינסופיות) ולחיצות ב-`performSemanticsAction(OnClick)`. בהפעלה ראשונה
   (בלי מפתח AI) נפתחות ההגדרות לבד. **כל באג שמשתמש מדווח → משפט חדש ב-`CommandsTest`.** תוצאות: לוג ה-job (ארטיפקטים חסומים בסשן).
   push עם `[skip ci]` + `gh workflow run qa.yml` = הרצת QA בלי Release חדש.
-- **לא ליצור מחדש** את `app/nahag-debug.keystore` – אחרת אי אפשר להתקין מעל הגרסה הקיימת.
+- **חתימה (מ-0.1.100):** המפתח הישן (`nahag-debug.keystore`, סיסמה android) היה ציבורי → הוחלף **בלי הסרה** ב-APK Signature Scheme v3 rotation
+  (`scripts/sign_release.sh`: `apksigner rotate` ישן→חדש, `--set-rollback false`, `--rotation-min-sdk-version 28`). שני המפתחות ב-`app/signing/keys.tar.enc`
+  (AES-256, נפתח עם הסוד `SIGNING_KEY` ב-GitHub; למשתמש יש עותק של הסיסמה). Release = `assembleRelease` + החתימה; debug = מפתח זמני (בדיקות בלבד).
+  תעודה חדשה SHA-256 `A2E128D8…F44D` (`ApkCheck.CERT`) – אותה טביעה ב-BranchInbox `NahagBridge.NAHAG_CERT` וב-family-budget `UziBridge.UZI_CERT`
+  (`hasSigningCertificate` מכיר שרשרת). **לא ליצור מפתח חדש ולא לשנות את keys.tar.enc** – אחרת אין עדכון בלי הסרה. אסור keystore/סיסמאות בריפו (`.gitignore`).
+- **פרסום:** build.yml יוצר `build-N` כ-prerelease; `qa.yml` → job `promote` מסמן latest רק אחרי בדיקות יחידה + אמולטור (כולל `qa_upgrade.sh`:
+  baseline-0.1.46 במפתח ישן → החדשה מעל, הנתונים נשארים, הישנה לא נכנסת מעליה). אמולטור נכשל = אין עדכון למשתמש (Re-run).
 - לפני כל push לכתוב מחדש את `RELEASE_NOTES.md` (2–5 שורות בעברית).
 - שינוי גרסת Kotlin מחייב שינוי תואם של `kotlinCompilerExtensionVersion`.
 
@@ -204,6 +210,10 @@
   `AssistActivity` = `ACTION_ASSIST` (לחיצה ארוכה על כפתור ההפעלה כשעוזי הוא העוזר הדיגיטלי; Activity שקוף, לא מעל מסך נעילה, נסגר לבד),
   `AssistOverlay` = אותו חלון מעל אפליקציה אחרת בתחילת סבב עם הקשבה (`launchTurn(listen)`; `assist_overlay`, צריך הצגה מעל אפליקציות).
   מוצג גם מעל מסך נעילה (`setShowWhenLocked`); `open(attach = true)` = סבב מ-VoiceWake כבר רץ, רק להציג.
+- `Security.kt` – `IntentToken` (פעולות פנימיות ל-MainActivity המיוצא: ASK/AUTO_DRIVE/MORNING/TILE_DRIVE רק עם טוקן; קיצור "מצב נהיגה" רק כשפתוח),
+  `SecretBox` (מפתחות API ב-AndroidKeyStore AES-GCM, `enc1:`; בלי כספת – טקסט רגיל), `ApkCheck` (Updater: שם `Nahag.apk` בלבד, `digest` של GitHub,
+  ≤80MB, חבילה + חתימה). `WhatsApp.lock/locked` – הנמען נקבע באישור; `ambiguous` → 4 ספרות אחרונות; `WaSendService` לוחץ רק אם כותרת הצ'אט
+  (`conversation_contact_name`) תואמת `Pending.expect`. מסך נעול: `LockGuard` על כל סבב (לא בנהיגה), הגדרות → `LockedNotice`, `setShowWhenLocked(false)` ב-onStop מחוץ לנהיגה.
 - `AssistService.kt` – **עוזר דיגיטלי מלא:** `UziInteractionService` (VoiceInteractionService) / `UziSessionService` (רק פותח את `AssistActivity`) /
   `UziRecognitionService` (חובה לפי Android; לא מזהה כלום, `selectableAsDefault=false`). קוד המקור של Android 14/15 (`onRoleHoldersChanged`): בחירת עוזר
   **לא** משנה את `voice_recognition_service` – ההנחה הקודמת כאן הייתה שגויה. נבחר ומחובר → `onReady` → `VoiceWake.sync` (מיקרופון מהרקע מותר, גם אחרי הדלקה).

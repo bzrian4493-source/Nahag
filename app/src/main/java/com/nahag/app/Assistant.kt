@@ -665,7 +665,8 @@ class Assistant private constructor(private val app: Context) {
             keepListening = true
             return "כן${Persona.addr(app)}?"
         }
-        if (!driveMode && (wokenByVoice || AssistActivity.visible) && !prefs.lockedFull && LockGuard.locked(app)) {
+        // טלפון נעול (לא בנהיגה): בכל מקור – קול, כפתור, אוזניות, אפליקציה אחרת – רק דברים לא פרטיים
+        if (!driveMode && !prefs.lockedFull && LockGuard.locked(app)) {
             alternatives = emptyList() // השערה דומה לא תעקוף את ההגנה
             if (!LockGuard.isPublic(text)) {
                 setRoute("נעול")

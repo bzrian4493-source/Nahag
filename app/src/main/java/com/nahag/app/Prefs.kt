@@ -9,22 +9,33 @@ class Prefs(context: Context) {
     private fun str(key: String, def: String) = sp.getString(key, def) ?: def
     private fun put(key: String, v: String) = sp.edit().putString(key, v).apply()
 
+    /** מפתחות API מוצפנים בכספת של Android (SecretBox). מפתח ישן בטקסט רגיל מוצפן בקריאה הראשונה */
+    private fun secret(key: String): String {
+        val raw = str(key, "")
+        if (raw.isEmpty()) return ""
+        val plain = SecretBox.open(raw) ?: return ""
+        if (!SecretBox.isSealed(raw)) SecretBox.seal(plain)?.let { put(key, it) }
+        return plain
+    }
+
+    private fun putSecret(key: String, v: String) = put(key, if (v.isEmpty()) "" else SecretBox.seal(v) ?: v)
+
     /** "gemini" (חינם) או "claude" (בתשלום) */
     var provider: String
         get() = str(KEY_PROVIDER, GEMINI)
         set(v) = put(KEY_PROVIDER, v)
 
     var geminiKey: String
-        get() = str(KEY_GEMINI_KEY, "")
-        set(v) = put(KEY_GEMINI_KEY, v.trim())
+        get() = secret(KEY_GEMINI_KEY)
+        set(v) = putSecret(KEY_GEMINI_KEY, v.trim())
 
     var geminiModel: String
         get() = str(KEY_GEMINI_MODEL, DEFAULT_GEMINI_MODEL)
         set(v) = put(KEY_GEMINI_MODEL, v.trim())
 
     var claudeKey: String
-        get() = str(KEY_CLAUDE_KEY, "")
-        set(v) = put(KEY_CLAUDE_KEY, v.trim())
+        get() = secret(KEY_CLAUDE_KEY)
+        set(v) = putSecret(KEY_CLAUDE_KEY, v.trim())
 
     var claudeModel: String
         get() = str(KEY_CLAUDE_MODEL, DEFAULT_CLAUDE_MODEL)

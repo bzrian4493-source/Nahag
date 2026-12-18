@@ -1,5 +1,10 @@
 package com.nahag.app
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.content.Intent
@@ -99,7 +104,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             NahagTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    if (showSettings) {
+                    if (showSettings && LockGuard.locked(this@MainActivity)) {
+                        // הגדרות (מפתחות, מועדפים, יומן) לא נפתחות מעל מסך נעילה
+                        BackHandler { closeSettings() }
+                        LockedNotice(onBack = ::closeSettings)
+                    } else if (showSettings) {
                         BackHandler { closeSettings() }
                         SettingsScreen(
                             prefs = prefs,
@@ -213,6 +222,14 @@ class MainActivity : ComponentActivity() {
 
     /** הפעלה בלי מגע: התחברות לרכב, או כפתור הקול בהגה */
     private fun handleIntent(intent: Intent?) {
+        // פעולות פנימיות רק עם הטוקן שלנו (MainActivity מיוצא – כל אפליקציה יכולה לשלוח לו). קיצורי דרך: רק כשהטלפון פתוח
+        val trusted = IntentToken.valid(this, intent)
+        val unlocked = !LockGuard.locked(this)
+        val internal = intent?.action in setOf(Morning.ACTION_MORNING, ACTION_AUTO_DRIVE, MicWidget.ACTION_ASK, ACTION_TILE_DRIVE)
+        if (internal && !trusted && !(intent?.action == ACTION_TILE_DRIVE && unlocked)) {
+            DiagLog.log("🛡️ אבטחה", "התעלמתי מבקשה חיצונית: ${intent?.action?.substringAfterLast('.')}")
+            return
+        }
         when (intent?.action) {
             Morning.ACTION_MORNING -> {
                 showSettings = false
@@ -240,13 +257,30 @@ class MainActivity : ComponentActivity() {
                 if (text.isNotBlank()) assistant.startTurn(firstText = text)
             }
             MicWidget.ACTION_LISTEN, Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
-                showOverLockScreen()
+                // ווידג'ט עם טוקן, או כפתור קול של המערכת. במסך נעול עונים רק על דברים לא פרטיים (LockGuard)
+                if (trusted || intent.action != MicWidget.ACTION_LISTEN) showOverLockScreen()
                 showSettings = false
                 showLists = null
                 showTasks = false
                 withPermissions { if (assistant.hasMic()) assistant.startTurn(beep = true) }
             }
         }
+    }
+
+    /** מעל מסך הנעילה רק בזמן שצריך: בנהיגה, או בסבב שנפתח מכפתור. ביציאה – חוזר להיות רגיל */
+    private fun leaveLockScreen() {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
+        } else {
+            @Suppress("DEPRECATION")
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+    }
+
+    override fun onStop() {
+        if (!assistant.driveMode) leaveLockScreen()
+        super.onStop()
     }
 
     private fun showOverLockScreen() {
@@ -466,5 +500,16 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_TILE_DRIVE = "com.nahag.app.TILE_DRIVE"
         const val ACTION_AUTO_DRIVE = "com.nahag.app.AUTO_DRIVE"
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun LockedNotice(onBack: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(24.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.material3.Text("🔒 הטלפון נעול. פתח אותו כדי לשנות הגדרות.", color = androidx.compose.ui.graphics.Color.White, fontSize = 20.sp)
+        androidx.compose.material3.Button(onClick = onBack) { androidx.compose.material3.Text("חזרה") }
     }
 }

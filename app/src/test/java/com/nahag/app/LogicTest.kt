@@ -263,4 +263,22 @@ class LogicTest {
         assertEquals(listOf("שיר הבא"), Hypotheses.alternatives(listOf("שירה בא", "שיר הבא", "מה השעה עכשיו")))
         assertTrue(Hypotheses.alternatives(listOf("ספר לי על ההיסטוריה של העיר ירושלים", "ספר לי על ההיסטוריה של העיר ירושליים")).isEmpty())
     }
+
+    @Test fun updateDigest() {
+        val hex = "aac3e4ebd1d8ee42f8c8ab757f1f29c801f907add74fb84609b0097353723c9f"
+        assertTrue(ApkCheck.digestMatches("sha256:$hex", hex.uppercase()))
+        assertFalse(ApkCheck.digestMatches("sha256:${hex.dropLast(1)}0", hex))
+        assertFalse("בלי טביעה – לא מתקינים", ApkCheck.digestMatches("", hex))
+        assertFalse(ApkCheck.digestMatches("sha1:${hex}", "00$hex"))
+    }
+
+    @Test fun whatsappChatTitle() {
+        val exp = listOf("דני כהן", "4567890", "אבא")
+        assertTrue(WhatsApp.titleMatches("דני כהן", exp))
+        assertTrue("כתיב אחר", WhatsApp.titleMatches("דניי כהן", exp))
+        assertTrue("מספר בלי שם", WhatsApp.titleMatches("+972 52-456-7890", exp))
+        assertFalse("צ'אט אחר", WhatsApp.titleMatches("משה לוי", exp))
+        assertFalse(WhatsApp.titleMatches("+972 52-111-2222", exp))
+        assertFalse("ציפייה ריקה = לא לוחצים", WhatsApp.titleMatches("דני כהן", emptyList()))
+    }
 }

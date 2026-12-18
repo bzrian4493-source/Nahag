@@ -13,7 +13,11 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class UpdateInfo(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String)
+data class UpdateInfo(
+    val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String,
+    /** "sha256:…" מ-GitHub, size בבתים */
+    val digest: String = "", val size: Long = -1,
+)
 
 /**
  * עדכון מתוך האפליקציה: בודק את ה-Release האחרון ב-GitHub (תג build-N, N = versionCode),
@@ -45,13 +49,18 @@ class Updater(private val context: Context) {
                 ?: return@withContext null
             if (remote <= currentCode) return@withContext null
             val assets = json.optJSONArray("assets")
-            var url: String? = null
+            // רק הקובץ בשם המדויק, מהריפו שלנו, עם טביעת SHA-256 של GitHub ובגודל סביר
+            var asset: JSONObject? = null
             for (i in 0 until (assets?.length() ?: 0)) {
                 val a = assets!!.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) url = a.optString("browser_download_url")
+                if (a.optString("name") == ApkCheck.ASSET) asset = a
             }
-            url ?: return@withContext null
-            UpdateInfo(remote, "0.1.$remote", url, json.optString("body"))
+            asset ?: return@withContext null
+            val url = asset.optString("browser_download_url")
+            if (!url.startsWith("https://github.com/$REPO/releases/download/")) return@withContext null
+            val size = asset.optLong("size", -1)
+            if (size > ApkCheck.MAX_BYTES) return@withContext null
+            UpdateInfo(remote, "0.1.$remote", url, json.optString("body"), asset.optString("digest"), size)
         } finally {
             conn.disconnect()
         }
@@ -70,6 +79,7 @@ class Updater(private val context: Context) {
         try {
             if (conn.responseCode !in 200..299) throw Exception("ההורדה נכשלה (${conn.responseCode})")
             val total = conn.contentLengthLong
+            if (total > ApkCheck.MAX_BYTES) throw Exception("הקובץ גדול מהצפוי")
             conn.inputStream.use { input ->
                 out.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
@@ -80,6 +90,7 @@ class Updater(private val context: Context) {
                         if (n < 0) break
                         output.write(buf, 0, n)
                         done += n
+                        if (done > ApkCheck.MAX_BYTES) throw Exception("הקובץ גדול מהצפוי")
                         val pct = if (total > 0) (done * 100 / total).toInt() else -1
                         if (pct != lastPct) {
                             lastPct = pct
@@ -88,7 +99,21 @@ class Updater(private val context: Context) {
                     }
                 }
             }
+            // לפני התקנה: אותו קובץ ש-GitHub מפרסם, החבילה שלנו, והחתימה שלנו
+            val bad = when {
+                info.digest.isBlank() -> "אין טביעת אצבע לקובץ"
+                !ApkCheck.digestMatches(info.digest, ApkCheck.sha256(out)) -> "הקובץ שירד לא תואם למקור"
+                else -> ApkCheck.problem(context, out)
+            }
+            if (bad != null) {
+                out.delete()
+                DiagLog.log("🛡️ עדכון", "נדחה: $bad")
+                throw Exception("העדכון נדחה: $bad")
+            }
             out
+        } catch (e: Exception) {
+            out.delete()
+            throw e
         } finally {
             conn.disconnect()
         }

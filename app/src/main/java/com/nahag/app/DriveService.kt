@@ -210,7 +210,7 @@ class DriveService : Service() {
             if (Settings.canDrawOverlays(context)) {
                 try {
                     context.startActivity(
-                        Intent(context, MainActivity::class.java)
+                        IntentToken.sign(context, Intent(context, MainActivity::class.java))
                             .setAction(MainActivity.ACTION_AUTO_DRIVE)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
@@ -238,7 +238,7 @@ class DriveService : Service() {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val pi = PendingIntent.getActivity(
                 context, 2,
-                Intent(context, MainActivity::class.java)
+                IntentToken.sign(context, Intent(context, MainActivity::class.java))
                     .setAction(MainActivity.ACTION_AUTO_DRIVE)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
