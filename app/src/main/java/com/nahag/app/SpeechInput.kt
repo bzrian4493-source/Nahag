@@ -26,6 +26,13 @@ class SpeechInput(private val context: Context) {
     /** כל ההשערות של ההקשבה האחרונה, הטובה ראשונה (ראה Hypotheses) */
     var alternatives: List<String> = emptyList()
         private set
+
+    /** ביטחון המנוע לכל השערה (אם המנוע מחזיר), באותו סדר */
+    var confidences: FloatArray? = null
+        private set
+
+    /** הקשר ההקשבה הנוכחית – כמה שקט מסיים משפט */
+    private var mode = Listen.COMMAND
     private val main = Handler(Looper.getMainLooper())
 
     fun isAvailable(): Boolean =
@@ -46,9 +53,12 @@ class SpeechInput(private val context: Context) {
         hints: List<String> = emptyList(),
         acceptPartial: ((String) -> Boolean)? = null,
         audio: ParcelFileDescriptor? = null,
+        mode: Listen = Listen.COMMAND,
         onPartial: (String) -> Unit = {},
     ): String? {
         alternatives = emptyList()
+        confidences = null
+        this.mode = mode
         // קודם הזיהוי של Google (תומך בעברית), ואם הוא נכשל בשפה – ברירת המחדל של המערכת
         val google = if (onDevice) null else HebrewSpeech.googleService(context)
         try {
@@ -141,6 +151,7 @@ class SpeechInput(private val context: Context) {
                     if (closed) return
                     close()
                     alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { !it.isNullOrBlank() }
+                    confidences = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
                     if (cont.isActive) cont.resume(firstResult(results)?.takeIf { it.isNotBlank() })
                 }
 
@@ -173,8 +184,8 @@ class SpeechInput(private val context: Context) {
                 // בלי אינטרנט: זיהוי על המכשיר (צריך חבילת עברית אופליין מורדת)
                 if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 // לסיים מהר אחרי שמפסיקים לדבר (לא להמשיך "להקשיב" עוד הרבה)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, mode.completeMs)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, mode.possiblyMs)
             }
             r.startListening(intent)
         }
@@ -240,8 +251,11 @@ class SpeechInput(private val context: Context) {
 
                 override fun onSegmentResults(segmentResults: Bundle) {
                     segments++
-                    val t = firstResult(segmentResults)?.takeIf { it.isNotBlank() } ?: return
-                    if (onSegment(t)) finish(t)
+                    // כל אחת מ-3 ההשערות יכולה להכיל "היי עוזי"
+                    val all = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { !it.isNullOrBlank() }
+                        .ifEmpty { listOfNotNull(firstResult(segmentResults)?.takeIf { it.isNotBlank() }) }
+                    val hit = all.firstOrNull { onSegment(it) } ?: return
+                    finish(hit)
                 }
 
                 override fun onEndOfSegmentedSession() {
@@ -277,12 +291,13 @@ class SpeechInput(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "he-IL")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(WAKE_HINTS))
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, sessionMs)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Listen.WAKE.completeMs)
             }
             r.startListening(intent)
         }
@@ -293,6 +308,7 @@ class SpeechInput(private val context: Context) {
     }
 
     companion object {
+        val WAKE_HINTS = listOf("היי עוזי", "עוזי", "הי עוזי")
         private val TOKEN = Any()
         /** 12 = ERROR_LANGUAGE_NOT_SUPPORTED, 13 = ERROR_LANGUAGE_UNAVAILABLE */
         private val LANGUAGE_ERRORS = setOf(12, 13)

@@ -20,6 +20,13 @@ object YesNo {
     }
 
     fun isNo(text: String): Boolean = words(text).any { it in NO }
+
+    /** true = כן, false = לא ברור שלא (באחת ההשערות), null = לא ברור (לשאול שוב) */
+    fun decide(first: String?, all: List<String>): Boolean? = when {
+        all.any { isNo(it) } -> false
+        first != null && isYes(first) -> true
+        else -> null
+    }
 }
 
 /**
@@ -57,6 +64,9 @@ object Hypotheses {
 
     fun refine(all: List<String>, ctx: Context): String? =
         refineName(all, names(ctx)) { word -> WhatsApp.searchContacts(ctx, word, 1).isNotEmpty() }
+
+    /** בהכתבת הודעה: שמות, בלי מילות פקודה */
+    fun dictationHints(ctx: Context): List<String> = names(ctx).distinct().take(50)
 
     /** מילים שהזיהוי יעדיף (Android 13+, רק במנועים שתומכים; אחרים מתעלמים) */
     fun hints(ctx: Context): List<String> = (

@@ -356,6 +356,11 @@ object HebrewTime {
 
     private fun num(s: String): Int? = s.toIntOrNull() ?: NUM[s]
 
+    /** " פחות רבע" → 15 דקות לפני השעה */
+    private fun before(suffix: String): Int? = when (suffix.trim()) {
+        "פחות רבע" -> 15; "פחות עשרה" -> 10; "פחות חמישה" -> 5; "פחות עשרים" -> 20; else -> null
+    }
+
     fun parse(input: String, nowMs: Long = System.currentTimeMillis()): Parsed? {
         var s = " " + input.replace(Regex("\\s+"), " ").trim() + " "
         val now = Calendar.getInstance().apply { timeInMillis = nowMs }
@@ -399,12 +404,13 @@ object HebrewTime {
         // 3. שעה: "בשעה 8", "ב-8:30", "בשמונה וחצי", "בשלוש אחרי הצהריים"
         var hour: Int? = null
         var minute = 0
-        val digits = Regex(" (?:בשעה |ב-?)(\\d{1,2})(?::(\\d{2}))?(?= )")
-        val words = Regex(" (?:בשעה |ב)($NUM_RE)( וחצי| ורבע| ועשרה| ועשרים| וחמישה| בדיוק)?(?= )")
+        val digits = Regex(" (?:בשעה |ב-?)(\\d{1,2})(?::(\\d{2}))?( פחות רבע| פחות עשרה| פחות חמישה| פחות עשרים)?(?= )")
+        val words = Regex(" (?:בשעה |ב)($NUM_RE)( וחצי| ורבע| ועשרה| ועשרים| וחמישה| בדיוק| פחות רבע| פחות עשרה| פחות חמישה| פחות עשרים)?(?= )")
         val dm = digits.find(s)
         if (dm != null) {
             hour = dm.groupValues[1].toInt()
             minute = dm.groupValues[2].toIntOrNull() ?: 0
+            before(dm.groupValues[3])?.let { b -> hour = (hour!! + 23) % 24; minute = 60 - b }
             s = s.removeRange(dm.range)
         } else {
             words.find(s)?.let { m ->
@@ -414,6 +420,8 @@ object HebrewTime {
                     minute = when (m.groupValues[2].trim()) {
                         "וחצי" -> 30; "ורבע" -> 15; "ועשרה" -> 10; "ועשרים" -> 20; "וחמישה" -> 5; else -> 0
                     }
+                    // "בשמונה פחות רבע" = 7:45
+                    before(m.groupValues[2])?.let { b -> hour = if (h == 1) 12 else h - 1; minute = 60 - b }
                     s = s.removeRange(m.range)
                 }
             }
@@ -427,7 +435,10 @@ object HebrewTime {
         if (evening != null) s = s.removeRange(evening.range)
         if (morning != null) s = s.removeRange(morning.range)
         var h = hour ?: 9
-        if (hour != null && h < 12) {
+        // "שתים עשרה בלילה" / "12 בערב" = חצות (סוף היום הזה)
+        if (hour == 12 && evening != null && evening.groupValues[1] in setOf("בלילה", "בערב")) {
+            h = 24
+        } else if (hour != null && h < 12) {
             when {
                 evening != null && !(evening.groupValues[1] == "בצהריים" && h >= 11) -> h += 12
                 morning == null && h in 1..6 -> h += 12 // "בשלוש" = 15:00
@@ -438,7 +449,7 @@ object HebrewTime {
             timeInMillis = nowMs
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             set(Calendar.HOUR_OF_DAY, h % 24); set(Calendar.MINUTE, minute)
-            add(Calendar.DAY_OF_YEAR, dayOffset ?: 0)
+            add(Calendar.DAY_OF_YEAR, (dayOffset ?: 0) + (if (h == 24) 1 else 0))
         }
         if (dayOffset == null && c.timeInMillis <= nowMs) c.add(Calendar.DAY_OF_YEAR, 1)
         return Parsed(c.timeInMillis, clean(s))

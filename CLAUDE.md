@@ -249,6 +249,10 @@
 - `SpeechPick.kt` – `YesNo.isYes` (כל אישורי "כן או לא?"): מילים שלמות, ספק = לא. `Hypotheses`: `SpeechInput.listen` מבקש 5 השערות (`alternatives`) + `hints`
   (EXTRA_BIASING_STRINGS, Android 13+). `Assistant.localCommand` – השערה דומה רק אם הראשונה לא פקודה; `refine` – שם מועדף בשליחה/חיוג. ביומן "👂 השערה".
   אישורים והכתבת הודעה = תמיד ההשערה הראשונה. לא להשוות פקודות עם `contains` על מילה קצרה ("אל תענה" ענה לשיחה).
+- `SpeechRank.kt` (שלב 3): `HebNorm.routing` (ניקוד/גרשיים/מקף; ב-`LocalCommands.normalize`, לא בהכתבה), `Ranker.pick` (ביטחון `CONFIDENCE_SCORES` +
+  פקודה מוכרת `ACTIONS` + מועדף/מקום − מרחק עריכה; `ambiguous` → `Assistant.chooseHypothesis` שואל "התכוונת X או Y"), `Listen` (שקט: פקודה 1.2ש', הכתבה 2.3ש',
+  אישור 0.8ש', התעוררות 1.5ש'; גם hints לכל הקשר), `SpeechLog` (`filesDir/speech.jsonl`, 400 אחרונות + סימון תיקון; 20 בשיתוף יומן, מספרים מוסתרים).
+  `YesNo.decide` – "לא" בכל השערה = לא, לא ברור → שאלה חוזרת אחת. `HebrewTime`: "פחות רבע/עשרה/חמישה/עשרים", 12 בלילה/בערב = חצות.
 - `LocalCommands.kt` – פקודות מובנות בעברית (שעה/תאריך/סוללה/נווט ל.../שיחה חדשה/עצור/עזרה).
   משתמשות באותם כלים של ה-AI. כל כלי חדש → להוסיף גם ביטוי מובנה כאן.
 - `Assistant.respond()` – הניתוב: מובנה → AI. `respondInner` מסיר קודם "היי עוזי" (`WakeWord.match`) – גם בהקלדה; "היי עוזי" לבד → "כן, אדוני?" + ממשיך להקשיב. `isOnline()` → זיהוי דיבור אופליין (`EXTRA_PREFER_OFFLINE`).

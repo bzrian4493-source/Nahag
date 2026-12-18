@@ -149,12 +149,7 @@ class Assistant private constructor(private val app: Context) {
                     val wait = if (keepListening) 12_000L else if (followUp && !wasCut) followSeconds() * 1000L else 6_000L
                     speech.listen(preferOffline = !isOnline(), noSpeechTimeoutMs = wait, hints = Hypotheses.hints(app)) { heard = it }
                         ?.takeIf { it.isNotBlank() }
-                        ?.let { first ->
-                            val all = speech.alternatives
-                            val best = Hypotheses.refine(all, app) ?: first
-                            alternatives = if (best == first) Hypotheses.alternatives(all) else emptyList()
-                            best
-                        }
+                        ?.let { first -> chooseHypothesis(first) }
                 }
                 if (said == null) {
                     if (!followUp) {
@@ -243,6 +238,40 @@ class Assistant private constructor(private val app: Context) {
     private var alternatives: List<String> = emptyList()
 
     /** הפקודה המובנית הראשונה שמתאימה: מה שנשמע, ואם לא – השערה דומה. "עצור" רק מההשערה הראשונה */
+    /**
+     * מבין ההשערות: שם מועדף (refine) ← דירוג (Ranker). שתי פעולות שונות בהפרש קטן → שאלת הבהרה אחת.
+     * הכל נרשם ב-SpeechLog (על המכשיר).
+     */
+    private suspend fun chooseHypothesis(first: String): String {
+        val all = speech.alternatives.ifEmpty { listOf(first) }
+        val conf = speech.confidences
+        val refined = Hypotheses.refine(all, app) ?: first
+        if (refined != first) {
+            alternatives = emptyList()
+            SpeechLog.record(app, all, emptyList(), refined, "favorite")
+            return refined
+        }
+        val pick = Ranker.pick(all, conf, Ranker.entities(app))
+        var chosen = pick?.text ?: first
+        var how = if (pick == null || pick.index == 0) "first" else "rank"
+        if (pick != null && pick.ambiguous && pick.runnerUp != null) {
+            state = VoiceState.SPEAKING
+            speaker.speak("התכוונת: ${pick.text}, או: ${pick.runnerUp}?", prefs.speechRate)
+            state = VoiceState.LISTENING
+            val ans = try { speech.listen(preferOffline = !isOnline(), mode = Listen.CONFIRM, hints = listOf(pick.text, pick.runnerUp)) } catch (e: SpeechException) { null }
+            chosen = when {
+                ans == null -> pick.text
+                Ranker.distance(ans, pick.runnerUp) < Ranker.distance(ans, pick.text) -> pick.runnerUp
+                else -> pick.text
+            }
+            how = "asked"
+        }
+        if (how != "first") DiagLog.log("👂 השערה", "\"${first.take(40)}\" → \"${chosen.take(40)}\" ($how)")
+        alternatives = if (chosen == first) Hypotheses.alternatives(all) else emptyList()
+        SpeechLog.record(app, all, pick?.scores.orEmpty(), chosen, how)
+        return chosen
+    }
+
     private suspend fun localCommand(text: String, confirm: suspend (String) -> Boolean): LocalCommands.Result? {
         LocalCommands.handle(text, app, confirm)?.let { return it }
         for (alt in alternatives) {
@@ -288,7 +317,7 @@ class Assistant private constructor(private val app: Context) {
                 while (said == null && tries < 6) {
                     tries++
                     val r = try {
-                        speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 30_000) { check(it) }
+                        speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 30_000, hints = BARGE_HINTS) { check(it) }
                     } catch (e: SpeechException) {
                         if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) wakeOnDevice = false
                         else {
@@ -481,7 +510,7 @@ class Assistant private constructor(private val app: Context) {
             speaker.speak("מה לענות ל${m.sender}?", prefs.speechRate)
             state = VoiceState.LISTENING
             status = "אמור את התשובה"
-            val said = speech.listen(preferOffline = !isOnline()) { heard = it }?.takeIf { it.isNotBlank() }
+            val said = speech.listen(preferOffline = !isOnline(), mode = Listen.DICTATION, hints = Hypotheses.dictationHints(app)) { heard = it }?.takeIf { it.isNotBlank() }
             if (said == null) {
                 error = "לא שמעתי תשובה"
                 return@launchTurn
@@ -523,7 +552,7 @@ class Assistant private constructor(private val app: Context) {
         state = VoiceState.LISTENING
         status = "אמור את ההודעה"
         heard = ""
-        val said = speech.listen(preferOffline = !isOnline()) { heard = it }?.takeIf { it.isNotBlank() }
+        val said = speech.listen(preferOffline = !isOnline(), mode = Listen.DICTATION, hints = Hypotheses.dictationHints(app)) { heard = it }?.takeIf { it.isNotBlank() }
             ?: return "לא שמעתי הודעה. בוטל."
         heard = said
         state = VoiceState.THINKING
@@ -699,20 +728,36 @@ class Assistant private constructor(private val app: Context) {
     }
 
     /** שואל בקול "כן או לא?" ומקשיב. ברירת המחדל היא לא – שום דבר לא יוצא בלי "כן" ברור. */
+    /**
+     * אישור קולי: כל ההשערות נבדקות – "לא" ברור באחת מהן = לא. "כן" רק מההשערה הראשונה ובצורה ברורה.
+     * לא שמעתי / לא ברור → שואלים שוב פעם אחת, במקום לבטל מיד. ברירת המחדל עדיין "לא".
+     */
     private suspend fun confirmByVoice(prompt: String): Boolean = withContext(Dispatchers.Main) {
         state = VoiceState.SPEAKING
         speaker.speak("$prompt. כן או לא?", prefs.speechRate)
-        state = VoiceState.LISTENING
-        heard = ""
-        val reply = try {
-            speech.listen(preferOffline = !isOnline(), hints = CONFIRM_HINTS) { heard = it }
-        } catch (e: SpeechException) {
-            null
+        var asked = 0
+        while (true) {
+            state = VoiceState.LISTENING
+            heard = ""
+            val reply = try {
+                speech.listen(preferOffline = !isOnline(), hints = CONFIRM_HINTS, mode = Listen.CONFIRM) { heard = it }
+            } catch (e: SpeechException) {
+                null
+            }
+            state = VoiceState.THINKING
+            val all = listOfNotNull(reply) + speech.alternatives
+            val decision = YesNo.decide(reply, all)
+            if (decision == true) return@withContext true
+            if (decision == false || asked >= 1) {
+                speaker.speak("בוטל", prefs.speechRate)
+                return@withContext false
+            }
+            asked++
+            state = VoiceState.SPEAKING
+            speaker.speak("לא הבנתי. כן או לא?", prefs.speechRate)
         }
-        state = VoiceState.THINKING
-        val yes = reply != null && isYes(reply)
-        if (!yes) speaker.speak("בוטל", prefs.speechRate)
-        yes
+        @Suppress("UNREACHABLE_CODE")
+        false
     }
 
     fun stopAll() {
@@ -1005,7 +1050,7 @@ class Assistant private constructor(private val app: Context) {
             val text = try {
                 muteBeep(prefs.quietWake)
                 listenStartedAt = started
-                speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 12_000).also { failures = 0 }
+                speech.listen(preferOffline = !isOnline(), onDevice = wakeOnDevice, maxMs = 12_000, hints = SpeechInput.WAKE_HINTS, mode = Listen.WAKE).also { failures = 0 }
             } catch (e: SpeechException) {
                 if (wakeOnDevice && e.code in ON_DEVICE_FALLBACK) {
                     // זיהוי על המכשיר לא תומך בעברית כאן – עוברים לזיהוי הרגיל (עדיין אופליין אם מותקן)
@@ -1164,6 +1209,7 @@ class Assistant private constructor(private val app: Context) {
     }
 
     companion object {
+        private val BARGE_HINTS = listOf("עוזי", "עצור", "רגע", "די", "תפסיק", "חכה")
         private const val SEGMENTED_RETRY_MS = 5 * 60_000L
 
         /** שגיאות שבהן זיהוי על המכשיר לא מתאים → זיהוי רגיל */

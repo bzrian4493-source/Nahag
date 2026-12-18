@@ -770,5 +770,5 @@ object LocalCommands {
     }
 
     private fun normalize(s: String) =
-        s.replace(Regex("[?!.,״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+        HebNorm.routing(s).replace(Regex("[?!.,״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
 }

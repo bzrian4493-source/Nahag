@@ -281,4 +281,59 @@ class LogicTest {
         assertFalse(WhatsApp.titleMatches("+972 52-111-2222", exp))
         assertFalse("ציפייה ריקה = לא לוחצים", WhatsApp.titleMatches("דני כהן", emptyList()))
     }
+
+    private fun at(text: String, now: Long): Calendar? =
+        HebrewTime.parse(text, now)?.let { p -> Calendar.getInstance().apply { timeInMillis = p.at } }
+
+    @Test fun hebrewTimeEdges() {
+        val now = Calendar.getInstance().apply { set(2026, 11, 13, 10, 0, 0) }.timeInMillis
+        at("מחר בשמונה פחות רבע לצאת", now)!!.let { assertEquals(14, it.get(Calendar.DAY_OF_MONTH)); assertEquals(7, it.get(Calendar.HOUR_OF_DAY)); assertEquals(45, it.get(Calendar.MINUTE)) }
+        at("ב-9 פחות עשרה פגישה", now)!!.let { assertEquals(20, it.get(Calendar.HOUR_OF_DAY)); assertEquals(50, it.get(Calendar.MINUTE)) }
+        at("בשלוש פחות רבע להתקשר", now)!!.let { assertEquals(14, it.get(Calendar.HOUR_OF_DAY)); assertEquals(45, it.get(Calendar.MINUTE)) }
+        // חצות
+        at("בשתים עשרה בלילה לכבות", now)!!.let { assertEquals(14, it.get(Calendar.DAY_OF_MONTH)); assertEquals(0, it.get(Calendar.HOUR_OF_DAY)) }
+        at("ב-12 בערב לסגור", now)!!.let { assertEquals(0, it.get(Calendar.HOUR_OF_DAY)) }
+        at("מחר בשתים עשרה בלילה", now)!!.let { assertEquals(15, it.get(Calendar.DAY_OF_MONTH)); assertEquals(0, it.get(Calendar.HOUR_OF_DAY)) }
+        // צהריים נשאר 12
+        at("מחר בשתים עשרה בצהריים", now)!!.let { assertEquals(12, it.get(Calendar.HOUR_OF_DAY)) }
+        at("ב-8 בערב", now)!!.let { assertEquals(20, it.get(Calendar.HOUR_OF_DAY)) }
+    }
+
+    @Test fun rankHypotheses() {
+        // פקודה מוכרת עם ביטחון קרוב מנצחת משפט לא מוכר
+        val p = Ranker.pick(listOf("תתקשר לאימה", "תתקשר לאמא"), floatArrayOf(0.6f, 0.55f), listOf("אמא"))!!
+        assertEquals("תתקשר לאמא", p.text)
+        // ביטחון גבוה ברור – נשארים עם הראשונה
+        assertEquals("מה השעה", Ranker.pick(listOf("מה השעה", "מה השעה עכשיו בעולם"), floatArrayOf(0.95f, 0.2f), emptyList())!!.text)
+        // בלי ציונים: הראשונה עדיפה כשאין סיבה אחרת
+        assertEquals("נגן שיר", Ranker.pick(listOf("נגן שיר", "נגן שירה"), null, emptyList())!!.text)
+        // שתי פעולות שונות, ציונים קרובים = שאלת הבהרה
+        val amb = Ranker.pick(listOf("נגן לבית", "נווט לבית"), floatArrayOf(0.45f, 0.6f), emptyList())!!
+        assertTrue(amb.ambiguous)
+        // רחוקות זו מזו – לא שואלים, נשארים עם הראשונה
+        assertFalse(Ranker.pick(listOf("תוסיף חלב", "תתקשר לחלב"), floatArrayOf(0.5f, 0.5f), emptyList())!!.ambiguous)
+        assertFalse(Ranker.pick(listOf("מה השעה", "מה השעה"), floatArrayOf(0.9f, 0.9f), emptyList())!!.ambiguous)
+        assertNull(Ranker.pick(listOf(" ", ""), null, emptyList()))
+        assertEquals("call", Ranker.action("היי עוזי, תתקשר לדני"))
+    }
+
+    @Test fun confirmFromAllHypotheses() {
+        assertEquals(true, YesNo.decide("כן", listOf("כן", "קן")))
+        assertEquals(true, YesNo.decide("כן, שלח", listOf("כן, שלח")))
+        assertEquals(false, YesNo.decide("כן", listOf("כן", "לא")))
+        assertEquals(false, YesNo.decide("לא", listOf("לא")))
+        assertEquals("לא שמעתי – לשאול שוב", null, YesNo.decide(null, emptyList()))
+        assertEquals("לא ברור – לשאול שוב", null, YesNo.decide("אולי", listOf("אולי")))
+        assertEquals(null, YesNo.decide("לכן חשבתי", listOf("לכן חשבתי")))
+    }
+
+    @Test fun routingNormalization() {
+        assertEquals("אחה\"צ", HebNorm.routing("אחה״צ"))
+        assertEquals("שָׁלוֹם".let { HebNorm.routing(it) }, "שלום")
+        assertEquals("תל אביב", HebNorm.routing("תל־אביב"))
+        assertEquals("דני", HebNorm.bare("לדני"))
+        assertEquals("לב", HebNorm.bare("לב"))
+        assertEquals(1200L, Listen.COMMAND.completeMs)
+        assertTrue(Listen.DICTATION.completeMs >= 2000 && Listen.CONFIRM.completeMs < Listen.COMMAND.completeMs)
+    }
 }

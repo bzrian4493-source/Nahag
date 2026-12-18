@@ -126,7 +126,8 @@ object DiagLog {
         }
     }
 
-    fun shareText(ctx: Context): String = report(ctx) + "\n— יומן —\n" + read().lines().takeLast(150).joinToString("\n")
+    fun shareText(ctx: Context): String = report(ctx) + "\n— יומן —\n" + read().lines().takeLast(150).joinToString("\n") +
+        SpeechLog.recent(ctx, 20).let { if (it.isEmpty()) "" else "\n— השערות דיבור —\n" + it.joinToString("\n") }
 
     fun share(ctx: Context) {
         val i = Intent(Intent.ACTION_SEND).setType("text/plain")
