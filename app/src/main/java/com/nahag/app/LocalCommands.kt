@@ -58,13 +58,14 @@ object LocalCommands {
             }
         }
 
+        // השתקה ("אל תקריא הודעות") היא פקודה שלילית מכוונת – לפני שער השלילה
+        Mute.command(t, context)?.let { return Result(it, Action.DONE) }
         // שלילה לפני כל כלל אחר: "אל תפעיל מוזיקה" לא מפעיל, "לא צריך לשלוח" לא שולח
         if (isNegated(t)) return Result("בסדר, לא עושה.", Action.DONE)
 
         // "תחזור על זה", "שקט לרבע שעה", "תדליק פנס"
         Repeat.command(t)?.let { return Result(it) }
         AutoReply.command(t, context, confirm)?.let { return Result(it) }
-        Mute.command(t, context)?.let { return Result(it, Action.DONE) }
         FlashlightTool.parse(t)?.let { return Result(run(FlashlightTool, JSONObject().put("on", it), context, confirm), Action.DONE) }
 
         // "עוזי, תקלה [מה קרה]" – מסמן ביומן את הרגע + תמונת מצב
