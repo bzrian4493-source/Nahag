@@ -406,8 +406,9 @@ class CommandsTest {
                     }
                     method == "GET" && url.contains("/tasks/") -> {
                         val id = url.substringAfterLast('/')
-                        val (st, r) = status[id] ?: return@http 404 to ""
-                        200 to org.json.JSONObject().put("id", id).put("status", st).put("result", r ?: org.json.JSONObject.NULL).toString()
+                        val e = status[id]
+                        if (e == null) 404 to ""
+                        else 200 to org.json.JSONObject().put("id", id).put("status", e.first).put("result", e.second ?: org.json.JSONObject.NULL).toString()
                     }
                     url.endsWith("/health") -> 200 to """{"ok":true}"""
                     else -> 400 to ""
