@@ -45,6 +45,12 @@ object DayPlan {
 
     @Volatile var store: ((Context) -> CalStore) = { AndroidCalStore(it.applicationContext) }
 
+    /** "עוזי", "יומן עוזי", "עוזי 🤖", "Uzi" – בלי סימני כיוון/אימוג'י */
+    fun isUziName(name: String): Boolean {
+        val n = name.replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+        return n == "עוזי" || n.split(' ').any { it == "עוזי" || it == "uzi" }
+    }
+
     fun isBackground(title: String) = title.trim().let { it == "עבודה" || it.startsWith("עבודה ") || it.startsWith("משמרת") }
 
     fun kindOf(title: String): Kind {
@@ -194,7 +200,9 @@ object DayPlan {
 
     fun unavailableText(c: Context): String =
         if (!Agenda.hasCalendar(c)) "היומן לא מחובר. במסך הבית לחץ על \"חבר יומן\"."
-        else "לא מצאתי בטלפון יומן בשם \"$CAL_NAME\". ביומן Google: ☰ ← סמן ✓ ליד \"$CAL_NAME\", וחכה רגע לסנכרון."
+        else "לא מצאתי בטלפון יומן בשם \"$CAL_NAME\". ביומן Google: ☰ ← סמן ✓ ליד \"$CAL_NAME\", וחכה רגע לסנכרון." +
+            (AndroidCalStore(c.applicationContext).calendars().map { it.second }.distinct().takeIf { it.isNotEmpty() }
+                ?.let { "\n\nהיומנים שעוזי רואה בטלפון: " + it.joinToString(", ") } ?: "")
 }
 
 /** פקודות קוליות. null = לא פקודת יומן */
@@ -336,8 +344,12 @@ object DayPlanCommands {
 class AndroidCalStore(private val c: Context) : CalStore {
     private fun perm(p: String) = ContextCompat.checkSelfPermission(c, p) == PackageManager.PERMISSION_GRANTED
 
-    private val calId: Long? by lazy {
-        if (!perm(Manifest.permission.READ_CALENDAR)) return@lazy null
+    private val calId: Long? by lazy { calendars().firstOrNull { DayPlan.isUziName(it.second) }?.first }
+
+    /** כל היומנים בטלפון (id, שם) – גם לאבחון במסך */
+    fun calendars(): List<Pair<Long, String>> {
+        if (!perm(Manifest.permission.READ_CALENDAR)) return emptyList()
+        val out = ArrayList<Pair<Long, String>>()
         try {
             c.contentResolver.query(
                 CalendarContract.Calendars.CONTENT_URI,
@@ -345,11 +357,14 @@ class AndroidCalStore(private val c: Context) : CalStore {
                 null, null, null,
             )?.use { cur ->
                 while (cur.moveToNext()) {
-                    if (cur.getString(1)?.trim() == DayPlan.CAL_NAME || cur.getString(2)?.trim() == DayPlan.CAL_NAME) return@lazy cur.getLong(0)
+                    val name = cur.getString(1)?.takeIf { it.isNotBlank() } ?: cur.getString(2) ?: ""
+                    out += cur.getLong(0) to name
+                    // לפעמים השם המוצג שונה מהשם הפנימי – בודקים את שניהם
+                    cur.getString(2)?.takeIf { it != name && DayPlan.isUziName(it) }?.let { out += cur.getLong(0) to it }
                 }
-                null
             }
-        } catch (e: Exception) { null }
+        } catch (e: Exception) { }
+        return out
     }
 
     override fun available() = calId != null

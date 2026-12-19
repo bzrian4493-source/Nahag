@@ -592,4 +592,14 @@ class CommandsTest {
         val c = DayPlan.parseWhen("שעתיים לסידור מלאי מחר", now)
         assertEquals(120, c.minutes); assertEquals("סידור מלאי", c.rest)
     }
+
+    @Test fun dayPlanCalendarName() {
+        assertTrue(DayPlan.isUziName("עוזי"))
+        assertTrue(DayPlan.isUziName("\u200Fעוזי "))
+        assertTrue(DayPlan.isUziName("יומן עוזי"))
+        assertTrue(DayPlan.isUziName("עוזי 🤖"))
+        assertTrue(DayPlan.isUziName("Uzi"))
+        assertFalse(DayPlan.isUziName("עוזיאל"))
+        assertFalse(DayPlan.isUziName("משפחה"))
+    }
 }
