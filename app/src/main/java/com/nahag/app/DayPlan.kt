@@ -217,6 +217,7 @@ object DayPlanCommands {
     private val AMOUNT = Regex(" (?:ב-?|ב )(שעה וחצי|חצי שעה|רבע שעה|שעתיים|שעה|(\\d+) דקות|(\\d+) דק)(?: (אחורה|קדימה))?$")
     private val CANCEL = Regex("^(?:תבטל|בטל|תבטלי|תמחק|מחק|תמחקי)(?: לי)?(?: את)? (.+?)(?: מהיומן| ביומן)?$")
     private val PLAN_WORD = Regex("פגישה|בלוק|יומן|אירוע")
+    private val INTO_CAL = Regex("^(?:(?:תוסיף|תוסיפי|הוסף|תכניס|תכניסי|הכנס|תרשום|תרשמי|רשום|תשים|תשימי|שים|תקבע|תקבעי|קבע)(?: לי)? )?(?:(משימה|בלוק|פגישה|אירוע)(?: חדשה| חדש)? )?(.+)$")
 
     suspend fun handle(t: String, c: Context, confirm: suspend (String) -> Boolean, now: Long = System.currentTimeMillis()): String? {
         val st by lazy { DayPlan.store(c) }
@@ -228,8 +229,17 @@ object DayPlanCommands {
             return DayPlan.nextLine(st.list(a, b), now)
         }
 
-        SCHEDULE.find(tt)?.let { m ->
-            val w = DayPlan.parseWhen(m.groupValues[1], now)
+        // "משימה של חצי שעה ביומן בשעה 10 לבדוק מלאי", "תוסיף ליומן פגישה עם כהן מחר" → שיבוץ ביומן עוזי (לא משימה)
+        val toCal = INTO_CAL.find(tt)?.takeIf { Regex("(?:^|\\s)(?:ביומן|ליומן)(?:\\s|$)").containsMatchIn(tt) }
+        val body = toCal?.let { m ->
+            val noun = m.groupValues[1]
+            val b = m.groupValues[2].replace(Regex("(?:^|\\s)(?:ביומן|ליומן)(?: של עוזי)?(?=\\s|$)"), " ")
+                .replace(Regex("\\s+"), " ").trim().removePrefix("של ").trim()
+            // בלי תיאור: "פגישה מחר בעשר" → הכותרת "פגישה"
+            if (noun == "פגישה" && DayPlan.parseWhen(b, now).rest.isBlank()) "$b פגישה" else b
+        } ?: SCHEDULE.find(tt)?.groupValues?.get(1)
+        body?.let { text ->
+            val w = DayPlan.parseWhen(text, now)
             if (w.rest.isBlank()) return "מה לשבץ?"
             if (!st.available()) return DayPlan.unavailableText(c)
             val win = DayPlan.window(w, now)

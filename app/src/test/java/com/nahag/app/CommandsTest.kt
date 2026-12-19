@@ -602,4 +602,26 @@ class CommandsTest {
         assertFalse(DayPlan.isUziName("עוזיאל"))
         assertFalse(DayPlan.isUziName("משפחה"))
     }
+
+    /** באג מדווח 19.12: "משימה של חצי שעה ביומן בשעה 10…" נרשם כמשימה במקום ביומן */
+    @Test fun dayPlanTaskWordWithCalendarGoesToCalendar() {
+        val f = calSetup()
+        val r = ask("משימה של חצי שעה ביומן מחר בשעה 11 לבדוק מלאי", yes)?.reply.orEmpty()
+        assertTrue(r, r.contains("שיבצתי"))
+        val b = f.items.last()
+        assertEquals("לבדוק מלאי", b.title)
+        assertEquals(tomorrowAt(11.0), b.begin)
+        assertEquals(30 * 60_000L, b.end - b.begin)
+        assertTrue("לא נוצרה משימה", Tasks.today(ctx).none { it.text.contains("ביומן") })
+        // "תוסיף ליומן פגישה עם כהן מחר בשתיים" – גם ליומן עוזי
+        assertTrue(ask("תוסיף ליומן פגישה עם הספק מחר בשתיים", yes)?.reply.orEmpty().contains("שיבצתי"))
+        assertEquals("פגישה עם הספק", f.items.last().title)
+        // שאלה – לא משבצים
+        val before = f.inserts
+        ask("מה ביומן מחר")
+        assertEquals(before, f.inserts)
+        // משימה רגילה בלי "ביומן" – נשארת משימה
+        ask("משימה חדשה להתקשר לבנק", yes)
+        assertEquals(before, f.inserts)
+    }
 }
