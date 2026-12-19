@@ -220,6 +220,9 @@
   `Assistant.resumeWake` מחכה ל-join של הלולאה הקודמת; `verifyWake` מעיר רק אם הוא עדיין `wakeJob` הנוכחי.
   `ChatEngine`: `UNTRUSTED_TOOLS` → `UNTRUSTED_MARK` לפני התוצאה; אחר כך `STATE_TOOLS` דורשים "כן"; `remember_fact` תמיד (`ALWAYS_CONFIRM`) מה-AI.
   `guarded`: 25ש' המתנה לרשת (זמן אישור/כלים לא נספר), ניתוק `active` בביטול, `AiTimeout`; בלי היסטוריה לא מאוזנת (max_tokens / נגמרו סבבים).
+  תשובות: `Messages.lockReply` באישור / `takeLocked` בביצוע – רק אותו מפתח התראה, שם ריק = אין נמען, נעלמה = לא שולחים (לא `find` מחדש).
+  `ListenGate`: LISTEN/VOICE_COMMAND/HANDS_FREE בלי טוקן – רק כשפתוח או בנהיגה. `isNegated` מדלג על מילות פתיחה (`FILLERS`: בבקשה/עוזי/רגע…).
+  סיסמת `SIGNING_KEY`: 28 תווים אקראיים (Python `secrets`, a–z A–Z 0–9, ~166 ביט), PBKDF2 200k – לכן `keys.tar.enc` בריפו הציבורי בטוח.
   `LocalCommands.isNegated` לפני כל כלל (אחרי "ענה/דחה" כשמצלצל). `Lists.removeMatching`: קניות = זהה בלבד, עותק אחד.
   `Hub.dedupeKey` = מפתח התראה + זמן ההודעה; `mine` לא נחשב נכנס; ניתוק ה-listener מנקה את `Live`.
 - `AssistService.kt` – **עוזר דיגיטלי מלא:** `UziInteractionService` (VoiceInteractionService) / `UziSessionService` (רק פותח את `AssistActivity`) /

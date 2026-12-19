@@ -343,4 +343,47 @@ class CommandsTest {
         assertTrue("remember_fact" in ChatEngine.ALWAYS_CONFIRM)
         assertTrue("read_message" in ChatEngine.UNTRUSTED_TOOLS)
     }
+
+    private fun msg(key: String, sender: String, text: String) = ChatMsg(key, sender, text, 1, System.currentTimeMillis(), null, "com.whatsapp")
+
+    /** הודעה מאדם אחר נכנסת בין ה"כן" לביצוע – התשובה עדיין לאדם שאושר */
+    @Test fun replyStaysWithConfirmedSender() {
+        Live.messages = listOf(msg("k-dani", "דני", "מתי אתה מגיע?"))
+        val prompt = ReplyMessageTool.confirmationPrompt(org.json.JSONObject().put("name", "דני").put("text", "עוד רבע שעה"))
+        assertTrue(prompt, prompt.contains("דני"))
+        // "דניאל" כותב עכשיו ונכנס ראשון ברשימה – חיפוש מחדש היה בוחר בו
+        Live.messages = listOf(msg("k-daniel", "דניאל", "היי"), msg("k-dani", "דני", "מתי אתה מגיע?"))
+        assertEquals("k-daniel", Messages.find("דני")?.key)
+        val (m, _) = Messages.takeLocked("דני")
+        assertEquals("k-dani", m?.key)
+        // נעילה חד־פעמית
+        assertNull(Messages.takeLocked("דני").first)
+    }
+
+    @Test fun replyNeverGuessesRecipient() {
+        Live.messages = listOf(msg("k1", "יוסי", "שלום"))
+        // שם ריק – לא "האחרון"
+        ReplyMessageTool.confirmationPrompt(org.json.JSONObject().put("name", "").put("text", "כן"))
+        assertNull(Messages.takeLocked("").first)
+        // ההודעה שאושרה נעלמה (נקראה/נמחקה) – עוצרים, לא מחפשים מישהו אחר
+        Messages.lockReply("יוסי")
+        Live.messages = listOf(msg("k2", "יוסי כהן", "עוד הודעה"))
+        val (m, why) = Messages.takeLocked("יוסי")
+        assertNull(m)
+        assertTrue(why, why.contains("לא שלחתי"))
+        // בלי אישור קודם – לא שולחים
+        assertNull(Messages.takeLocked("יוסי").first)
+        val r = kotlinx.coroutines.runBlocking { ReplyMessageTool.run(org.json.JSONObject().put("name", "יוסי").put("text", "x"), ctx) }
+        assertTrue(r, r.contains("לא שלחתי"))
+    }
+
+    @Test fun negationInsideSentence() {
+        for (t in listOf("בבקשה אל תפעיל מוזיקה", "עוזי אל תשלח הודעה לאמא", "רגע לא צריך לנגן", "טוב בבקשה אל תדליק פנס", "אל תשתיק", "בבקשה אל תשתיק את ההודעות"))
+            assertEquals(t, "בסדר, לא עושה.", ask(t)?.reply)
+        assertEquals(0L, ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).getLong("mute_until", 0L))
+        // השתקה מפורשת עדיין עובדת
+        assertTrue(ask("תשתיק הודעות")?.reply.orEmpty().contains("בלי הקראת"))
+        assertFalse(LocalCommands.isNegated("בבקשה אל תשכח לקנות חלב"))
+        assertFalse(LocalCommands.isNegated("תגיד לדני אל תבוא"))
+    }
 }
