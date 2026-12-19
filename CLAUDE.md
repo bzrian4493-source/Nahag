@@ -122,6 +122,11 @@
   `contentResolver.call("content://com.family.budget.uzi", add/summary)` רק אחרי בדיקת חתימה (`CERT`); הצד שלה בודק את חתימת עוזי.
   **הקישור לשיטס לא נכנס לכאן – הריפו ציבורי.** `parseSpoken` (ספרות או `HebNum`), כלים: add_expense (אישור) / budget_summary.
   פקודות: `LocalCommands.budgetCommand` (לפני משימות): "הוצאתי/שילמתי X על Y", "תרשום הוצאה…", "כמה נשאר להוציא/בתקציב", "כמה נשאר בסופר", "כמה הוצאתי על דלק".
+- `Muse.kt` – **גשר Muse** (שרת תור של המשתמש ב-Cloudflare, `Muse.DEFAULT_URL`; `muse_url` + `muse_token` מוצפן ב-SecretBox – **הטוקן לא בקוד/ריפו/יומן**).
+  POST /tasks {text, kind whatsapp|email|general|approval, client_id, ref} / GET /tasks/{id} (queued|done|needs_approval, result) / GET /health.
+  תור מקומי `muse_tasks` (unsent → queued → done/needs_approval; `serverId` נשמר → אין שליחה כפולה), `MuseReceiver` כל 2 דק' (AlarmManager) רק כשיש פתוחות →
+  התראה + בנהיגה `announce`. `MuseCommands` (ב-`LocalCommands.handle` מיד אחרי שער השלילה): "שאל את מיוז…"/"תעביר למיוז…", "מה מיוז ענה";
+  needs_approval → `confirm` (ברירת מחדל לא) → משימה חדשה kind=approval + ref. תשובת Muse = נתונים מבחוץ, מוקראת בלבד. `Muse.http` מוחלף בבדיקות (`CommandsTest`).
 - `Messages.kt` – הודעות (שלב 5): `Messages.KNOWN` (וואטסאפ/עסקי/SMS/טלגרם/סיגנל/מסנג'ר), הנבחרות ב-`chat_apps`
   (`Hub.chatApps`, ברירת מחדל וואטסאפ). `onIncoming` (מה-listener): בשעות שקטות (`quiet_on`/`quiet_from`/`quiet_to`)
   – בלי חלון ובלי קול; בנהיגה + `msg_announce` → `Assistant.announce` (פעם בדקה לצ'אט), `msg_privacy` = רק שם השולח.

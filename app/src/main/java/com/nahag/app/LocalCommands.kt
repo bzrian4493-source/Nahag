@@ -62,6 +62,8 @@ object LocalCommands {
         Mute.command(t, context)?.let { return Result(it, Action.DONE) }
         // שלילה לפני כל כלל אחר: "אל תפעיל מוזיקה" לא מפעיל, "לא צריך לשלוח" לא שולח
         if (isNegated(t)) return Result("בסדר, לא עושה.", Action.DONE)
+        // Muse: "שאל את מיוז…", "מה מיוז ענה"
+        MuseCommands.handle(raw, t, context, confirm)?.let { return Result(it) }
 
         // "תחזור על זה", "שקט לרבע שעה", "תדליק פנס"
         Repeat.command(t)?.let { return Result(it) }

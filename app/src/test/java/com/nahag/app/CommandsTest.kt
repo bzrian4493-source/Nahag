@@ -386,4 +386,109 @@ class CommandsTest {
         assertFalse(LocalCommands.isNegated("בבקשה אל תשכח לקנות חלב"))
         assertFalse(LocalCommands.isNegated("תגיד לדני אל תבוא"))
     }
+
+    /** שרת מדומה של הגשר: רושם בקשות, מחזיר תשובות לפי התור */
+    private inner class FakeBridge {
+        var online = true
+        val posts = ArrayList<org.json.JSONObject>()
+        val status = HashMap<String, Pair<String, String?>>()
+        val tokens = ArrayList<String>()
+        fun install() {
+            Muse.http = { method, url, body, token ->
+                tokens += token
+                when {
+                    !online -> -1 to ""
+                    method == "POST" && url.endsWith("/tasks") -> {
+                        val id = "srv${posts.size + 1}"
+                        posts += org.json.JSONObject(body!!)
+                        status[id] = "queued" to null
+                        201 to """{"id":"$id","status":"queued"}"""
+                    }
+                    method == "GET" && url.contains("/tasks/") -> {
+                        val id = url.substringAfterLast('/')
+                        val (st, r) = status[id] ?: return@http 404 to ""
+                        200 to org.json.JSONObject().put("id", id).put("status", st).put("result", r ?: org.json.JSONObject.NULL).toString()
+                    }
+                    url.endsWith("/health") -> 200 to """{"ok":true}"""
+                    else -> 400 to ""
+                }
+            }
+        }
+    }
+
+    private fun museSetup(): FakeBridge {
+        Prefs(ctx).museToken = "test-token"
+        return FakeBridge().also { it.install() }
+    }
+
+    @Test fun museAskAndAnswer() {
+        val b = museSetup()
+        val r = ask("שאל את מיוז מה מצב ההזמנה של כהן?")
+        assertTrue(r?.reply.orEmpty(), r?.reply.orEmpty().contains("העברתי למיוז"))
+        assertEquals(1, b.posts.size)
+        assertEquals("מה מצב ההזמנה של כהן?", b.posts[0].getString("text"))
+        assertEquals("general", b.posts[0].getString("kind"))
+        assertEquals("whatsapp", Muse.kindOf("תעביר בוואטסאפ לדני"))
+        // עוד אין תשובה
+        assertTrue(ask("מה מיוז ענה")?.reply.orEmpty().contains("עוד אין תשובה"))
+        // Muse סיים
+        b.status["srv1"] = "done" to "ההזמנה יצאה היום"
+        val changed = Muse.poll(ctx)
+        assertEquals(1, changed.size)
+        val a = ask("מה מיוז ענה?")?.reply.orEmpty()
+        assertTrue(a, a.contains("ההזמנה יצאה היום"))
+        // לא מוקרא פעמיים, ואין עוד משימות פתוחות
+        assertTrue(ask("מה מיוז ענה")?.reply.orEmpty().contains("אין שאלות פתוחות"))
+        assertFalse(Muse.hasOpen(ctx))
+        assertTrue("טוקן בכל בקשה", b.tokens.all { it == "test-token" || it.isEmpty() })
+    }
+
+    @Test fun museApprovalNeedsYes() {
+        val b = museSetup()
+        ask("תעביר למיוז תשלח ללקוח הצעת מחיר")
+        b.status["srv1"] = "needs_approval" to "לשלוח לכהן הצעה של 2,000 שקל?"
+        Muse.poll(ctx)
+        // "לא" – ההחלטה נשלחת כ"לא מאושר" עם ה-id המקורי
+        val r = ask("מה מיוז ענה", no)?.reply.orEmpty()
+        assertTrue(r, r.contains("לא אישרתי"))
+        assertEquals(2, b.posts.size)
+        assertEquals("approval", b.posts[1].getString("kind"))
+        assertEquals("srv1", b.posts[1].getString("ref"))
+        assertTrue(b.posts[1].getString("text").startsWith("לא מאושר"))
+        // שאלה שנייה, הפעם "כן"
+        ask("שאל את מיוז עוד משהו")
+        b.status["srv3"] = "needs_approval" to "לאשר?"
+        Muse.poll(ctx)
+        assertTrue(ask("מה מיוז ענה", yes)?.reply.orEmpty().contains("אישרתי"))
+        assertTrue(b.posts.last().getString("text").startsWith("מאושר"))
+    }
+
+    @Test fun museOfflineQueueNoDuplicates() {
+        val b = museSetup()
+        b.online = false
+        assertTrue(ask("שאל את מיוז מה קורה")?.reply.orEmpty().contains("אין חיבור"))
+        assertEquals(0, b.posts.size)
+        assertTrue(Muse.hasOpen(ctx))
+        // עדיין אין רשת – לא נשלח, לא אובד
+        Muse.flush(ctx)
+        assertEquals(1, Muse.all(ctx).size)
+        b.online = true
+        assertTrue(Muse.flush(ctx))
+        assertEquals(1, b.posts.size)
+        // flush/poll חוזרים לא שולחים שוב
+        Muse.flush(ctx); Muse.poll(ctx); Muse.flush(ctx)
+        assertEquals(1, b.posts.size)
+        assertEquals("srv1", Muse.all(ctx).single().serverId)
+    }
+
+    @Test fun museNotConfiguredAndParsing() {
+        Muse.http = { _, _, _, _ -> throw AssertionError("לא אמור לפנות לרשת") }
+        assertTrue(ask("שאל את מיוז משהו")?.reply.orEmpty().contains("לא מוגדר"))
+        assertEquals("מה שלום כהן", MuseCommands.request("היי עוזי, תשאל את מיוז: מה שלום כהן"))
+        assertEquals("לבדוק מיילים", MuseCommands.request("תעביר למיוז לבדוק מיילים"))
+        assertNull(MuseCommands.request("שאל את דני מה קורה"))
+        assertTrue(MuseCommands.isAnswer("מה מיוז ענה"))
+        assertTrue(MuseCommands.isAnswer("יש תשובה ממיוז?"))
+        assertFalse(MuseCommands.isAnswer("מה השעה"))
+    }
 }

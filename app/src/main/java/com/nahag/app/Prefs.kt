@@ -9,6 +9,15 @@ class Prefs(context: Context) {
     private fun str(key: String, def: String) = sp.getString(key, def) ?: def
     private fun put(key: String, v: String) = sp.edit().putString(key, v).apply()
 
+    /** גשר Muse: כתובת השרת, והטוקן מוצפן (לא ביומן) */
+    var museUrl: String
+        get() = str("muse_url", Muse.DEFAULT_URL).ifBlank { Muse.DEFAULT_URL }
+        set(v) = put("muse_url", v.trim())
+
+    var museToken: String
+        get() = secret("muse_token")
+        set(v) = putSecret("muse_token", v.trim())
+
     /** מפתחות API מוצפנים בכספת של Android (SecretBox). מפתח ישן בטקסט רגיל מוצפן בקריאה הראשונה */
     private fun secret(key: String): String {
         val raw = str(key, "")

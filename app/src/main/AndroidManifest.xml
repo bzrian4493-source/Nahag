@@ -244,6 +244,9 @@
         <receiver
             android:name=".MorningReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".MuseReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".ReminderReceiver"

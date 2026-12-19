@@ -1,5 +1,7 @@
 package com.nahag.app
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.ImeAction
@@ -2102,6 +2104,9 @@ fun SettingsScreen(
             SettingsSection("🏪", "פניות סניף", "חיבור והקראת פניות", open == "branch", { toggle("branch") }) {
                 BranchSettings(prefs)
             }
+            SettingsSection("🤝", "מיוז", "\"שאל את מיוז…\" – תשובה תוך כמה דקות", open == "muse", { toggle("muse") }) {
+                MuseSettings(prefs)
+            }
 
             SettingsGroupLabel("מערכת")
             SettingsSection("📖", "מה אפשר להגיד", "כל הפקודות שעובדות בלי אינטרנט", open == "help", { toggle("help") }) {
@@ -3605,4 +3610,32 @@ private fun VoicePicker(onTest: () -> Unit) {
         if (voices.orEmpty().isEmpty()) Text("לא נמצאו קולות עבריים במנוע ההקראה.", fontSize = 13.sp, color = LuxMuted)
         OutlinedButton(onClick = { HebrewSpeech.openTtsSettings(ctx) }) { Text("⚙️ הגדרות הקראה של הטלפון") }
     }
+}
+
+@Composable
+private fun MuseSettings(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf(prefs.museUrl) }
+    var token by remember { mutableStateOf(prefs.museToken) }
+    var show by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+    Text("אמור \"שאל את מיוז…\" או \"תעביר למיוז…\". מיוז עונה תוך כמה דקות, ועוזי מודיע. \"מה מיוז ענה\" – להקריא.", fontSize = 14.sp, color = Color.LightGray)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = url, onValueChange = { url = it; prefs.museUrl = it },
+        label = { Text("כתובת השרת") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = token, onValueChange = { token = it; prefs.museToken = it },
+        label = { Text("טוקן") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+    )
+    TextButton(onClick = { show = !show }) { Text(if (show) "הסתר טוקן" else "הצג טוקן") }
+    Button(onClick = {
+        result = "בודק…"
+        scope.launch { result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Muse.test(ctx) } }
+    }) { Text("בדיקת חיבור") }
+    if (result.isNotEmpty()) Text(result, fontSize = 15.sp)
 }

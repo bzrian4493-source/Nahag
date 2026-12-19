@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
         val app = applicationContext
         Thread { try { LeaveAlert.plan(app) } catch (e: Exception) { } }.start()
         Thread { try { Reminders.rescheduleAll(app) } catch (e: Exception) { } }.start()
+        Thread { try { if (Muse.hasOpen(app)) { Muse.flush(app); Muse.schedule(app) } } catch (e: Exception) { } }.start()
     }
 
     private fun connectCalendar() {
