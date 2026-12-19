@@ -227,6 +227,12 @@ class MainActivity : ComponentActivity() {
         val trusted = IntentToken.valid(this, intent)
         val unlocked = !LockGuard.locked(this)
         val internal = intent?.action in setOf(Morning.ACTION_MORNING, ACTION_AUTO_DRIVE, MicWidget.ACTION_ASK, ACTION_TILE_DRIVE)
+        // הפעלת מיקרופון בלי טוקן (קיצור דרך, כפתור קול של אוזניות/הגה, או אפליקציה אחרת): רק כשהטלפון פתוח, או במצב נהיגה
+        val listen = intent?.action in setOf(MicWidget.ACTION_LISTEN, Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE)
+        if (!trusted && listen && !ListenGate.allowed(unlocked, assistant.driveMode)) {
+            DiagLog.log("🛡️ אבטחה", "התעלמתי מהפעלת מיקרופון כשהטלפון נעול: ${intent?.action?.substringAfterLast('.')}")
+            return
+        }
         if (internal && !trusted && !(intent?.action == ACTION_TILE_DRIVE && unlocked)) {
             DiagLog.log("🛡️ אבטחה", "התעלמתי מבקשה חיצונית: ${intent?.action?.substringAfterLast('.')}")
             return
@@ -259,7 +265,7 @@ class MainActivity : ComponentActivity() {
             }
             MicWidget.ACTION_LISTEN, Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE -> {
                 // ווידג'ט עם טוקן, או כפתור קול של המערכת. במסך נעול עונים רק על דברים לא פרטיים (LockGuard)
-                if (trusted || intent.action != MicWidget.ACTION_LISTEN) showOverLockScreen()
+                if (trusted || assistant.driveMode) showOverLockScreen()
                 showSettings = false
                 showLists = null
                 showTasks = false

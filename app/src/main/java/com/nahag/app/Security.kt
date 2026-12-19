@@ -133,3 +133,8 @@ object ApkCheck {
         return if (got.size == 1 && got[0] == want) null else "החתימה לא של עוזי"
     }
 }
+
+/** הפעלת הקשבה שלא נושאת את הטוקן שלנו. לוגיקה טהורה (LogicTest) */
+object ListenGate {
+    fun allowed(unlocked: Boolean, driveMode: Boolean): Boolean = unlocked || driveMode
+}

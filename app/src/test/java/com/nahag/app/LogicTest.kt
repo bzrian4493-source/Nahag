@@ -337,4 +337,10 @@ class LogicTest {
         assertEquals(1200L, Listen.COMMAND.completeMs)
         assertTrue(Listen.DICTATION.completeMs >= 2000 && Listen.CONFIRM.completeMs < Listen.COMMAND.completeMs)
     }
+
+    @Test fun listenWithoutTokenOnlyWhenOpenOrDriving() {
+        assertTrue(ListenGate.allowed(unlocked = true, driveMode = false))
+        assertTrue(ListenGate.allowed(unlocked = false, driveMode = true))
+        assertFalse(ListenGate.allowed(unlocked = false, driveMode = false))
+    }
 }
