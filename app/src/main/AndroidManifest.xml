@@ -241,6 +241,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- פניות סניף מבקש טיוטה מ-Muse (רק id+req; הבקשה עצמה נמשכת מהספק המאומת שלו) -->
+        <receiver
+            android:name=".BranchDraftReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nahag.app.MUSE_DRAFT_REQUEST" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".MorningReceiver"
             android:exported="false" />

@@ -38,10 +38,12 @@ object Muse {
         val told: Boolean = false,
         /** לאישור: id המשימה המקורית */
         val ref: String = "",
+        /** טיוטה לפניות סניף: "id:req" – התשובה חוזרת ל-BranchInbox, לא מוקראת */
+        val branch: String = "",
     ) {
         val open get() = status == "unsent" || status == "queued"
         fun json(): JSONObject = JSONObject().put("l", localId).put("t", text).put("k", kind).put("s", serverId)
-            .put("st", status).put("r", result).put("c", created).put("told", told).put("ref", ref)
+            .put("st", status).put("r", result).put("c", created).put("told", told).put("ref", ref).put("b", branch)
     }
 
     /** תשובת HTTP: קוד (‎-1 = אין רשת) + גוף. אפשר להחליף בבדיקות */
@@ -50,7 +52,7 @@ object Muse {
     fun all(c: Context): List<Task> = SafeJson.load(c.getSharedPreferences("nahag", Context.MODE_PRIVATE), KEY) { o ->
         Task(
             o.optString("l").ifBlank { return@load null }, o.optString("t"), o.optString("k", "general"), o.optString("s"),
-            o.optString("st", "unsent"), o.optString("r"), o.optLong("c"), o.optBoolean("told"), o.optString("ref"),
+            o.optString("st", "unsent"), o.optString("r"), o.optLong("c"), o.optBoolean("told"), o.optString("ref"), o.optString("b"),
         )
     }
 
@@ -84,6 +86,15 @@ object Muse {
         }
     }
 
+    /** בקשת טיוטה מפניות סניף (רק אחרי לחיצה של המשתמש שם). לא מוקראת – התשובה חוזרת ל-BranchInbox */
+    fun askBranch(c: Context, text: String, branch: String): Boolean {
+        if (!configured(c)) return false
+        update(c) { it + Task(UUID.randomUUID().toString(), text, "general", branch = branch) }
+        flush(c)
+        schedule(c)
+        return true
+    }
+
     /** שולח את מה שעוד לא נשלח. true = לפחות אחת נשלחה עכשיו */
     fun flush(c: Context): Boolean {
         val token = Prefs(c).museToken
@@ -112,13 +123,22 @@ object Muse {
         val changed = ArrayList<Task>()
         for (t in all(c).filter { it.status == "queued" && it.serverId.isNotBlank() }) {
             val (code, resp) = http("GET", base(c) + "/tasks/" + t.serverId, null, token)
-            if (code == 404) { update(c) { l -> l.map { if (it.localId == t.localId) it.copy(status = "lost") else it } }; continue }
+            if (code == 404) {
+                update(c) { l -> l.map { if (it.localId == t.localId) it.copy(status = "lost", told = it.branch.isNotEmpty()) else it } }
+                if (t.branch.isNotEmpty()) BranchDraft.deliver(c, t.copy(status = "lost"))
+                continue
+            }
             if (code !in 200..299) continue
             val o = try { JSONObject(resp) } catch (e: Exception) { continue }
             val st = o.optString("status")
             if (st != "done" && st != "needs_approval") continue
             val r = if (o.isNull("result")) "" else o.optString("result")
             val n = t.copy(status = st, result = r)
+            if (t.branch.isNotEmpty()) {
+                update(c) { l -> l.map { if (it.localId == t.localId) n.copy(told = true) else it } }
+                BranchDraft.deliver(c, n)
+                continue
+            }
             update(c) { l -> l.map { if (it.localId == t.localId) n else it } }
             changed += n
         }

@@ -132,6 +132,20 @@ object Branch {
             try { parse(JSONObject(it)) } catch (e: Exception) { null }
         }
 
+    // ── טיוטה מ-Muse (BranchInbox יוזם, רק בלחיצה של המשתמש) ──
+
+    private fun draftArgs(id: Long, req: String) = Bundle().apply { putLong("id", id); putString("req", req) }
+
+    /** הבקשה עצמה (JSON בלי שם/טלפון) – רק אם עדיין ממתינה שם */
+    fun draftRequest(ctx: Context, id: Long, req: String): String? =
+        call(ctx, "draftRequest", null, draftArgs(id, req))?.takeIf { it.getBoolean("ok") }?.getString("payload")
+
+    fun draftResult(ctx: Context, id: Long, req: String, json: String): Boolean =
+        call(ctx, "draftResult", null, draftArgs(id, req).apply { putString("result", json) })?.getBoolean("ok") == true
+
+    fun draftFailed(ctx: Context, id: Long, req: String, reason: String): Boolean =
+        call(ctx, "draftFailed", null, draftArgs(id, req).apply { putString("reason", reason) })?.getBoolean("ok") == true
+
     fun close(ctx: Context, id: Long): Boolean =
         call(ctx, "close", null, Bundle().apply { putLong("id", id) })?.getBoolean("ok") == true
 

@@ -628,4 +628,31 @@ class CommandsTest {
         ask("משימה חדשה להתקשר לבנק", yes)
         assertEquals(before, f.inserts)
     }
+
+    // ── טיוטה מ-Muse לפניות סניף (BranchInbox Issue #1) ──
+
+    @Test fun branchDraftResultJson() {
+        val (ok, _) = BranchDraft.resultJson("done", "```json\n{\"draft\":\"שלום, נבדוק ונחזור\",\"flags\":[\"stock\"]}\n```")
+        assertEquals("שלום, נבדוק ונחזור", org.json.JSONObject(ok!!).getString("draft"))
+        val (plain, _) = BranchDraft.resultJson("done", "שלום, נחזור אליך היום")
+        assertEquals("שלום, נחזור אליך היום", org.json.JSONObject(plain!!).getString("draft"))
+        assertNull(BranchDraft.resultJson("done", "  ").first)
+        val (none, why) = BranchDraft.resultJson("needs_approval", "מה המחיר?")
+        assertNull(none)
+        assertTrue(why.orEmpty(), why.orEmpty().contains("מה המחיר?"))
+        assertNull(BranchDraft.resultJson("lost", "").first)
+    }
+
+    @Test fun branchDraftNotSpoken() {
+        val b = museSetup()
+        assertTrue(Muse.askBranch(ctx, "${BranchDraft.PREFIX} {}", "7:req1"))
+        assertEquals("general", b.posts[0].getString("kind"))
+        assertTrue(b.posts[0].getString("text").startsWith(BranchDraft.PREFIX))
+        b.status["srv1"] = "done" to "{\"draft\":\"שלום\"}"
+        // התשובה חוזרת לפניות סניף (כאן לא מותקן) – לא נכנסת לתשובות שמוקראות
+        assertTrue(Muse.poll(ctx).isEmpty())
+        assertTrue(Muse.unread(ctx).isEmpty())
+        assertFalse(Muse.hasOpen(ctx))
+        assertTrue(ask("מה מיוז ענה")?.reply.orEmpty().contains("אין שאלות פתוחות"))
+    }
 }
