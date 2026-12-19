@@ -64,6 +64,7 @@ object Muse {
     fun kindOf(text: String): String = when {
         Regex("וואטסאפ|ווטסאפ|ווצאפ|וואצאפ|whatsapp", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "whatsapp"
         Regex("מייל|אימייל|דואר|email|gmail", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "email"
+        Regex("יומן|ביומן|תשבץ|שיבוץ|פגישות|לוח זמנים").containsMatchIn(text) -> "calendar"
         else -> "general"
     }
 

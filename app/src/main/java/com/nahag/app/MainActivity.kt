@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var showSettings by mutableStateOf(false)
     private var showLists by mutableStateOf<ListKind?>(null)
     private var showTasks by mutableStateOf(false)
+    private var showDay by mutableStateOf(false)
     private var locationGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
     private var giant by mutableStateOf(false)
@@ -69,6 +70,10 @@ class MainActivity : ComponentActivity() {
             onConnectCalendar = ::connectCalendar,
             onOpenLists = { showLists = it },
             onOpenTasks = { showTasks = true },
+            onOpenDay = {
+                if (!Agenda.canWriteCalendar(this)) connectCalendar()
+                showDay = true
+            },
             onOpenBranch = { Branch.openApp(this) },
             onMorning = ::morning,
             onMessageFavorite = { f -> withPermissions { assistant.messageByVoice(f) } },
@@ -128,6 +133,9 @@ class MainActivity : ComponentActivity() {
                             locationGranted = locationGranted,
                             onRequestLocation = { requestLocation() },
                         )
+                    } else if (showDay) {
+                        BackHandler { showDay = false }
+                        DayPlanScreen(onBack = { showDay = false })
                     } else if (showTasks) {
                         BackHandler { showTasks = false }
                         TasksScreen(onBack = { showTasks = false })
@@ -243,24 +251,28 @@ class MainActivity : ComponentActivity() {
                 showSettings = false
                 showLists = null
                 showTasks = false
+                showDay = false
                 assistant.morningBriefing()
             }
             ACTION_AUTO_DRIVE -> {
                 showOverLockScreen()
                 showLists = null
                 showTasks = false
+                showDay = false
                 startDrive(greet = true)
             }
             ACTION_TILE_DRIVE -> {
                 showSettings = false
                 showLists = null
                 showTasks = false
+                showDay = false
                 if (!assistant.driveMode) startDrive(greet = false)
             }
             MicWidget.ACTION_ASK -> {
                 showSettings = false
                 showLists = null
                 showTasks = false
+                showDay = false
                 val text = intent.getStringExtra(MicWidget.EXTRA_TEXT).orEmpty()
                 if (text.isNotBlank()) assistant.startTurn(firstText = text)
             }
@@ -270,6 +282,7 @@ class MainActivity : ComponentActivity() {
                 showSettings = false
                 showLists = null
                 showTasks = false
+                showDay = false
                 withPermissions { if (assistant.hasMic()) assistant.startTurn(beep = true) }
             }
         }

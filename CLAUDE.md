@@ -122,6 +122,14 @@
   `contentResolver.call("content://com.family.budget.uzi", add/summary)` רק אחרי בדיקת חתימה (`CERT`); הצד שלה בודק את חתימת עוזי.
   **הקישור לשיטס לא נכנס לכאן – הריפו ציבורי.** `parseSpoken` (ספרות או `HebNum`), כלים: add_expense (אישור) / budget_summary.
   פקודות: `LocalCommands.budgetCommand` (לפני משימות): "הוצאתי/שילמתי X על Y", "תרשום הוצאה…", "כמה נשאר להוציא/בתקציב", "כמה נשאר בסופר", "כמה הוצאתי על דלק".
+- `DayPlan.kt` – **יומן חכם (Time Blocking)** על יומן Google נפרד בשם **"עוזי"** (`DayPlan.CAL_NAME`; לא היומן הראשי – עמוס באירועי משפחה).
+  `CalStore` (`AndroidCalStore` = CalendarContract רק על היומן הזה; אופליין = ספק היומן מסנכרן לבד; מוחלף בבדיקות). בלוקים קבועים ביומן (Muse יצר):
+  א'–ה' עבודה 9–15:30, ילדים 15:30–17, עבודה 17–21; ו' 9–14:30. "עבודה"/"משמרת" = רקע (`isBackground`, אפשר לשבץ בתוכו), כל השאר תופס זמן.
+  `parseWhen` (יום, בבוקר 9–12/בצהריים/אחה"צ 17–19/בערב 17–21, שעה מדויקת דרך `HebrewTime`, משך), `freeSlot` (רבע שעה, מרווח `BUFFER_MIN`=10),
+  `conflict` → מזהיר, מציע זמן פנוי, לא דורס; `crowded` = "היום צפוף". `DayPlanCommands` (לפני משימות): "תשבץ לי X מחר בבוקר", "מה הבלוק הבא",
+  "תזיז/תקדים את הפגישה בשעה / לשלוש / למחר", "תבטל את הפגישה עם X" – הכל באישור "כן"; בלוק חוזר לא זז/נמחק. `DayPlanScreen` (שורת "היום שלי" ב-`GlanceCard`):
+  עכשיו / הבא / מה נשאר, היום/מחר. `Agenda.summary` מסנן את הבלוקים הקבועים. Muse: `kindOf` → calendar. **שלב 2 (עוד לא):** "מה כדאי לעשות עכשיו",
+  סקירה שבועית, תזכורת לפני בלוק עם זמן נסיעה, משמרת ערב (12–21) כחריג ליום.
 - `Muse.kt` – **גשר Muse** (שרת תור של המשתמש ב-Cloudflare, `Muse.DEFAULT_URL`; `muse_url` + `muse_token` מוצפן ב-SecretBox – **הטוקן לא בקוד/ריפו/יומן**).
   POST /tasks {text, kind whatsapp|email|general|approval, client_id, ref} / GET /tasks/{id} (queued|done|needs_approval, result) / GET /health.
   תור מקומי `muse_tasks` (unsent → queued → done/needs_approval; `serverId` נשמר → אין שליחה כפולה), `MuseReceiver` כל 2 דק' (AlarmManager) רק כשיש פתוחות →

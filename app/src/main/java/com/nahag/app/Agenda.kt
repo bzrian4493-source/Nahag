@@ -318,6 +318,7 @@ object Agenda {
         val to = dayStart(offsetDays + 1)
         val evs = events(ctx, if (offsetDays == 0) dayStart(0) else from, to)
             .filter { it.allDay || it.end > from }
+            .filter { !DayPlan.isBackground(it.title) && it.title.trim() != "ילדים" } // בלוקים קבועים של יומן עוזי
         val rems = Reminders.list(ctx).filter { it.at in from until to }
         val day = when (offsetDays) { 0 -> "היום"; 1 -> "מחר"; else -> dayWord(from) }
         val parts = mutableListOf<String>()

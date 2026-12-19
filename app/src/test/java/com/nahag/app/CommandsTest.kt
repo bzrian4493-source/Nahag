@@ -26,6 +26,7 @@ class CommandsTest {
     private val yes: suspend (String) -> Boolean = { true }
 
     @Before fun setUp() {
+        DayPlan.store = { AndroidCalStore(it.applicationContext) }
         ctx = ApplicationProvider.getApplicationContext()
         App.ctx = ctx
         ctx.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit().clear().commit()
@@ -491,5 +492,104 @@ class CommandsTest {
         assertTrue(MuseCommands.isAnswer("מה מיוז ענה"))
         assertTrue(MuseCommands.isAnswer("יש תשובה ממיוז?"))
         assertFalse(MuseCommands.isAnswer("מה השעה"))
+    }
+
+    // ───── יומן עוזי (Time Blocking) ─────
+
+    private class FakeCal(var ok: Boolean = true) : CalStore {
+        val items = ArrayList<Block>()
+        var nextId = 100L
+        var inserts = 0
+        override fun available() = ok
+        override fun list(from: Long, to: Long) = items.filter { it.begin < to && it.end > from }
+        override fun insert(title: String, begin: Long, end: Long): Long? { inserts++; val id = nextId++; items += Block(id, title, begin, end); return id }
+        override fun move(id: Long, begin: Long, end: Long): Boolean {
+            val i = items.indexOfFirst { it.id == id }; if (i < 0) return false
+            items[i] = items[i].copy(begin = begin, end = end); return true
+        }
+        override fun delete(id: Long) = items.removeIf { it.id == id }
+    }
+
+    private val H = 3_600_000L
+    private fun tomorrowAt(h: Double) = DayPlan.dayRange(System.currentTimeMillis(), 1).first + (h * H).toLong()
+
+    /** מחר: בלוק עבודה קבוע 9–15:30, ילדים 15:30–17, פגישה עם כהן 9–10 */
+    private fun calSetup(): FakeCal {
+        val f = FakeCal()
+        f.items += Block(1, "עבודה", tomorrowAt(9.0), tomorrowAt(15.5), recurring = true)
+        f.items += Block(2, "ילדים", tomorrowAt(15.5), tomorrowAt(17.0), recurring = true)
+        f.items += Block(3, "פגישה עם כהן", tomorrowAt(9.0), tomorrowAt(10.0))
+        DayPlan.store = { f }
+        return f
+    }
+
+    @Test fun dayPlanScheduleFreeSlotWithBuffer() {
+        val f = calSetup()
+        // "לא" – כלום לא נכתב
+        assertTrue(ask("תשבץ לי הכנת דוח מחר בבוקר", no)?.reply.orEmpty().contains("לא שיבצתי"))
+        assertEquals(0, f.inserts)
+        val r = ask("תשבץ לי הכנת דוח מחר בבוקר", yes)?.reply.orEmpty()
+        assertTrue(r, r.contains("שיבצתי"))
+        assertEquals(1, f.inserts)
+        val b = f.items.last()
+        assertEquals("הכנת דוח", b.title)
+        // אחרי כהן (10:00) + 10 דק' מרווח → 10:15, שעה
+        assertEquals(tomorrowAt(10.25), b.begin)
+        assertEquals(H, b.end - b.begin)
+    }
+
+    @Test fun dayPlanConflictWarnsAndDoesNotOverwrite() {
+        val f = calSetup()
+        var asked = ""
+        val r = ask("תשבץ לי שיחה עם הבנק מחר בתשע") { p -> asked = p; false }?.reply.orEmpty()
+        assertTrue(asked, asked.contains("יש כבר פגישה עם כהן"))
+        assertTrue(r, r.contains("לא שיבצתי"))
+        assertEquals(0, f.inserts)
+        assertEquals(3, f.items.size)
+    }
+
+    @Test fun dayPlanMoveCancelAndNegation() {
+        val f = calSetup()
+        // שלילה – לא נוגעים
+        ask("אל תזיז את הפגישה עם כהן בשעה", yes)
+        assertEquals(tomorrowAt(9.0), f.items.first { it.id == 3L }.begin)
+        // הזזה בשעה
+        assertTrue(ask("תזיז את הפגישה עם כהן בשעה", yes)?.reply.orEmpty().contains("הזזתי"))
+        assertEquals(tomorrowAt(10.0), f.items.first { it.id == 3L }.begin)
+        // הזזה לשעה מדויקת שמתנגשת – מזהיר ולא דורס
+        f.items += Block(4, "ספק מזגנים", tomorrowAt(12.0), tomorrowAt(13.0))
+        val c = ask("תזיז את הפגישה עם כהן לשתים עשרה", yes)?.reply.orEmpty()
+        assertTrue(c, c.contains("לא הזזתי"))
+        assertEquals(tomorrowAt(10.0), f.items.first { it.id == 3L }.begin)
+        // בלוק קבוע לא זז
+        assertTrue(ask("תזיז את הבלוק ילדים בשעה", yes)?.reply.orEmpty().let { it.contains("קבוע") || it.contains("לא") })
+        // ביטול – רק אחרי כן
+        ask("תבטל את הפגישה עם כהן", no)
+        assertTrue(f.items.any { it.id == 3L })
+        assertTrue(ask("תבטל את הפגישה עם כהן", yes)?.reply.orEmpty().contains("ביטלתי"))
+        assertFalse(f.items.any { it.id == 3L })
+        assertTrue(f.items.any { it.id == 1L }) // הבלוק הקבוע נשאר
+    }
+
+    @Test fun dayPlanNextAndUnavailable() {
+        val f = calSetup()
+        val n = ask("מה הבלוק הבא")?.reply.orEmpty()
+        assertTrue(n, n.contains("הבא") || n.contains("אין עוד בלוקים"))
+        f.ok = false
+        assertTrue(ask("תשבץ לי הכנת דוח מחר")?.reply.orEmpty().let { it.contains("עוזי") || it.contains("יומן") })
+        assertEquals(0, f.inserts)
+        // לא יומן – לא נתפס ("תעביר לדני", "תמצא לי מסעדה")
+        assertNull(DayPlanCommands.let { kotlinx.coroutines.runBlocking { it.handle("תמצא לי מסעדה", ctx, no) } })
+        assertEquals("calendar", Muse.kindOf("תשבץ לי ביומן את כל הפגישות של השבוע"))
+    }
+
+    @Test fun dayPlanParseWhen() {
+        val now = System.currentTimeMillis()
+        val a = DayPlan.parseWhen("הכנת דוח מחר בבוקר", now)
+        assertEquals(1, a.day); assertEquals(9 * 60, a.from); assertNull(a.exact); assertEquals("הכנת דוח", a.rest)
+        val b = DayPlan.parseWhen("לקוח כהן מחר בעשר לחצי שעה", now)
+        assertEquals(30, b.minutes); assertEquals(tomorrowAt(10.0), b.exact); assertEquals("לקוח כהן", b.rest)
+        val c = DayPlan.parseWhen("שעתיים לסידור מלאי מחר", now)
+        assertEquals(120, c.minutes); assertEquals("סידור מלאי", c.rest)
     }
 }

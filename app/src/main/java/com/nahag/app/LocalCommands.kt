@@ -104,6 +104,9 @@ object LocalCommands {
         // תקציב משפחתי: "הוצאתי 200 על דלק", "כמה נשאר להוציא"
         budgetCommand(t, context, confirm)?.let { return it }
 
+        // יומן עוזי (Time Blocking): "תשבץ לי…", "מה הבלוק הבא", "תזיז את הפגישה בשעה", "תבטל את הפגישה…"
+        DayPlanCommands.handle(t, context, confirm)?.let { return Result(it) }
+
         // משימות וסדר יום
         taskCommand(t, raw, context, confirm)?.let { return Result(it) }
 

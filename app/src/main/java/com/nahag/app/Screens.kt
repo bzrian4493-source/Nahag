@@ -191,6 +191,7 @@ class DashActions(
     val onConnectCalendar: () -> Unit,
     val onOpenLists: (ListKind) -> Unit = {},
     val onOpenTasks: () -> Unit = {},
+    val onOpenDay: () -> Unit = {},
     val onOpenBranch: () -> Unit = {},
     val onMorning: () -> Unit = {},
     val onMessageFavorite: (Favorite) -> Unit = {},
@@ -1797,6 +1798,28 @@ private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions)
                 onClick = a.onOpenBranch,
             )
         }
+        GlanceDivider()
+        val plan = remember(minute) {
+            try {
+                val st = DayPlan.store(ctx)
+                if (!st.available()) null else {
+                    val n = System.currentTimeMillis()
+                    val (a0, b0) = DayPlan.dayRange(n, 0)
+                    DayPlan.nowAndNext(st.list(a0, b0), n)
+                }
+            } catch (e: Exception) { null }
+        }
+        GlanceRow(
+            Icons.Outlined.DateRange, "היום שלי",
+            when {
+                plan == null -> "יומן עוזי – לחץ לפתיחה"
+                else -> listOfNotNull(
+                    plan.first?.let { "עכשיו: ${it.title}" },
+                    plan.second?.let { "הבא: ${it.title} ${Agenda.hm(it.begin)}" },
+                ).joinToString(" · ").ifEmpty { "אין עוד בלוקים היום" }
+            },
+            onClick = a.onOpenDay,
+        )
         GlanceDivider()
         val tv = Tasks.version
         val tasksToday = remember(tv, minute) { Tasks.today(ctx) }
@@ -3638,4 +3661,85 @@ private fun MuseSettings(prefs: Prefs) {
         scope.launch { result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Muse.test(ctx) } }
     }) { Text("בדיקת חיבור") }
     if (result.isNotEmpty()) Text(result, fontSize = 15.sp)
+}
+
+// ───────────── היום שלי (יומן עוזי) ─────────────
+
+@Composable
+fun DayPlanScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var offset by remember { mutableStateOf(0) }
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis() / 60_000; kotlinx.coroutines.delay(30_000) } }
+    val now = System.currentTimeMillis()
+    val data = remember(offset, tick) {
+        try {
+            val st = DayPlan.store(ctx)
+            if (!st.available()) null else DayPlan.dayRange(now, offset).let { (a, b) -> st.list(a, b).filter { !it.allDay }.sortedBy { it.begin } }
+        } catch (e: Exception) { null }
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LuxInk, Color(0xFF111118), Color(0xFF0C0C12))))) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה", tint = Color.White) }
+                Text("היום שלי", fontSize = 26.sp, fontWeight = FontWeight.Light, color = Color.White, modifier = Modifier.weight(1f))
+                listOf("היום" to 0, "מחר" to 1).forEach { (l, o) ->
+                    Text(
+                        l, fontSize = 15.sp, color = if (offset == o) LuxInk else Gold,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (offset == o) Gold else Color.Transparent).border(1.dp, Gold, RoundedCornerShape(14.dp))
+                            .clickable { offset = o }.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DayPlanBody(ctx, data, offset, now)
+            Spacer(Modifier.height(16.dp))
+            Text("בקול: \"תשבץ לי הכנת דוח מחר בבוקר\", \"מה הבלוק הבא\", \"תזיז את הפגישה בשעה\", \"תבטל את הפגישה עם כהן\".", fontSize = 13.sp, color = Color.Gray)
+        }
+    }
+}
+
+@Composable
+private fun DayPlanBody(ctx: android.content.Context, data: List<Block>?, offset: Int, now: Long) {
+    if (data == null) {
+        Text(DayPlan.unavailableText(ctx), fontSize = 16.sp, color = Color.White)
+    } else {
+        val (cur, next) = if (offset == 0) DayPlan.nowAndNext(data, now) else null to data.firstOrNull()
+        if (cur != null) PlanCard("עכשיו", cur, true)
+        if (next != null) PlanCard("הבא", next, false)
+        DayPlan.crowded(data.filter { it.end > now })?.let { Text("⚠️ היום צפוף: $it", color = Color(0xFFFFB347), fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp)) }
+        val rest = data.filter { it.end > now && it.id != cur?.id && it.id != next?.id }
+        if (data.isEmpty()) Text("אין בלוקים ${if (offset == 0) "היום" else "מחר"}.", color = Color.LightGray, fontSize = 16.sp)
+        if (rest.isNotEmpty()) {
+            Text(if (offset == 0) "מה נשאר היום" else "בהמשך", color = Gold, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+            rest.forEach { PlanRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(label: String, b: Block, strong: Boolean) {
+    val col = Color(b.kind.color)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp))
+            .background(col.copy(alpha = if (strong) 0.20f else 0.10f)).border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+    ) {
+        Text(label, color = col, fontSize = 13.sp)
+        Text(b.title, color = Color.White, fontSize = if (strong) 24.sp else 20.sp)
+        Text(DayPlan.span(b) + " · " + b.kind.label, color = Color.LightGray, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun PlanRow(b: Block) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(5.dp).height(34.dp).clip(RoundedCornerShape(3.dp)).background(Color(b.kind.color)))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(b.title, color = if (b.background) Color.LightGray else Color.White, fontSize = 16.sp)
+            Text(DayPlan.span(b), color = Color.Gray, fontSize = 13.sp)
+        }
+    }
 }
