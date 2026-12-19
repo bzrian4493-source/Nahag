@@ -764,10 +764,18 @@ object LocalCommands {
     }
 
     /** פקודה שלילית בתחילת המשפט. "אל תשכח…" / "אל תיתן לי לשכוח" הן בקשות – לא שלילה */
-    fun isNegated(t: String): Boolean {
+    fun isNegated(raw: String): Boolean {
+        // מילות פתיחה לא משנות את הכוונה: "בבקשה אל תפעיל", "עוזי, אל תשלח", "רגע, לא צריך"
+        var t = raw.trim()
+        while (true) {
+            val f = FILLERS.firstOrNull { t == it || t.startsWith("$it ") } ?: break
+            t = t.removePrefix(f).trim()
+        }
         if (Regex("^(אל|לא) (תשכח|תשכחי|תיתן לי לשכוח|תתן לי לשכוח|לשכוח)").containsMatchIn(t)) return false
         return Regex("^(אל ת\\S+|אל ל\\S+|לא ל\\S+|לא צריך|לא צריכה|אין צורך|אין צריך|בלי ל\\S+|עזוב|עזבי|לא משנה)( |$)").containsMatchIn(t)
     }
+
+    private val FILLERS = listOf("היי עוזי", "עוזי", "בבקשה", "רגע", "אז", "טוב", "אוקיי", "אוקי", "תקשיב", "שמע", "אני מבקש", "אני מבקשת")
 
     private fun normalize(s: String) =
         HebNorm.routing(s).replace(Regex("[?!.,״\"']"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
