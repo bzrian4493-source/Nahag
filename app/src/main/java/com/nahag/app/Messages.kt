@@ -146,6 +146,36 @@ object Messages {
     private val ME_WORDS = setOf("", "לו", "לה", "להם", "לאחרון", "אחרון", "האחרון", "לאחרונה")
 
     /** "דני" → ההודעה האחרונה מדני. ריק / "לו" → ההודעה האחרונה בכלל. */
+    /**
+     * תשובה להודעה: ההודעה (מפתח ההתראה) נקבעת ברגע האישור, והשליחה רק אליה – בלי חיפוש מחדש.
+     * כך הודעה מאדם אחר שנכנסת בין ה"כן" לביצוע לא משנה את הנמען. שם ריק = אין נמען (לא "האחרון").
+     */
+    private data class Locked(val query: String, val key: String, val sender: String, val at: Long)
+    @Volatile private var locked: Locked? = null
+
+    /** באישור: מוצא ונועל. null = אין הודעה פתוחה מהשם הזה */
+    fun lockReply(name: String): ChatMsg? {
+        val q = name.trim()
+        val m = if (q.isBlank()) null else find(q)
+        locked = m?.let { Locked(q, it.key, it.sender, System.currentTimeMillis()) }
+        return m
+    }
+
+    /**
+     * בביצוע: רק ההודעה שננעלה, אם עדיין קיימת (אותו מפתח התראה). אחרת – לא מנחשים.
+     * מחזיר את ההודעה, או את הסיבה שאין.
+     */
+    fun takeLocked(name: String): Pair<ChatMsg?, String> {
+        val l = locked
+        locked = null
+        if (name.isBlank()) return null to "לא אמרת למי לענות, אז לא שלחתי. אמור: תענה ל… ומה לכתוב."
+        if (l == null || l.query != name.trim() || System.currentTimeMillis() - l.at > 180_000)
+            return null to "אין הודעה פתוחה מ$name, אז לא שלחתי."
+        val m = Live.messages.firstOrNull { it.key == l.key }
+            ?: return null to "ההודעה מ${l.sender} כבר לא זמינה, אז לא שלחתי. אמור שוב למי לענות."
+        return m to ""
+    }
+
     fun find(name: String): ChatMsg? {
         val n = name.trim().removePrefix("ל").let { if (it.length >= 3) it else name.trim() }
         val all = Live.messages
@@ -222,13 +252,13 @@ object ReplyMessageTool : AssistantTool {
     }.put("required", JSONArray().put("text"))
     override val needsConfirmation = true
     override fun confirmationPrompt(input: JSONObject): String {
-        val m = Messages.find(input.optString("name"))
-        return "לשלוח ל${m?.sender ?: input.optString("name")}: ${input.optString("text")}"
+        val m = Messages.lockReply(input.optString("name"))
+        return "לשלוח ל${m?.sender ?: input.optString("name").ifBlank { "?" }}: ${input.optString("text")}"
     }
     override fun statusText(input: JSONObject) = "שולח…"
     override suspend fun run(input: JSONObject, context: Context): String {
-        val name = input.optString("name")
-        val m = Messages.find(name) ?: return "אין הודעה פתוחה מ${name.ifBlank { "אף אחד" }}, אז אין לאן לענות מכאן."
+        val (m, why) = Messages.takeLocked(input.optString("name"))
+        if (m == null) return why
         if (m.reply == null) return "אי אפשר לענות ל${m.sender} מכאן."
         return if (Hub.sendReply(context, m, input.optString("text").trim())) "נשלח ל${m.sender}." else "לא הצלחתי לשלוח."
     }
@@ -240,13 +270,13 @@ object OnMyWayTool : AssistantTool {
     override val inputSchema: JSONObject = nameSchema()
     override val needsConfirmation = true
     override fun confirmationPrompt(input: JSONObject): String {
-        val m = Messages.find(input.optString("name"))
-        return "לשלוח ל${m?.sender ?: input.optString("name")}: ${Messages.onMyWayText()}"
+        val m = Messages.lockReply(input.optString("name"))
+        return "לשלוח ל${m?.sender ?: input.optString("name").ifBlank { "?" }}: ${Messages.onMyWayText()}"
     }
     override fun statusText(input: JSONObject) = "שולח…"
     override suspend fun run(input: JSONObject, context: Context): String {
-        val name = input.optString("name")
-        val m = Messages.find(name) ?: return "אין הודעה פתוחה מ${name.ifBlank { "אף אחד" }}, אז אין לאן לענות מכאן."
+        val (m, why) = Messages.takeLocked(input.optString("name"))
+        if (m == null) return why
         if (m.reply == null) return "אי אפשר לענות ל${m.sender} מכאן."
         val text = Messages.onMyWayText()
         if (!Hub.sendReply(context, m, text)) return "לא הצלחתי לשלוח."
