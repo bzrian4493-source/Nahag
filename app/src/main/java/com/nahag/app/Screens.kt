@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -93,6 +94,13 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -1329,18 +1337,18 @@ private fun DailyScreenBody(
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            // כותרת
+            // 1. כותרת קומפקטית: ברכה, תאריך, סטטוס מערכות, נהיגה/הגדרות
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(date, fontSize = 13.sp, color = Gold, letterSpacing = 0.5.sp)
                     val ctxH = LocalContext.current
-                    Text(hello + Persona.addr(ctxH), fontSize = 30.sp, fontWeight = FontWeight.Light, color = Color.White, maxLines = 1)
+                    Text(hello + Persona.addr(ctxH), fontSize = 22.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    Text(date, fontSize = 12.sp, color = Gold, letterSpacing = 0.5.sp)
                     SystemsLine(state, title)
                 }
                 GhostIcon(Icons.Filled.Refresh, "שיחה חדשה", a.onNewConversation)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 GhostIcon(Icons.Filled.Settings, "הגדרות", a.onOpenSettings)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 // מעבר למצב נהיגה – עיגול זהב ליד ההגדרות
                 Box(
                     Modifier
@@ -1356,27 +1364,38 @@ private fun DailyScreenBody(
                 Spacer(Modifier.height(10.dp))
                 UpdateBanner(updateBanner, a.onUpdate)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
+            // מסך אחד בלי גלילה. הגלילה נשארת רק כגיבוי לפונט מערכת גדול מאוד (לא נחתך טקסט).
+            val chat = history.isNotEmpty() || busy || error != null
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
                 if (safe) {
                     CrashBanner()
-                } else {
-                    HudStatusPanel(now)
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(12.dp))
-                GlanceCard(hasAccess, hasCalendar, a)
-                Spacer(Modifier.height(14.dp))
-                FavoritesStrip(a)
-                Spacer(Modifier.height(14.dp))
-                if (history.isEmpty() && !busy && error == null) {
-                    QuietSuggestions(a)
+                HomeStatusStrip(now, a)              // 2. שורת סטטוס אחת
+                Spacer(Modifier.height(10.dp))
+                NextBlockCard(now, hasCalendar, a)   // 3. כרטיס בולט: הבלוק הבא + 8. מתי לצאת
+                Spacer(Modifier.height(10.dp))
+                if (!chat) {
+                    HomeGrid(now, a)                 // 4. גריד 2x2
+                    Spacer(Modifier.height(10.dp))
+                    BridgeCards(now, a)              // 6. Muse + 7. תקציב היום
                 } else {
-                    history.forEach { (q, r) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("שיחה", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Text(
+                            "חזרה למסך הבית", fontSize = 13.sp, color = Gold,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = a.onNewConversation)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    history.takeLast(3).forEach { (q, r) ->
                         Bubble(q, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start), compact = true)
                         Spacer(Modifier.height(6.dp))
                         Bubble(r, fromUser = false, accent = Gold, modifier = Modifier.align(Alignment.End), compact = true)
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
                     }
                     if (busy && heard.isNotBlank() && history.lastOrNull()?.first != heard) {
                         Bubble(heard, fromUser = true, accent = Gold, modifier = Modifier.align(Alignment.Start), compact = true)
@@ -1385,7 +1404,12 @@ private fun DailyScreenBody(
                         Text("⚠️ $error", fontSize = 15.sp, color = Color(0xFFFFB4A8), modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+            // 5. ציפים לפעולות מהירות – רוחב מלא, בלי חיתוך מהצד
+            if (!chat) {
+                QuickChips(a)
+                Spacer(Modifier.height(8.dp))
             }
 
             // סרגל תחתון: מיקרופון זהב + הקלדה (שליחה זהובה בתוך השדה)
@@ -1393,7 +1417,7 @@ private fun DailyScreenBody(
                 Text(title, fontSize = 14.sp, color = Gold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GoldOrb(state, 96.dp, a.onMainButton)
+                GoldOrb(state, 76.dp, a.onMainButton)
                 Spacer(Modifier.width(4.dp))
                 OutlinedTextField(
                     value = typed,
@@ -1528,57 +1552,6 @@ private fun Modifier.hudCorners(color: Color): Modifier = this.drawWithContent {
     drawLine(c, Offset(W, 0f), Offset(W - l, 0f), w); drawLine(c, Offset(W, 0f), Offset(W, l), w)
     drawLine(c, Offset(0f, H), Offset(l, H), w); drawLine(c, Offset(0f, H), Offset(0f, H - l), w)
     drawLine(c, Offset(W, H), Offset(W - l, H), w); drawLine(c, Offset(W, H), Offset(W, H - l), w)
-}
-
-/** לוח סטטוס בסגנון HUD: שעה גדולה + נתונים (סוללה, הודעות, משימות, סניף) + קו סריקה */
-@Composable
-private fun HudStatusPanel(now: Date) {
-    val ctx = LocalContext.current
-    val tv = Tasks.version
-    val battery = remember(now) { Power.level(ctx) }
-    val tasks = remember(tv, now) { Tasks.openToday(ctx).size }
-    val inf = rememberInfiniteTransition(label = "scan")
-    val scan by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "scanX")
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .hudCorners(HoloCyan)
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(Color(0x1A7FE3FF), Color(0x08D9B77E))))
-            .border(1.dp, HoloCyan.copy(alpha = 0.18f), shape)
-            .drawWithContent {
-                drawContent()
-                val x = size.width * scan
-                drawLine(
-                    Brush.verticalGradient(listOf(Color.Transparent, HoloCyan.copy(alpha = 0.35f), Color.Transparent)),
-                    Offset(x, 0f), Offset(x, size.height), 2.dp.toPx(),
-                )
-            }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column {
-            Text(SimpleDateFormat("HH:mm", Locale.US).format(now), fontSize = 44.sp, fontWeight = FontWeight.Light, color = Gold, letterSpacing = 2.sp)
-            Text("SYS · ONLINE", fontSize = 10.sp, color = HoloCyan.copy(alpha = 0.7f), letterSpacing = 3.sp)
-        }
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End) {
-            HudStat("סוללה", if (battery >= 0) "$battery%" else "—")
-            HudStat("הודעות", Live.unread.toString())
-            HudStat("משימות", tasks.toString())
-            Branch.summary?.let { HudStat("פניות", it.open.toString()) }
-        }
-    }
-}
-
-@Composable
-private fun HudStat(label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 12.sp, color = LuxMuted)
-        Spacer(Modifier.width(8.dp))
-        Text(value, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-    }
 }
 
 /** כדור זכוכית זהוב עם מיקרופון – פועם כשמקשיב, מסתובב כשחושב */
@@ -1717,170 +1690,253 @@ private fun GhostIcon(icon: ImageVector, description: String, onClick: () -> Uni
     }
 }
 
-/** כרטיס אחד, שורות דקות: הודעות / היום / סניף / רשימות / מוזיקה */
+/** 2. שורת סטטוס אחת: שעה, סוללה, הודעות, פניות דחופות בלבד, משימות. עוטפת לשורה שנייה בפונט גדול – לא נחתכת */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun GlanceCard(hasAccess: Boolean, hasCalendar: Boolean, a: DashActions) {
+private fun HomeStatusStrip(now: Date, a: DashActions) {
     val ctx = LocalContext.current
-    val now = rememberNow()
-    val minute = now.time / 60_000
-    val rv = Reminders.version
-    val lv = Lists.version
+    val tv = Tasks.version
+    val battery = remember(now) { Power.level(ctx) }
+    val tasks = remember(tv, now) { Tasks.openToday(ctx).size }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Branch.refresh(ctx) }
             delay(60_000)
         }
     }
-    val today = remember(minute, rv, hasCalendar) {
-        val nowMs = System.currentTimeMillis()
-        val evs = Agenda.events(ctx, Agenda.dayStart(0), Agenda.dayStart(1))
-            .filter { it.allDay || it.end > nowMs }
-            .map { e -> (if (e.allDay) Long.MIN_VALUE else e.begin) to ((if (e.allDay) "" else Agenda.hm(e.begin) + " · ") + e.title) }
-        val rems = Reminders.list(ctx).filter { it.at in nowMs until Agenda.dayStart(1) }
-            .map { r -> r.at to (Agenda.hm(r.at) + " · " + r.text) }
-        (evs + rems).sortedBy { it.first }.map { it.second }
+    val urgent = Branch.summary?.urgent?.size ?: 0
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .hudCorners(HoloCyan)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0x1A7FE3FF), Color(0x08D9B77E))))
+            .border(1.dp, HoloCyan.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(SimpleDateFormat("HH:mm", Locale.US).format(now), fontSize = 24.sp, fontWeight = FontWeight.Light, color = Gold, letterSpacing = 1.sp)
+        Spacer(Modifier.width(10.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StatPill("סוללה", if (battery >= 0) "$battery%" else "—") {}
+            StatPill("הודעות", Live.unread.toString(), highlight = Live.unread > 0) { if (Live.unread > 0) a.onAsk("מה פספסתי") }
+            if (urgent > 0) StatPill("דחופות", urgent.toString(), highlight = true, onClick = a.onOpenBranch)
+            StatPill("משימות", tasks.toString(), onClick = a.onOpenTasks)
+        }
     }
-    val shop = remember(lv) { Lists.open(ctx, ListKind.SHOPPING).size }
-    val notes = remember(lv) { Lists.open(ctx, ListKind.NOTES).size }
-    val branch = Branch.summary
-    val track = Live.track
+}
 
-    val shape = RoundedCornerShape(26.dp)
+@Composable
+private fun StatPill(label: String, value: String, highlight: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 11.sp, color = LuxMuted)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            value, fontSize = 14.sp, color = if (highlight) Gold else Color.White, fontWeight = FontWeight.Bold,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        )
+    }
+}
+
+/** 3. כרטיס בולט אחד: הבלוק הבא מהיומן החכם (יומן "עוזי"), + 8. מתי לצאת. הודעה אחת בלבד כשאין בלוקים */
+@Composable
+private fun NextBlockCard(now: Date, hasCalendar: Boolean, a: DashActions) {
+    val ctx = LocalContext.current
+    val minute = now.time / 60_000
+    // null = אין יומן "עוזי" (או אין הרשאה)
+    val plan = remember(minute, hasCalendar) {
+        try {
+            val st = DayPlan.store(ctx)
+            if (!st.available()) null else {
+                val n = System.currentTimeMillis()
+                val (a0, b0) = DayPlan.dayRange(n, 0)
+                DayPlan.nowAndNext(st.list(a0, b0), n)
+            }
+        } catch (e: Exception) { null }
+    }
+    var leave by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(hasCalendar) {
+        while (true) {
+            leave = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LeaveAlert.homeLine(ctx) }
+            delay(5 * 60_000L)
+        }
+    }
+    val cur = plan?.first
+    val next = plan?.second
+    val label = when {
+        plan == null -> "היומן החכם"
+        next != null -> "הבלוק הבא"
+        else -> "היום"
+    }
+    val main = when {
+        plan == null && !hasCalendar -> "לחץ לחיבור היומן"
+        plan == null -> "לא מצאתי יומן בשם \"עוזי\" – לחץ לפתיחה"
+        next != null -> "${next.title} · ${DayPlan.span(next)}"
+        else -> "אין עוד בלוקים היום"
+    }
+    val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .hudCorners(Gold)
             .clip(shape)
-            .background(LuxSurface)
-            .border(1.dp, Hairline, shape),
+            .background(Brush.linearGradient(listOf(Gold.copy(alpha = 0.16f), Gold.copy(alpha = 0.04f))))
+            .border(1.dp, Gold.copy(alpha = 0.45f), shape)
+            .clickable { if (plan == null && !hasCalendar) a.onConnectCalendar() else a.onOpenDay() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("◢ סטטוס מערכות", fontSize = 12.sp, color = HoloCyan.copy(alpha = 0.8f), letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
-            Text(
-                "סיכום ›", fontSize = 13.sp, color = Gold,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = a.onMorning).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = Gold, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, fontSize = 12.sp, color = Gold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            if (cur != null) Text("עכשיו: ${cur.title} עד ${Agenda.hm(cur.end)}", fontSize = 12.sp, color = LuxMuted)
         }
-        GlanceRow(
-            Icons.Outlined.Email, "הודעות",
-            when {
-                !hasAccess -> "לחץ לאישור גישה"
-                Live.unread == 0 -> "אין חדשות"
-                else -> {
-                    val p = Live.messages.filter { !it.group }.sumOf { it.count }
-                    val g = Live.messages.filter { it.group }.sumOf { it.count }
-                    listOfNotNull(if (p > 0) "$p מאנשים" else null, if (g > 0) "$g בקבוצות" else null).joinToString(" · ")
-                }
-            },
-            highlight = hasAccess && Live.messages.any { !it.group },
-        ) {
-            when {
-                !hasAccess -> a.onGrantAccess()
-                Live.unread > 0 -> a.onAsk("מה פספסתי")
+        Spacer(Modifier.height(4.dp))
+        Text(main, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        leave?.let {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = HoloCyan, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(it, fontSize = 14.sp, color = HoloCyan)
             }
         }
-        GlanceDivider()
-        GlanceRow(
-            Icons.Outlined.DateRange, "היום",
-            when {
-                today.isNotEmpty() -> today.first() + if (today.size > 1) "  +${today.size - 1}" else ""
-                !hasCalendar -> "לחץ לחיבור היומן"
-                else -> "היום פנוי"
-            },
-        ) { if (!hasCalendar) a.onConnectCalendar() else a.onAsk("מה יש לי היום") }
-        if (branch != null) {
-            GlanceDivider()
-            GlanceRow(
-                Icons.Outlined.Notifications, "פניות סניף",
-                if (branch.open == 0) "אין פתוחות" else "${branch.open} פתוחות" +
-                    (if (branch.complaints > 0) " · ${branch.complaints} תלונות" else ""),
-                highlight = branch.complaints > 0,
-                onClick = a.onOpenBranch,
-            )
-        }
-        GlanceDivider()
-        val plan = remember(minute) {
-            try {
-                val st = DayPlan.store(ctx)
-                if (!st.available()) null else {
-                    val n = System.currentTimeMillis()
-                    val (a0, b0) = DayPlan.dayRange(n, 0)
-                    DayPlan.nowAndNext(st.list(a0, b0), n)
-                }
-            } catch (e: Exception) { null }
-        }
-        GlanceRow(
-            Icons.Outlined.DateRange, "היום שלי",
-            when {
-                plan == null -> "יומן עוזי – לחץ לפתיחה"
-                else -> listOfNotNull(
-                    plan.first?.let { "עכשיו: ${it.title}" },
-                    plan.second?.let { "הבא: ${it.title} ${Agenda.hm(it.begin)}" },
-                ).joinToString(" · ").ifEmpty { "אין עוד בלוקים היום" }
-            },
-            onClick = a.onOpenDay,
-        )
-        GlanceDivider()
-        val tv = Tasks.version
-        val tasksToday = remember(tv, minute) { Tasks.today(ctx) }
-        val openTasks = tasksToday.filter { !it.done }
-        GlanceRow(
-            Icons.Outlined.CheckCircle, "משימות היום",
+    }
+}
+
+/** 4. גריד 2x2: משימה הבאה / רשימות / מושהה (מדיה) / מועדף. הטקסט לא נחתך – הכרטיס גדל */
+@Composable
+private fun HomeGrid(now: Date, a: DashActions) {
+    val ctx = LocalContext.current
+    val minute = now.time / 60_000
+    val tv = Tasks.version
+    val lv = Lists.version
+    val tasksToday = remember(tv, minute) { Tasks.today(ctx) }
+    val open = tasksToday.filter { !it.done }
+    val shop = remember(lv) { Lists.open(ctx, ListKind.SHOPPING).size }
+    val notes = remember(lv) { Lists.open(ctx, ListKind.NOTES).size }
+    val fav = remember { Favorites.all(ctx).firstOrNull() }
+    val track = Live.track
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        MiniCard(
+            Icons.Outlined.CheckCircle, "משימה הבאה",
             when {
                 tasksToday.isEmpty() -> "אין משימות – לחץ להוספה"
-                openTasks.isEmpty() -> "הכל בוצע ✓ (${tasksToday.size})"
-                else -> "${tasksToday.size - openTasks.size}/${tasksToday.size} · הבאה: ${Tasks.label(openTasks.first())}"
+                open.isEmpty() -> "הכל בוצע ✓"
+                else -> Tasks.label(open.first())
             },
-            highlight = openTasks.any { it.important || Tasks.overdue(it) },
+            highlight = open.firstOrNull()?.let { it.important || Tasks.overdue(it) } == true,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             onClick = a.onOpenTasks,
         )
-        GlanceDivider()
-        GlanceRow(
+        Spacer(Modifier.width(10.dp))
+        MiniCard(
             Icons.Outlined.ShoppingCart, "רשימות",
-            listOfNotNull(
-                if (shop > 0) "קניות $shop" else "קניות",
-                if (notes > 0) "פתקים $notes" else null,
-            ).joinToString(" · "),
+            listOfNotNull(if (shop > 0) "קניות $shop" else "קניות", if (notes > 0) "פתקים $notes" else null).joinToString(" · "),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
         ) { a.onOpenLists(ListKind.SHOPPING) }
-        if (track != null && track.title.isNotBlank()) {
-            GlanceDivider()
-            GlanceRow(Icons.Outlined.PlayArrow, if (track.playing) "מתנגן" else "מושהה", track.title) {
-                a.onMedia(if (track.playing) Music.Action.PAUSE else Music.Action.PLAY)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        val hasTrack = track != null && track.title.isNotBlank()
+        MiniCard(
+            Icons.Outlined.PlayArrow, if (hasTrack && track!!.playing) "מתנגן" else "מושהה",
+            if (hasTrack) track!!.title else "לחץ לניגון",
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) { a.onMedia(if (hasTrack && track!!.playing) Music.Action.PAUSE else Music.Action.PLAY) }
+        Spacer(Modifier.width(10.dp))
+        MiniCard(
+            Icons.Outlined.Star, "מועדף",
+            fav?.let { "${it.label} · הודעה" } ?: "לחץ להוספה",
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) { if (fav != null) a.onMessageFavorite(fav) else a.onOpenSettings() }
     }
 }
 
 @Composable
-private fun GlanceRow(icon: ImageVector, label: String, value: String, highlight: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
+private fun MiniCard(
+    icon: ImageVector, label: String, value: String, modifier: Modifier = Modifier,
+    highlight: Boolean = false, onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(LuxSurface)
+            .border(1.dp, if (highlight) Gold.copy(alpha = 0.6f) else Hairline, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Gold.copy(alpha = 0.08f))
-                .border(1.dp, Gold.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = label, tint = Gold, modifier = Modifier.size(20.dp)) }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
             Text(label, fontSize = 12.sp, color = LuxMuted)
-            Text(
-                value, fontSize = 16.sp, color = if (highlight) Gold else Color.White, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
         }
-        Text("›", fontSize = 20.sp, color = Color(0x55FFFFFF))
+        Spacer(Modifier.height(4.dp))
+        Text(value, fontSize = 15.sp, color = if (highlight) Gold else Color.White, fontWeight = FontWeight.Medium)
     }
 }
 
+/** "נשאר להוציא במחזור X מתוך Y. עוד N ימים, בערך Z ליום." → "נשאר X · כ-Z ליום" */
+internal fun budgetShort(reply: String): String {
+    val left = Regex("נשאר להוציא במחזור (.+?) מתוך").find(reply)?.groupValues?.get(1)
+    val perDay = Regex("בערך (.+?) ליום").find(reply)?.groupValues?.get(1)
+    return when {
+        left != null -> "נשאר $left" + (perDay?.let { " · כ-$it ליום" } ?: "")
+        else -> reply.substringBefore(". ").trim().trimEnd('.')
+    }
+}
+
+/** 6. כרטיס Muse (תשובה מחכה / משימה בעבודה) + 7. תקציב היום (לחיצה = רישום הוצאה בקול). מוצגים רק כשמחוברים */
 @Composable
-private fun GlanceDivider() {
-    Box(Modifier.padding(start = 68.dp, end = 18.dp).fillMaxWidth().height(1.dp).background(Hairline))
+private fun BridgeCards(now: Date, a: DashActions) {
+    val ctx = LocalContext.current
+    val minute = now.time / 60_000
+    val muse = remember(minute) {
+        try {
+            if (!Muse.configured(ctx)) null else Muse.unread(ctx).size to Muse.all(ctx).count { it.open }
+        } catch (e: Exception) { null }
+    }
+    var budget by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            budget = try {
+                FamilyBudget.summary(ctx).takeIf { it != FamilyBudget.MISSING }?.let { budgetShort(it) }
+            } catch (e: Exception) { null }
+            delay(5 * 60_000L)
+        }
+    }
+    // בלי return מוקדם ב-@Composable (build-52)
+    if (muse != null || budget != null) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        if (muse != null) {
+            val (unread, open) = muse
+            MiniCard(
+                Icons.Outlined.Info, "Muse",
+                when {
+                    unread > 0 -> "תשובה מחכה · לחץ להקראה"
+                    open > 0 -> "משימה בעבודה ($open)"
+                    else -> "אין משימות פתוחות"
+                },
+                highlight = unread > 0,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            ) { a.onAsk("מה מיוז ענה") }
+        }
+        if (muse != null && budget != null) Spacer(Modifier.width(10.dp))
+        budget?.let { b ->
+            MiniCard(
+                Icons.Outlined.ShoppingCart, "תקציב היום",
+                "$b\n🎤 לחץ לרישום הוצאה",
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            ) { a.onAsk("תרשום הוצאה") }
+        }
+    }
 }
 
 /** מועדפים כעיגולים עם האות הראשונה – לחיצה = "מה לכתוב?" */
@@ -1920,16 +1976,24 @@ private fun FavAvatar(initial: String, label: String, dim: Boolean = false, onCl
     }
 }
 
-/** הצעות קטנות ושקטות במקום הבלוק הגדול */
+/** 5. ציפים לפעולות מהירות: רוחב מלא של המסך (מעבר לשוליים), כך שלא נחתכים מהצד */
 @Composable
-private fun QuietSuggestions(a: DashActions) {
+private fun QuickChips(a: DashActions) {
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 17
-    val list = if (evening) listOf("דוח מצב", "יוצא הביתה", "ספירת מזומן", "מה סדר היום מחר?", "לילה טוב")
-    else listOf("דוח מצב", "מה המשימות להיום?", "מה פספסתי?", "ספירת מזומן")
-    Text("אפשר לנסות", fontSize = 12.sp, color = LuxMuted, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp))
-    Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        list.forEach { q ->
+    val list = if (evening) listOf("דוח מצב", "יוצא הביתה", "מתי לצאת?", "ספירת מזומן", "מה סדר היום מחר?", "לילה טוב")
+    else listOf("דוח מצב", "מה המשימות להיום?", "מתי לצאת?", "מה פספסתי?", "ספירת מזומן")
+    LazyRow(
+        Modifier
+            .layout { m, c ->
+                // לצאת מהשוליים של העמודה (20dp מכל צד) – הציפים מגיעים עד קצה המסך
+                val extra = if (c.hasBoundedWidth) 40.dp.roundToPx() else 0
+                val p = m.measure(c.copy(minWidth = c.minWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(p.width - extra, p.height) { p.place(-extra / 2, 0) }
+            },
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(list) { q ->
             Text(
                 q, fontSize = 14.sp, color = Color(0xFFD6D6DE),
                 modifier = Modifier
@@ -1938,7 +2002,6 @@ private fun QuietSuggestions(a: DashActions) {
                     .clickable { a.onAsk(q) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
-            Spacer(Modifier.width(8.dp))
         }
     }
 }

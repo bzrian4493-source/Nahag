@@ -50,6 +50,11 @@ object LeaveAlert {
     /** דקות נסיעה (רשת – לא ב-Main) */
     fun travelMin(ctx: Context, location: String): Int? {
         val to = Morning.geocode(ctx, location) ?: Morning.geocode(ctx, location.substringBefore(",")) ?: return null
+        return travelTo(ctx, to)
+    }
+
+    /** דקות נסיעה לקואורדינטות (OSRM, בלי פקקים; רשת – לא ב-Main) */
+    fun travelTo(ctx: Context, to: Pair<Double, Double>): Int? {
         val from = Morning.lastLocation(ctx) ?: Morning.geocode(ctx, Prefs(ctx).homeAddress) ?: return null
         return try {
             val o = JSONObject(Morning.get(
@@ -84,6 +89,57 @@ object LeaveAlert {
         if (at <= System.currentTimeMillis()) return
         Reminders.add(ctx, "בעוד 5 דקות כדאי לצאת ל${n.title} (נסיעה כ-$min דקות)", at)
         sp(ctx).edit().putBoolean(key, true).apply()
+    }
+
+    // ───── מסך הבית: "מתי לצאת" לפני בלוק עבודה / איסוף ילדים / פגישה עם מיקום ─────
+
+    private val KIDS_PLACES = listOf("איסוף", "ילדים", "גן", "בית ספר", "צהרון")
+    private const val RAIN_EXTRA_MIN = 10
+    @Volatile private var homeCache: Pair<Long, String?>? = null
+
+    /** מקום האיסוף – מקום שמור בשם "איסוף"/"ילדים"/"גן"/"בית ספר"/"צהרון" */
+    private fun kidsPlace(ctx: Context): Pair<Double, Double>? =
+        PlaceAlerts.saved(ctx).firstOrNull { it.name in KIDS_PLACES }?.let { it.lat to it.lng }
+
+    /**
+     * שורה למסך הבית: "לעבודה 17:00 · צא ב-16:38 · 12 דק' נסיעה". רשת – לא ב-Main. null = אין מה להציג.
+     * נסיעה = OSRM בלי פקקים; גשם (תחזית) מוסיף 10 דק'. מטמון 10 דק'.
+     */
+    fun homeLine(ctx: Context, now: Long = System.currentTimeMillis()): String? {
+        homeCache?.let { (at, v) -> if (now - at < 10 * 60_000L) return v }
+        val v = try { computeHome(ctx, now) } catch (e: Exception) { null }
+        homeCache = now to v
+        return v
+    }
+
+    private fun computeHome(ctx: Context, now: Long): String? {
+        data class Target(val label: String, val begin: Long, val to: Pair<Double, Double>?)
+        val within = 3 * 3600_000L
+        val targets = mutableListOf<Target>()
+        val st = DayPlan.store(ctx)
+        if (st.available()) {
+            val (d0, d1) = DayPlan.dayRange(now, 0)
+            st.list(d0, d1).filter { !it.allDay && it.begin > now && it.begin - now <= within }.sortedBy { it.begin }
+                .firstOrNull { DayPlan.isBackground(it.title) || it.title.contains("ילדים") || it.title.contains("איסוף") }
+                ?.let { b ->
+                    val kids = !DayPlan.isBackground(b.title)
+                    targets += Target(if (kids) "לאיסוף" else "לעבודה", b.begin, if (kids) kidsPlace(ctx) else PlaceAlerts.resolve(ctx, "עבודה"))
+                }
+        }
+        next(ctx, within)?.let { n ->
+            targets += Target("ל${n.title}", n.begin, Morning.geocode(ctx, n.location) ?: Morning.geocode(ctx, n.location.substringBefore(",")))
+        }
+        val t = targets.minByOrNull { it.begin } ?: return null
+        if (t.to == null) {
+            return if (t.label == "לאיסוף") "איסוף ב-${Agenda.hm(t.begin)} · אמור \"תשמור את המקום הזה בתור איסוף\"" else null
+        }
+        val min = travelTo(ctx, t.to) ?: return null
+        if (min <= 3) return null // כבר שם
+        val rain = Morning.weather(ctx, 0)?.contains("גשם") == true
+        val leave = t.begin - (min + BUFFER_MIN + (if (rain) RAIN_EXTRA_MIN else 0)) * 60_000L
+        val left = ((leave - now) / 60_000).toInt()
+        val whenText = if (left <= 0) "צא עכשיו" else "צא ב-${Agenda.hm(leave)}"
+        return "${t.label} ${Agenda.hm(t.begin)} · $whenText · $min דק' נסיעה" + if (rain) " · גשם +$RAIN_EXTRA_MIN" else ""
     }
 
     /** בדיקה שקטה (thread): אם יש פגישה עם מיקום – קובע תזכורת יציאה */

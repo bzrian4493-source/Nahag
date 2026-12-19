@@ -140,6 +140,10 @@ class CommandsTest {
         val q = ask("תוסיף הוצאה של 200 שקל")!!
         assertEquals(LocalCommands.Action.CONTINUE, q.action)
         assertEquals("בוטל.", ask("על דלק")!!.reply)
+        // כרטיס התקציב במסך הבית: "תרשום הוצאה" לבד → שואל, ואז "מאתיים על דלק"
+        val full = ask("תרשום הוצאה")!!
+        assertEquals(LocalCommands.Action.CONTINUE, full.action)
+        assertEquals("בוטל.", ask("מאתיים על דלק")!!.reply)
     }
 
     @Test fun freeQuestionsGoToAi() {

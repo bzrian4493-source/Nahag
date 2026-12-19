@@ -218,7 +218,25 @@ object LocalCommands {
     private var pendingExpense: Double? = null
     private var pendingAt = 0L
 
+    /** "תרשום הוצאה" לבד (כרטיס התקציב במסך הבית) → "כמה ועל מה?" → התשובה הבאה */
+    private var pendingFullAt = 0L
+
     private suspend fun budgetCommand(t: String, context: Context, confirm: suspend (String) -> Boolean): Result? {
+        if (pendingFullAt > 0) {
+            val fresh = System.currentTimeMillis() - pendingFullAt < 40_000
+            pendingFullAt = 0L
+            if (fresh && t !in setOf("לא", "בטל", "עזוב", "לא משנה")) {
+                val sp = FamilyBudget.parseSpoken(t)
+                if (sp != null && sp.what.isNotBlank()) {
+                    return Result(run(AddExpenseTool, JSONObject().put("amount", sp.amount).put("description", sp.what), context, confirm))
+                }
+                if (sp != null) {
+                    pendingExpense = sp.amount
+                    pendingAt = System.currentTimeMillis()
+                    return Result("על מה ${FamilyBudget.money(sp.amount)}?", Action.CONTINUE)
+                }
+            }
+        }
         pendingExpense?.let { amount ->
             pendingExpense = null
             if (System.currentTimeMillis() - pendingAt < 40_000 && t !in setOf("לא", "בטל", "עזוב", "לא משנה")) {
@@ -232,6 +250,10 @@ object LocalCommands {
         val isAdd = t.startsWith("הוצאתי ") || t.startsWith("שילמתי ") ||
             listOf("תרשום הוצאה", "רשום הוצאה", "תוסיף הוצאה", "הוסף הוצאה", "תכניס הוצאה").any { t.startsWith(it) }
         if (isAdd) {
+            if (t in setOf("תרשום הוצאה", "רשום הוצאה", "תוסיף הוצאה", "הוסף הוצאה", "תכניס הוצאה")) {
+                pendingFullAt = System.currentTimeMillis()
+                return Result("כמה ועל מה?", Action.CONTINUE)
+            }
             val sp = FamilyBudget.parseSpoken(t) ?: return null // בלי סכום – ה-AI ינסה
             if (sp.what.isBlank()) {
                 pendingExpense = sp.amount
