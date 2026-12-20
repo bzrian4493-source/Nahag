@@ -343,4 +343,30 @@ class LogicTest {
         assertTrue(ListenGate.allowed(unlocked = false, driveMode = true))
         assertFalse(ListenGate.allowed(unlocked = false, driveMode = false))
     }
+
+    @Test fun photoTaskValidation() {
+        val now = 1_700_000_000_000L
+        val src = PhotoTasks.SOURCE_PKG
+        // תקין: כל הסוגים, עם/בלי מועד, caller תואם או חסר
+        for (t in listOf("remind", "check", "send_customer", "followup")) {
+            assertTrue(PhotoTasks.validate(t, "הערה", "מקט 123", 0, src, src, now))
+            assertTrue(PhotoTasks.validate(t, null, null, now + 3_600_000, src, null, now))
+        }
+        // נדחה: סוג לא מוכר, מקור אחר, caller אחר, הערה ארוכה, מועד בעבר/רחוק מדי
+        assertFalse(PhotoTasks.validate("delete", "", "", 0, src, src, now))
+        assertFalse(PhotoTasks.validate(null, "", "", 0, src, src, now))
+        assertFalse(PhotoTasks.validate("remind", "", "", 0, "com.evil.app", src, now))
+        assertFalse(PhotoTasks.validate("remind", "", "", 0, src, "com.evil.app", now))
+        assertFalse(PhotoTasks.validate("remind", "א".repeat(501), "", 0, src, src, now))
+        assertFalse(PhotoTasks.validate("remind", "", "", now - 3_600_000, src, src, now))
+        assertFalse(PhotoTasks.validate("remind", "", "", now + 400L * 86_400_000, src, src, now))
+    }
+
+    @Test fun photoTaskText() {
+        assertEquals("📌 משימת תמונה: בדוק מלאי או מחיר – מקט 123 · 1,999 ₪",
+            PhotoTasks.textFor("check", "מקט 123", "1,999 ₪"))
+        assertEquals("📌 משימת תמונה: שלח ללקוח", PhotoTasks.textFor("send_customer", "", ""))
+        // הערה זהה לא נכפלת
+        assertEquals("📌 משימת תמונה: מעקב – כהן", PhotoTasks.textFor("followup", "כהן", "כהן"))
+    }
 }

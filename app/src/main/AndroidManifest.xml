@@ -144,6 +144,20 @@
             </intent-filter>
         </activity>
 
+        <!-- משימת תמונה מ"תמונות עבודה" (com.shlomi.workphotos) – רק לפי בחירת שלומי -->
+        <activity
+            android:name=".PhotoTaskActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.nahag.app.action.CREATE_PHOTO_TASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/jpeg" />
+            </intent-filter>
+        </activity>
+
         <!-- עוזי כעוזר דיגיטלי מלא (רק כשהמשתמש בוחר בו בהגדרות הטלפון) -->
         <service
             android:name=".UziInteractionService"

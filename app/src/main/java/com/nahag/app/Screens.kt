@@ -1377,6 +1377,8 @@ private fun DailyScreenBody(
                 Spacer(Modifier.height(10.dp))
                 NextBlockCard(now, hasCalendar, a)   // 3. כרטיס בולט: הבלוק הבא + 8. מתי לצאת
                 Spacer(Modifier.height(10.dp))
+                PhotoTasksCard(a)                    // משימות תמונה פתוחות (רק אם יש)
+
                 if (!chat) {
                     HomeGrid(now, a)                 // 4. גריד 2x2
                     Spacer(Modifier.height(10.dp))
@@ -3647,6 +3649,10 @@ private fun TaskSection(title: String, list: List<Task>, ctx: android.content.Co
                     contentAlignment = Alignment.Center,
                 ) { if (t.done) Text("✓", fontSize = 15.sp, color = LuxInk, fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.width(12.dp))
+                if (t.photo.isNotEmpty()) {
+                    PhotoThumb(t, 44)
+                    Spacer(Modifier.width(10.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         t.text, fontSize = 16.sp,
@@ -3657,6 +3663,7 @@ private fun TaskSection(title: String, list: List<Task>, ctx: android.content.Co
                         if (showDay) Tasks.dayName(t.day) else null,
                         if (t.minute >= 0) Tasks.hm(t.minute) else null,
                         if (Tasks.overdue(t)) "מאתמול" else null,
+                        t.photoNote.takeIf { it.isNotEmpty() },
                     )
                     if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 12.sp, color = if (Tasks.overdue(t)) Color(0xFFFFB4A8) else Gold)
                 }
@@ -3680,6 +3687,89 @@ private fun TaskSection(title: String, list: List<Task>, ctx: android.content.Co
     }
 }
 
+
+/** תמונה ממוזערת של משימת תמונה (קובץ פרטי, פענוח מוקטן + סיבוב EXIF) */
+@Composable
+private fun PhotoThumb(t: Task, sizeDp: Int) {
+    val ctx = LocalContext.current
+    val bmp = remember(t.id, t.photo) {
+        try {
+            val f = Tasks.photoFile(ctx, t) ?: return@remember null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+            val raw = android.graphics.BitmapFactory.decodeFile(
+                f.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return@remember null
+            val rot = when (android.media.ExifInterface(f.absolutePath)
+                .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rot == 0f) raw else android.graphics.Bitmap.createBitmap(
+                raw, 0, 0, raw.width, raw.height,
+                android.graphics.Matrix().apply { postRotate(rot) }, true,
+            )
+        } catch (e: Exception) { null }
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp.asImageBitmap(), contentDescription = "תמונת המשימה",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(sizeDp.dp).clip(RoundedCornerShape(10.dp))
+                .border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+        )
+    } else {
+        Box(
+            Modifier.size(sizeDp.dp).clip(RoundedCornerShape(10.dp)).background(Gold.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) { Text("📌", fontSize = 18.sp) }
+    }
+}
+
+/** משימות תמונה פתוחות של היום במסך הבית – תמונה, סוג/הערה, מועד וסגירה בלחיצה */
+@Composable
+private fun PhotoTasksCard(a: DashActions) {
+    val ctx = LocalContext.current
+    val v = Tasks.version
+    val list = remember(v) { Tasks.openPhotoToday(ctx) }
+    if (list.isEmpty()) return
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(LuxSurface)
+            .border(1.dp, Gold.copy(alpha = 0.4f), shape)
+            .clickable(onClick = a.onOpenTasks)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text("📌 משימות תמונה", fontSize = 12.sp, color = Gold, letterSpacing = 1.sp)
+        Spacer(Modifier.height(6.dp))
+        list.take(3).forEach { t ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PhotoThumb(t, 40)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.text, fontSize = 15.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val meta = listOfNotNull(
+                        if (t.minute >= 0) Tasks.hm(t.minute) else null,
+                        if (Tasks.overdue(t)) "מאתמול" else null,
+                    )
+                    if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 12.sp, color = Gold)
+                }
+                Text(
+                    "✓ בוצע", fontSize = 13.sp, color = Gold,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .clickable { Tasks.setDone(ctx, t.id, true) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (list.size > 3) Text("ועוד ${list.size - 3}…", fontSize = 12.sp, color = LuxMuted)
+    }
+    Spacer(Modifier.height(10.dp))
+}
 
 /** בחירת קול עברי: אוטומטי (הכי ברור שמותקן) או קול מסוים. כל בחירה משמיעה דוגמה. */
 @Composable

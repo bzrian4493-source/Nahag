@@ -29,6 +29,9 @@ data class Task(
     val doneAt: Long = 0,
     val created: Long = System.currentTimeMillis(),
     val reminderId: Int = 0,
+    val photo: String = "",       // שם קובץ ב-filesDir/photo_tasks (משימת תמונה מ"תמונות עבודה")
+    val photoType: String = "",   // remind|check|send_customer|followup
+    val photoNote: String = "",   // הערת מק"ט/מחיר מהתמונה
 )
 
 object Tasks {
@@ -47,7 +50,7 @@ object Tasks {
         Task(
             o.needLong("id") ?: return@load null, o.need("text") ?: return@load null, o.optString("day"), o.optInt("minute", -1),
             o.optBoolean("important"), o.optBoolean("done"), o.optLong("doneAt"), o.optLong("created"),
-            o.optInt("rem"),
+            o.optInt("rem"), o.optString("photo"), o.optString("ptype"), o.optString("pnote"),
         )
     }
 
@@ -55,11 +58,15 @@ object Tasks {
         val arr = JSONArray()
         // שומרים משימות שבוצעו רק 14 יום
         val keepFrom = System.currentTimeMillis() - 14L * 86_400_000L
+        // משימה שבוצעה לפני יותר מ-14 יום נמחקת – וגם עותק התמונה שלה
+        list.filter { it.done && it.doneAt <= keepFrom && it.photo.isNotEmpty() }
+            .forEach { runCatching { java.io.File(PhotoTasks.dir(ctx), it.photo).delete() } }
         list.filter { !it.done || it.doneAt > keepFrom }.forEach {
             arr.put(
                 JSONObject().put("id", it.id).put("text", it.text).put("day", it.day).put("minute", it.minute)
                     .put("important", it.important).put("done", it.done).put("doneAt", it.doneAt)
                     .put("created", it.created).put("rem", it.reminderId)
+                    .put("photo", it.photo).put("ptype", it.photoType).put("pnote", it.photoNote)
             )
         }
         sp(ctx).edit().putString(KEY, arr.toString()).apply()
@@ -94,6 +101,27 @@ object Tasks {
         return t
     }
 
+    /** משימת תמונה מ"תמונות עבודה" – כמו add, עם קובץ תמונה פרטי מצורף */
+    fun addPhoto(ctx: Context, text: String, day: String, minute: Int, photo: String, photoType: String, photoNote: String): Task {
+        var remId = 0
+        if (minute >= 0 && day.isNotEmpty()) {
+            val at = atMillis(day, minute)
+            if (at > System.currentTimeMillis()) remId = Reminders.add(ctx, text, at).id
+        }
+        val t = Task(
+            System.currentTimeMillis(), text.trim(), day, minute, reminderId = remId,
+            photo = photo, photoType = photoType, photoNote = photoNote,
+        )
+        save(ctx, all(ctx) + t)
+        return t
+    }
+
+    /** משימות תמונה פתוחות של היום (כולל מאתמול) – לכרטיס במסך הבית */
+    fun openPhotoToday(ctx: Context): List<Task> = openToday(ctx).filter { it.photo.isNotEmpty() }
+
+    fun photoFile(ctx: Context, t: Task): java.io.File? =
+        t.photo.takeIf { it.isNotEmpty() }?.let { java.io.File(PhotoTasks.dir(ctx), it) }?.takeIf { it.exists() }
+
     fun setDone(ctx: Context, id: Long, done: Boolean) {
         if (done) all(ctx).firstOrNull { it.id == id }?.reminderId?.takeIf { it != 0 }?.let { Reminders.remove(ctx, it) }
         save(ctx, all(ctx).map { if (it.id == id) it.copy(done = done, doneAt = if (done) System.currentTimeMillis() else 0) else it })
@@ -102,7 +130,10 @@ object Tasks {
     fun toggleImportant(ctx: Context, id: Long) = save(ctx, all(ctx).map { if (it.id == id) it.copy(important = !it.important) else it })
 
     fun remove(ctx: Context, id: Long) {
-        all(ctx).firstOrNull { it.id == id }?.reminderId?.takeIf { it != 0 }?.let { Reminders.remove(ctx, it) }
+        val t = all(ctx).firstOrNull { it.id == id }
+        t?.reminderId?.takeIf { it != 0 }?.let { Reminders.remove(ctx, it) }
+        // מחיקת משימה מוחקת גם את עותק התמונה (סגירה ב"בוצע" שומרת אותו עד ניקוי 14 הימים)
+        t?.photo?.takeIf { it.isNotEmpty() }?.let { runCatching { java.io.File(PhotoTasks.dir(ctx), it).delete() } }
         save(ctx, all(ctx).filter { it.id != id })
     }
 

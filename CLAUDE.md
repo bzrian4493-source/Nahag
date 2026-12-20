@@ -78,6 +78,10 @@
   (בוקר / "מה יש לי היום"), `eveningLine` לסיכום הערב. כלים: add_task / list_tasks / complete_task / move_task / delete_task (אישור) / day_plan.
   פקודות: `LocalCommands.taskCommand` (לפני תזכורות; הוספה על הטקסט עם פסיקים – כמה משימות). מסך `TasksScreen` (שורת "משימות היום"
   ב-`GlanceCard` → `DashActions.onOpenTasks`), ווידג'ט מציג משימות בשורת "היום".
+- `PhotoTask.kt` – **משימת תמונה מ"תמונות עבודה"** (`com.shlomi.workphotos`, Issue #6): `PhotoTaskActivity` מיוצאת מקבלת
+  `com.nahag.app.action.CREATE_PHOTO_TASK` (רק לפי בחירת שלומי; אימות מקור/סוג/מועד ב-`PhotoTasks.validate`), מעתיקה את התמונה
+  ל-`filesDir/photo_tasks`, ויוצרת משימה רגילה ב-`Tasks` (שדות `photo`/`photoType`/`photoNote`, תזכורת ב-due). כרטיס במסך הבית +
+  תמונה ממוזערת ב-`TasksScreen`; מחיקת משימה מוחקת את הקובץ, "בוצע" שומר עד ניקוי 14 הימים. אפס טוקנים, שום שליחה ללקוח.
 - `Persona.kt` – **אישיות עוזר-על** (בהשראת ג'ארוויס, בלי שם/לוגו של מארוול): `persona_on` (ברירת מחדל כן), `user_title` ("אדוני";
   `addr` = ", אדוני"), `driveReady`/`thanks`/`intro`, `promptAddon` נכנס ל-SYSTEM_PROMPT. `statusReport` ("דוח מצב"/"סטטוס": הודעות, שיחות,
   סניף, פגישה הבאה, משימות, ספירה פתוחה, מזג אוויר עד 5ש', סוללה) + כלי status_report. הגדרות: `PersonaSettings`.
