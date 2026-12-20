@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wa_send_description">עוזי לוחץ \"שלח\" בוואטסאפ רק אחרי שאמרת \"כן\" להודעה שהוא הקריא לך. הוא לא קורא שום דבר אחר במסך.</string>
-    <string name="widget_description">עוזי – הודעות, היום, פניות סניף ושיחות, וכפתור לדבר</string>
+    <string name="widget_description">עוזי – רק מה שדחוף: הודעות, הבלוק הבא, דחוף בעבודה, וכפתור לדבר</string>
+    <string name="widget_day_description">יומן עוזי – הבלוק עכשיו והבא, מתי לצאת ורצועת שבוע</string>
     <string name="shortcut_talk">דבר עם עוזי</string>
     <string name="shortcut_drive">מצב נהיגה</string>
 </resources>

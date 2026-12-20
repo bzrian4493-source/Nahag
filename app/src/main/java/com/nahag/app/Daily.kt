@@ -435,8 +435,7 @@ class MicWidget : AppWidgetProvider() {
         val pending = goAsync()
         Thread {
             try {
-                val v = views(context, withBranch = true)
-                manager.updateAppWidget(ids, v)
+                for (id in ids) manager.updateAppWidget(id, views(context, withBranch = true, heightDp = WidgetKit.heightDp(manager, id)))
             } catch (e: Exception) {
             } finally {
                 pending.finish()
@@ -444,111 +443,122 @@ class MicWidget : AppWidgetProvider() {
         }.start()
     }
 
+    /** שינוי גודל ב-One UI → פחות/יותר שורות (לא מכווצים טקסט) */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        val pending = goAsync()
+        Thread {
+            try { manager.updateAppWidget(id, views(context, withBranch = false, heightDp = WidgetKit.heightDp(manager, id))) }
+            catch (e: Exception) { } finally { pending.finish() }
+        }.start()
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == WidgetKit.ACTION_TICK) { refresh(context, force = true); return }
+        super.onReceive(context, intent)
+    }
+
     companion object {
         const val ACTION_LISTEN = "com.nahag.app.WIDGET_LISTEN"
         const val ACTION_ASK = "com.nahag.app.WIDGET_ASK"
+        const val ACTION_OPEN = "com.nahag.app.WIDGET_OPEN"
         const val EXTRA_TEXT = "text"
+        const val EXTRA_SECTION = "section"
 
         @Volatile
         private var lastRefresh = 0L
 
-        private fun pi(ctx: Context, code: Int, action: String, text: String? = null) = PendingIntent.getActivity(
+        fun pi(ctx: Context, code: Int, action: String, text: String? = null) = PendingIntent.getActivity(
             ctx, code,
             IntentToken.sign(ctx, Intent(ctx, MainActivity::class.java)).setAction(action)
-                .apply { if (text != null) putExtra(EXTRA_TEXT, text) }
+                .apply { if (text != null) putExtra(if (action == ACTION_OPEN) EXTRA_SECTION else EXTRA_TEXT, text) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        /** בונה את הווידג'ט עם המידע העדכני. לקרוא מחוץ ל-Main thread (יומן/סניף). */
-        private fun views(ctx: Context, withBranch: Boolean): RemoteViews {
+        /**
+         * בונה את הווידג'ט: רק מה שדחוף, בלי שמות ובלי תוכן הודעות (פרטיות). לקרוא מחוץ ל-Main thread (יומן/סניף).
+         * heightDp: 0 = לא ידוע (הכל). נמוך → פחות שורות.
+         */
+        private fun views(ctx: Context, withBranch: Boolean, heightDp: Int = 0): RemoteViews {
             val v = RemoteViews(ctx.packageName, R.layout.widget_mic)
             val now = Calendar.getInstance()
-            val hour = now.get(Calendar.HOUR_OF_DAY)
-            val hello = when (hour) {
+            val nowMs = System.currentTimeMillis()
+            val hello = when (now.get(Calendar.HOUR_OF_DAY)) {
                 in 5..11 -> "בוקר טוב"
                 in 12..16 -> "צהריים טובים"
                 in 17..20 -> "ערב טוב"
                 else -> "לילה טוב"
             }
             v.setTextViewText(R.id.widget_title, "עוזי")
-            v.setTextViewText(
-                R.id.widget_date,
-                hello + " · " + SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(now.time),
-            )
-            v.setTextViewText(R.id.widget_updated, "עודכן " + hm(System.currentTimeMillis()))
+            v.setTextViewText(R.id.widget_date, hello + " · " + SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(now.time))
+            v.setTextViewText(R.id.widget_updated, "עודכן " + hm(nowMs))
 
-            // הודעות
+            // הודעות – מספר בלבד
             val msgs = Live.messages
+            val people = msgs.filter { !it.group }.sumOf { it.count }
             v.setTextViewText(
                 R.id.val_msgs,
                 when {
                     !Hub.hasAccess(ctx) -> "צריך לאשר גישה להתראות"
-                    msgs.isEmpty() -> "אין הודעות חדשות"
-                    else -> {
-                        val p = msgs.filter { !it.group }
-                        val g = msgs.filter { it.group }.sumOf { it.count }
-                        val who = p.take(2).joinToString(", ") { it.sender }
-                        listOfNotNull(
-                            if (p.isNotEmpty()) "${p.sumOf { it.count }} מאנשים" + (if (who.isNotBlank()) " ($who)" else "") else null,
-                            if (g > 0) "$g בקבוצות" else null,
-                        ).joinToString(" · ")
-                    }
+                    people == 0 -> "אין הודעות שמחכות"
+                    people == 1 -> "הודעה אחת מחכה"
+                    else -> "$people הודעות מחכות"
                 },
             )
 
-            // היום – האירוע / התזכורת הבאה
-            val nowMs = System.currentTimeMillis()
-            val today = try {
-                val evs = Agenda.events(ctx, Agenda.dayStart(0), Agenda.dayStart(1))
-                    .filter { it.allDay || it.end > nowMs }
-                    .map { e -> (if (e.allDay) Long.MIN_VALUE else e.begin) to ((if (e.allDay) "" else Agenda.hm(e.begin) + " · ") + e.title) }
-                val rems = Reminders.list(ctx).filter { it.at in nowMs until Agenda.dayStart(1) }
-                    .map { r -> r.at to (Agenda.hm(r.at) + " · " + r.text) }
-                (evs + rems).sortedBy { it.first }.map { it.second }
-            } catch (e: Exception) {
-                emptyList()
-            }
-            val openTasks = Tasks.openToday(ctx)
-            val tasksText = if (openTasks.isEmpty()) null else "✓ ${openTasks.size} משימות" + " (${openTasks.first().text})"
-            v.setTextViewText(
-                R.id.val_today,
+            // הבלוק הבא + מתי לצאת (יומן עוזי); בלי יומן עוזי – האירוע הבא / משימות
+            val block = WidgetKit.blockLine(ctx, nowMs)
+            val leave = try { LeaveAlert.homeLine(ctx, nowMs) } catch (e: Exception) { null }
+            val todayText = block ?: run {
+                val evs = try {
+                    Agenda.events(ctx, Agenda.dayStart(0), Agenda.dayStart(1)).filter { !it.allDay && it.end > nowMs }.sortedBy { it.begin }
+                } catch (e: Exception) { emptyList() }
+                val open = Tasks.openToday(ctx).size
                 listOfNotNull(
-                    if (today.isEmpty()) null else today.first() + if (today.size > 1) " +${today.size - 1}" else "",
-                    tasksText,
-                ).joinToString(" · ").ifBlank { "היום פנוי" },
-            )
+                    evs.firstOrNull()?.let { "${Agenda.hm(it.begin)} · ${it.title}" },
+                    if (open > 0) "$open משימות פתוחות" else null,
+                ).joinToString(" · ").ifBlank { "היום פנוי" }
+            }
+            v.setTextViewText(R.id.val_today, listOfNotNull(todayText, leave).joinToString("\n"))
 
-            // פניות סניף
+            // דחוף בעבודה – רק דחוף, לא המספר הכולל
             val b = if (withBranch && Branch.installed(ctx)) {
                 try { kotlinx.coroutines.runBlocking { Branch.refresh(ctx) } } catch (e: Exception) { Branch.summary }
             } else Branch.summary
             v.setTextViewText(
                 R.id.val_branch,
                 when {
-                    !Branch.installed(ctx) -> "אפליקציית פניות סניף לא מותקנת"
+                    !Branch.installed(ctx) -> "פניות סניף לא מותקנת"
                     b == null -> "—"
-                    b.open == 0 -> "אין פניות פתוחות"
-                    else -> "${b.open} פתוחות" +
-                        (if (b.complaints > 0) " · ${b.complaints} תלונות" else "") +
-                        (if (b.faults > 0) " · ${b.faults} תקלות" else "")
+                    b.urgent.isEmpty() && b.faults == 0 -> "אין דחופות ✓"
+                    else -> {
+                        val n = maxOf(b.urgent.size, b.faults)
+                        (if (n == 1) "פנייה דחופה אחת" else "$n פניות דחופות") + (if (b.faults > 0) " · כולל תקלה" else "")
+                    }
                 },
             )
 
-            // שיחות שלא נענו
-            val missed = CallsLog.missed(ctx)
-            val calls = missed.sumOf { it.count }.takeIf { it > 0 }?.let { n ->
-                (if (n == 1) "שיחה שלא נענתה" else "$n שיחות שלא נענו") + " · " + missed.take(2).joinToString(", ") { it.name }
-            }
-            v.setTextViewText(
-                R.id.val_park,
-                calls ?: if (CallsLog.hasAccess(ctx)) "אין שיחות שלא נענו" else "לאישור: הגדרות ← עוזר יומי",
+            // שורה רביעית – רק אם יש: שיחות שלא נענו / טיוטת Muse מחכה לאישור
+            val calls = if (CallsLog.hasAccess(ctx)) CallsLog.missed(ctx).sumOf { it.count } else 0
+            val museWaiting = try { Muse.unread(ctx).count { it.status == "needs_approval" } } catch (e: Exception) { 0 }
+            val extra = listOfNotNull(
+                when { calls == 1 -> "שיחה שלא נענתה"; calls > 1 -> "$calls שיחות שלא נענו"; else -> null },
+                if (museWaiting > 0) "טיוטת Muse מחכה לאישור" else null,
             )
+            v.setTextViewText(R.id.lbl_park, if (calls > 0) "שיחות" else "Muse")
+            v.setTextViewText(R.id.ico_park, if (calls > 0) "📞" else "🤝")
+            v.setTextViewText(R.id.val_park, extra.joinToString(" · "))
+
+            // גובה: 2 שורות ← 2 שורות מידע; 3 שורות ← 3; גדול ← הכל
+            val rows = when { heightDp in 1..159 -> 2; heightDp in 160..229 -> 3; else -> 4 }
+            v.setViewVisibility(R.id.row_branch, if (rows >= 3) android.view.View.VISIBLE else android.view.View.GONE)
+            v.setViewVisibility(R.id.row_park, if (rows >= 4 && extra.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE)
+
             // כפתור שלישי: המועדף הראשון ("שלח הודעה לאשתי" → עוזי שואל מה לכתוב)
             val fav = Favorites.all(ctx).firstOrNull()
             v.setTextViewText(R.id.widget_parked, if (fav != null) "✉️ ${fav.label}" else "⭐ מועדף")
 
-            // לחיצות
+            // לחיצות – כל שורה פותחת את החלק שלה
             v.setOnClickPendingIntent(R.id.widget_mic, pi(ctx, 1, ACTION_LISTEN))
             v.setOnClickPendingIntent(R.id.widget_missed, pi(ctx, 2, ACTION_ASK, "מה פספסתי"))
             v.setOnClickPendingIntent(
@@ -556,9 +566,9 @@ class MicWidget : AppWidgetProvider() {
                 if (fav != null) pi(ctx, 3, ACTION_ASK, "שלח הודעה ל${fav.label}") else pi(ctx, 3, ACTION_LISTEN),
             )
             v.setOnClickPendingIntent(R.id.row_msgs, pi(ctx, 4, ACTION_ASK, "מה פספסתי"))
-            v.setOnClickPendingIntent(R.id.row_today, pi(ctx, 5, ACTION_ASK, "מה סדר היום"))
-            v.setOnClickPendingIntent(R.id.row_branch, pi(ctx, 6, ACTION_ASK, "מה הדחוף בסניף"))
-            v.setOnClickPendingIntent(R.id.row_park, pi(ctx, 7, ACTION_ASK, "מי התקשר אליי"))
+            v.setOnClickPendingIntent(R.id.row_today, pi(ctx, 5, ACTION_OPEN, "day"))
+            v.setOnClickPendingIntent(R.id.row_branch, WidgetKit.branchApp(ctx) ?: pi(ctx, 6, ACTION_ASK, "מה הדחוף בסניף"))
+            v.setOnClickPendingIntent(R.id.row_park, pi(ctx, 7, ACTION_ASK, if (calls > 0) "מי התקשר אליי" else "מה מיוז ענה"))
             v.setOnClickPendingIntent(
                 R.id.widget_header,
                 PendingIntent.getActivity(
@@ -566,10 +576,11 @@ class MicWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+            WidgetKit.scheduleBlockTick(ctx, nowMs)
             return v
         }
 
-        /** עדכון הווידג'ט (לא יותר מפעם ב-20 שניות, אלא אם force). בטוח לקרוא מכל thread. */
+        /** עדכון הווידג'טים (לא יותר מפעם ב-20 שניות, אלא אם force). בטוח לקרוא מכל thread. */
         fun refresh(ctx: Context, force: Boolean = false) {
             val now = System.currentTimeMillis()
             if (!force && now - lastRefresh < 20_000) return
@@ -578,8 +589,9 @@ class MicWidget : AppWidgetProvider() {
             Thread {
                 try {
                     val m = AppWidgetManager.getInstance(app)
-                    val ids = m.getAppWidgetIds(ComponentName(app, MicWidget::class.java))
-                    if (ids.isNotEmpty()) m.updateAppWidget(ids, views(app, withBranch = false))
+                    for (id in m.getAppWidgetIds(ComponentName(app, MicWidget::class.java)))
+                        m.updateAppWidget(id, views(app, withBranch = false, heightDp = WidgetKit.heightDp(m, id)))
+                    DayWidget.update(app, m)
                 } catch (e: Exception) {
                     DiagLog.error("ווידג'ט", e)
                 }

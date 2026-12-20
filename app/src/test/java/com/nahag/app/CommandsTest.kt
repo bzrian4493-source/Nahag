@@ -629,6 +629,32 @@ class CommandsTest {
         assertEquals(before, f.inserts)
     }
 
+    /** באג מדווח 20.12 (Issue #3): "מה יש לי היום ביומן" ניסה להוסיף משימה. שאלה = מידע בלבד */
+    @Test fun calendarQuestionNeverCreates() {
+        val f = calSetup()
+        val tasksBefore = Tasks.today(ctx).size
+        var asked = false
+        val spy: suspend (String) -> Boolean = { asked = true; true }
+        for (s in listOf(
+            "מה יש לי היום ביומן", "מה יש לי מחר ביומן", "מה הבלוק הבא שלי", "מתי אני פנוי מחר",
+            "אל תוסיף כלום רק תגיד מה יש", "מה יש ביומן היום?", "יש לי פגישה מחר?",
+        )) {
+            val r = ask(s, spy)
+            assertNotNull("צריך תשובה מקומית: $s", r)
+            assertFalse("לא שואלים אישור בשאלה: $s", asked)
+            assertFalse("לא 'בסדר, לא עושה': $s", r!!.reply.contains("לא עושה"))
+        }
+        assertEquals(0, f.inserts)
+        assertEquals(tasksBefore, Tasks.today(ctx).size)
+        assertTrue(ask("מה יש לי מחר ביומן")!!.reply.contains("פגישה עם כהן"))
+        // יצירה – רק עם פועל מפורש
+        assertTrue(ask("תוסיף לי היום ביומן פגישה עם הספק בשמונה בערב", yes)?.reply.orEmpty().let { it.contains("שיבצתי") || it.contains("עברה") || it.contains("אין זמן") })
+        assertTrue(DayPlanCommands.isInfoQuestion("מה יש לי היום ביומן"))
+        assertFalse(DayPlanCommands.isInfoQuestion("תוסיף לי היום ביומן פגישה"))
+        assertTrue(DayPlanCommands.isInfoQuestion("אל תוסיף כלום רק תגיד מה יש"))
+        assertFalse(DayPlanCommands.isInfoQuestion("אל תשלח רק תגיד מה הוא כתב"))
+    }
+
     // ── טיוטה מ-Muse לפניות סניף (BranchInbox Issue #1) ──
 
     @Test fun branchDraftResultJson() {

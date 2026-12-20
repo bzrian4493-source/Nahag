@@ -2460,6 +2460,13 @@ private fun MusicSettings(prefs: Prefs) {
         "כבוי = המוזיקה רק יורדת בעוצמה כשעוזי מקשיב או מדבר, ולא נעצרת. הקראת הודעות ותזכורות אף פעם לא עוצרת אותה.",
         fontSize = 13.sp, color = Color.LightGray,
     )
+    var musicBg by remember { mutableStateOf(Music.background(context)) }
+    SwitchRow("🎧 לנגן בלי לפתוח את אפליקציית המוזיקה", musicBg) { musicBg = it; Music.setBackground(context, it) }
+    Text(
+        if (musicBg) "עוזי נשאר על המסך. רק אם הניגון ברקע לא מצליח – האפליקציה נפתחת ועוזי אומר את זה."
+        else "כבוי = עוזי פותח את אפליקציית המוזיקה כדי לנגן.",
+        fontSize = 13.sp, color = Color.LightGray,
+    )
     Spacer(Modifier.height(8.dp))
     var carVolOn by remember { mutableStateOf(CarVolume.enabled(context)) }
     var carVol by remember { mutableStateOf(CarVolume.level(context).toFloat()) }

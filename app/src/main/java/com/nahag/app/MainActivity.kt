@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
         // פעולות פנימיות רק עם הטוקן שלנו (MainActivity מיוצא – כל אפליקציה יכולה לשלוח לו). קיצורי דרך: רק כשהטלפון פתוח
         val trusted = IntentToken.valid(this, intent)
         val unlocked = !LockGuard.locked(this)
-        val internal = intent?.action in setOf(Morning.ACTION_MORNING, ACTION_AUTO_DRIVE, MicWidget.ACTION_ASK, ACTION_TILE_DRIVE)
+        val internal = intent?.action in setOf(Morning.ACTION_MORNING, ACTION_AUTO_DRIVE, MicWidget.ACTION_ASK, MicWidget.ACTION_OPEN, ACTION_TILE_DRIVE)
         // הפעלת מיקרופון בלי טוקן (קיצור דרך, כפתור קול של אוזניות/הגה, או אפליקציה אחרת): רק כשהטלפון פתוח, או במצב נהיגה
         val listen = intent?.action in setOf(MicWidget.ACTION_LISTEN, Intent.ACTION_VOICE_COMMAND, RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE)
         if (!trusted && listen && !ListenGate.allowed(unlocked, assistant.driveMode)) {
@@ -267,6 +267,14 @@ class MainActivity : ComponentActivity() {
                 showTasks = false
                 showDay = false
                 if (!assistant.driveMode) startDrive(greet = false)
+            }
+            MicWidget.ACTION_OPEN -> {
+                // לחיצה על שורה בווידג'ט – פותחת את החלק המתאים בעוזי
+                showSettings = false
+                showLists = null
+                val section = intent.getStringExtra(MicWidget.EXTRA_SECTION)
+                showDay = section == "day"
+                showTasks = section == "tasks"
             }
             MicWidget.ACTION_ASK -> {
                 showSettings = false

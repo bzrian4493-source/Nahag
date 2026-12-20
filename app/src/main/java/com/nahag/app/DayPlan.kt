@@ -219,9 +219,49 @@ object DayPlanCommands {
     private val PLAN_WORD = Regex("פגישה|בלוק|יומן|אירוע")
     private val INTO_CAL = Regex("^(?:(?:תוסיף|תוסיפי|הוסף|תכניס|תכניסי|הכנס|תרשום|תרשמי|רשום|תשים|תשימי|שים|תקבע|תקבעי|קבע)(?: לי)? )?(?:(משימה|בלוק|פגישה|אירוע)(?: חדשה| חדש)? )?(.+)$")
 
+    // ── שאלת מידע ≠ יצירה (Issue #3): "מה יש לי היום ביומן" לעולם לא משבץ ──
+    private val CREATE_VERB = Regex("^(?:תוסיף|תוסיפי|הוסף|תכניס|תכניסי|הכנס|תרשום|תרשמי|רשום|תשים|תשימי|שים|תקבע|תקבעי|קבע|תשבץ|שבץ|תשבצי|תזכיר|תזכירי|תמצא|מצא|תמצאי)(?:\\s|$)")
+    private val QUESTION = Regex("^(?:מה|מתי|איזה|אילו|האם|כמה|מי|איך|יש לי|תגיד|תגידי|תקריא|תקריאי|תספר|תספרי|ספר|תראה|תראי)(?:\\s|$)")
+    private val CAL_TOPIC = Regex("יומן|בלוק|פנוי|פנויה|פגישה|פגישות|אירוע|מתוכנן")
+    private val ONLY_TELL = Regex("(?:^|\\s)רק (?:תגיד|תגידי|תקריא|תקריאי|תספר|תספרי|תראה|תראי)(?: לי)?(?:\\s|$)")
+
+    /** האם זו שאלה על היומן (קריאה בלבד). "אל תוסיף כלום רק תגיד מה יש" = שאלה */
+    fun isInfoQuestion(t: String): Boolean {
+        val tt = t.trim().trim('?', ' ')
+        if (ONLY_TELL.containsMatchIn(tt)) return CAL_TOPIC.containsMatchIn(tt) || tt.contains("מה יש")
+        if (CREATE_VERB.containsMatchIn(tt)) return false
+        return QUESTION.containsMatchIn(tt) && CAL_TOPIC.containsMatchIn(tt)
+    }
+
+    /** תשובת מידע מיומן עוזי: עכשיו, הבא, מה נשאר (קצר). null = לא שאלת יומן */
+    fun info(t: String, c: Context, now: Long = System.currentTimeMillis()): String? {
+        if (!isInfoQuestion(t)) return null
+        val tt = t.trim()
+        val offset = when { tt.contains("מחרתיים") -> 2; tt.contains("מחר") -> 1; else -> 0 }
+        val st = DayPlan.store(c)
+        if (!st.available()) return if (tt.contains("בלוק")) DayPlan.unavailableText(c) else Agenda.summary(c, offset)
+        val (a, b) = DayPlan.dayRange(now, offset)
+        val list = st.list(a, b)
+        val dayW = when (offset) { 0 -> "היום"; 1 -> "מחר"; else -> "מחרתיים" }
+        if (tt.contains("פנוי")) {
+            val from = if (offset == 0) now else a
+            val slot = DayPlan.freeSlot(list, DayPlan.Window(from, b - 3 * 60 * MIN), 30, now)
+            return slot?.let { "הזמן הפנוי הקרוב $dayW: ${Agenda.hm(it)}." } ?: "אין זמן פנוי $dayW."
+        }
+        if (offset == 0) {
+            val rest = DayPlan.busy(list).filter { it.begin > now }.sortedBy { it.begin }.drop(1).take(3)
+            return DayPlan.nextLine(list, now).removeSuffix(".") +
+                (if (rest.isNotEmpty()) ". אחר כך: " + rest.joinToString(", ") { "${it.title} ב-${Agenda.hm(it.begin)}" } else "") + "."
+        }
+        val items = list.filter { !it.allDay }.sortedBy { it.begin }
+        if (items.isEmpty()) return "$dayW אין כלום ביומן עוזי."
+        return "$dayW: " + items.take(5).joinToString(", ") { "${it.title} ${DayPlan.span(it)}" } + "."
+    }
+
     suspend fun handle(t: String, c: Context, confirm: suspend (String) -> Boolean, now: Long = System.currentTimeMillis()): String? {
         val st by lazy { DayPlan.store(c) }
         val tt = t.trim().trim('?', ' ')
+        info(tt, c, now)?.let { return it }
 
         if (tt in NEXT || tt.startsWith("מה הבלוק")) {
             if (!st.available()) return if (tt.contains("בלוק")) DayPlan.unavailableText(c) else null
@@ -230,7 +270,11 @@ object DayPlanCommands {
         }
 
         // "משימה של חצי שעה ביומן בשעה 10 לבדוק מלאי", "תוסיף ליומן פגישה עם כהן מחר" → שיבוץ ביומן עוזי (לא משימה)
-        val toCal = INTO_CAL.find(tt)?.takeIf { Regex("(?:^|\\s)(?:ביומן|ליומן)(?:\\s|$)").containsMatchIn(tt) }
+        // יצירה רק עם פועל יצירה מפורש ("תוסיף", "תקבע", "שים") או "משימה/פגישה/בלוק" בתחילת המשפט
+        val toCal = INTO_CAL.find(tt)?.takeIf { m ->
+            Regex("(?:^|\\s)(?:ביומן|ליומן)(?:\\s|$)").containsMatchIn(tt) &&
+                (CREATE_VERB.containsMatchIn(tt) || m.groupValues[1].isNotEmpty())
+        }
         val body = toCal?.let { m ->
             val noun = m.groupValues[1]
             val b = m.groupValues[2].replace(Regex("(?:^|\\s)(?:ביומן|ליומן)(?: של עוזי)?(?=\\s|$)"), " ")

@@ -1,15 +1,25 @@
 package com.nahag.app
 
 import android.app.SearchManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.media.browse.MediaBrowser
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -123,30 +133,118 @@ object Music {
         delay(300) // זיהוי הדיבור לפעמים עוצר את המוזיקה לרגע
         if (audio.isMusicActive) return "המוזיקה כבר מתנגנת"
         val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return "${label(context, pkg)} לא מותקנת"
-        sendKey(context, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
-        // עונים מיד. אם תוך שנייה וחצי לא התחיל – פותחים את האפליקציה ושולחים שוב, ברקע
-        val app = context.applicationContext
-        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
-            delay(1500)
-            if (audio.isMusicActive) return@launch
-            try {
-                app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                return@launch
+        // 1. ברקע: חיבור ל-MediaBrowserService של האפליקציה → play(), בלי לפתוח מסך (Issue #2)
+        if (background(context)) {
+            val c = controller(context, pkg)
+            if (c != null) {
+                DiagLog.log("🎵 מוזיקה", "ניגון ברקע: ${label(context, pkg)}")
+                c.transportControls.play()
+                if (started(audio, c, 4000)) return "מנגן"
             }
+            sendKey(context, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
+            if (started(audio, null, 2000)) return "מנגן"
+        } else sendKey(context, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
+        // 2. גיבוי: פותחים את האפליקציה ושולחים שוב, ברקע
+        val app = context.applicationContext
+        val bg = background(context)
+        kotlinx.coroutines.GlobalScope.launch(Dispatchers.Main) {
+            if (!bg) {
+                delay(1500)
+                if (audio.isMusicActive) return@launch
+            }
+            if (!openApp(app, launch)) return@launch
             delay(2500)
             if (!audio.isMusicActive) sendKey(app, pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
+            backToUzi(app, audio)
         }
-        return "מנגן"
+        return if (bg) "לא הצלחתי ברקע, פתחתי את ${label(context, pkg)}" else "מנגן"
+    }
+
+    /** "נגן בלי לפתוח" (ברירת מחדל כן) / "פתח אפליקציה" – בהגדרות מוזיקה */
+    fun background(context: Context) = context.getSharedPreferences("nahag", Context.MODE_PRIVATE).getBoolean("music_bg", true)
+    fun setBackground(context: Context, on: Boolean) =
+        context.getSharedPreferences("nahag", Context.MODE_PRIVATE).edit().putBoolean("music_bg", on).apply()
+
+    private var browser: MediaBrowser? = null
+    private var browserPkg = ""
+
+    /** MediaController של האפליקציה דרך ה-MediaBrowserService שלה (YMusic V4 / YouTube Music / Spotify). null = אין/נכשל */
+    private suspend fun controller(context: Context, pkg: String): MediaController? = withContext(Dispatchers.Main) {
+        val app = context.applicationContext
+        browser?.let { b ->
+            if (browserPkg == pkg && b.isConnected) return@withContext try { MediaController(app, b.sessionToken) } catch (e: Exception) { null }
+            try { b.disconnect() } catch (e: Exception) { }
+            browser = null
+        }
+        val svc = try {
+            app.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0)
+                .firstOrNull()?.serviceInfo
+        } catch (e: Exception) { null } ?: return@withContext null
+        withTimeoutOrNull(4000) {
+            suspendCancellableCoroutine<MediaController?> { cont ->
+                lateinit var b: MediaBrowser
+                b = MediaBrowser(app, ComponentName(svc.packageName, svc.name), object : MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() {
+                        val mc = try { MediaController(app, b.sessionToken) } catch (e: Exception) { null }
+                        if (mc != null) { browser = b; browserPkg = pkg }
+                        if (cont.isActive) cont.resume(mc)
+                    }
+                    override fun onConnectionFailed() { if (cont.isActive) cont.resume(null) }
+                }, null)
+                cont.invokeOnCancellation { try { b.disconnect() } catch (e: Exception) { } }
+                try { b.connect() } catch (e: Exception) { if (cont.isActive) cont.resume(null) }
+            }
+        }.also { if (it == null) DiagLog.log("🎵 מוזיקה", "אין חיבור רקע ל-${label(app, pkg)}") }
+    }
+
+    /** מחכה שהניגון יתחיל (מצב ה-session או מוזיקה פעילה) */
+    private suspend fun started(audio: AudioManager, c: MediaController?, ms: Long = 6000): Boolean {
+        val end = SystemClock.uptimeMillis() + ms
+        while (SystemClock.uptimeMillis() < end) {
+            if (audio.isMusicActive) return true
+            val st = try { c?.playbackState?.state } catch (e: Exception) { null }
+            if (st == PlaybackState.STATE_PLAYING) return true
+            delay(250)
+        }
+        return false
+    }
+
+    private fun openApp(app: Context, i: Intent): Boolean = try {
+        app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (e: Exception) { false }
+
+    /** בנהיגה עוזי חוזר לחזית אחרי שהמוזיקה התחילה (כשנאלצנו לפתוח את האפליקציה) */
+    private suspend fun backToUzi(app: Context, audio: AudioManager) {
+        if (!Assistant.get(app).driveMode) return
+        for (i in 0 until 16) { if (audio.isMusicActive) break; delay(250) }
+        try {
+            app.startActivity(Intent(app, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        } catch (e: Exception) { }
     }
 
     /**
      * "נגן עומר אדם" – חיפוש והשמעה. קודם באפליקציה שנבחרה; אם היא לא תומכת בחיפוש בקול (כמו YMusic הישן; V4 תומך) –
      * באפליקציה מותקנת אחרת שתומכת (YouTube Music / YouTube / Spotify), ואם אין – פותח חיפוש באפליקציה שנבחרה.
      */
-    fun playSearch(context: Context, query: String): String {
+    suspend fun playSearch(context: Context, query: String): String {
         val pkg = Prefs(context).musicApp
         val pm = context.packageManager
+        // 1. ברקע: playFromSearch דרך ה-session של האפליקציה, עוזי נשאר בחזית (Issue #2)
+        if (pkg.isNotBlank() && background(context)) {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            controller(context, pkg)?.let { c ->
+                val ok = try {
+                    c.transportControls.playFromSearch(query, Bundle()); true
+                } catch (e: Exception) { false }
+                if (ok && started(audio, c, 8000)) {
+                    DiagLog.log("🎵 מוזיקה", "חיפוש ברקע הצליח: ${label(context, pkg)}")
+                    return "מנגן $query"
+                }
+                DiagLog.log("🎵 מוזיקה", "חיפוש ברקע לא התחיל – פותח את האפליקציה")
+            }
+        }
+        val opened = background(context) && pkg.isNotBlank()
 
         fun playIntent(p: String?) = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
@@ -163,7 +261,13 @@ object Music {
             false
         }
 
-        if (pkg.isNotBlank() && supports(playIntent(pkg)) && start(playIntent(pkg))) return "מחפש ומנגן $query"
+        if (pkg.isNotBlank() && supports(playIntent(pkg)) && start(playIntent(pkg))) {
+            val app = context.applicationContext
+            kotlinx.coroutines.GlobalScope.launch(Dispatchers.Main) {
+                backToUzi(app, app.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+            }
+            return if (opened) "לא הצלחתי ברקע, פתחתי את ${label(context, pkg)} ומנגן $query" else "מחפש ומנגן $query"
+        }
 
         val other = KNOWN.firstOrNull { it != pkg && isInstalled(context, it) && supports(playIntent(it)) }
         if (other != null && start(playIntent(other))) {

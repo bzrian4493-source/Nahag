@@ -132,7 +132,8 @@
   א'–ה' עבודה 9–15:30, ילדים 15:30–17, עבודה 17–21; ו' 9–14:30. "עבודה"/"משמרת" = רקע (`isBackground`, אפשר לשבץ בתוכו), כל השאר תופס זמן.
   `parseWhen` (יום, בבוקר 9–12/בצהריים/אחה"צ 17–19/בערב 17–21, שעה מדויקת דרך `HebrewTime`, משך), `freeSlot` (רבע שעה, מרווח `BUFFER_MIN`=10),
   `conflict` → מזהיר, מציע זמן פנוי, לא דורס; `crowded` = "היום צפוף". `DayPlanCommands` (לפני משימות): "תשבץ לי X מחר בבוקר", "מה הבלוק הבא",
-  "תזיז/תקדים את הפגישה בשעה / לשלוש / למחר", "תבטל את הפגישה עם X" – הכל באישור "כן"; בלוק חוזר לא זז/נמחק. `DayPlanScreen` (שורת "היום שלי" ב-`GlanceCard`):
+  "תזיז/תקדים את הפגישה בשעה / לשלוש / למחר", "תבטל את הפגישה עם X" – הכל באישור "כן"; בלוק חוזר לא זז/נמחק.
+  **שאלה ≠ יצירה (Issue #3):** `DayPlanCommands.isInfoQuestion`/`info` (נקרא ב-`LocalCommands.handle` לפני שער השלילה): מילת שאלה + נושא יומן, או "רק תגיד…" → מידע בלבד (עכשיו/הבא/אחר כך, מחר: רשימת הבלוקים, "מתי אני פנוי"). שיבוץ "ביומן" רק עם פועל יצירה (`CREATE_VERB`) או "משימה/פגישה/בלוק" בתחילת המשפט. בדיקה: `calendarQuestionNeverCreates`. `DayPlanScreen` (שורת "היום שלי" ב-`GlanceCard`):
   עכשיו / הבא / מה נשאר, היום/מחר. `Agenda.summary` מסנן את הבלוקים הקבועים. Muse: `kindOf` → calendar. **שלב 2 (עוד לא):** "מה כדאי לעשות עכשיו",
   סקירה שבועית, תזכורת לפני בלוק עם זמן נסיעה, משמרת ערב (12–21) כחריג ליום.
 - `Muse.kt` – **גשר Muse** (שרת תור של המשתמש ב-Cloudflare, `Muse.DEFAULT_URL`; `muse_url` + `muse_token` מוצפן ב-SecretBox – **הטוקן לא בקוד/ריפו/יומן**).
@@ -175,7 +176,10 @@
   `CarBluetoothReceiver` → `parked`; כתובת מ-Nominatim (`Morning.get`). `DriveDnd` (`drive_dnd`): בנהיגה
   `requestInterruptionFilter(PRIORITY)` דרך ה-listener, ביציאה מחזיר (רק אם היה ALL). `MicWidget` (layout `widget_mic`, 4×3, שחור-זהב,
   `xml/widget_info`): כותרת + שורות הודעות/היום/סניף/שיחות שלא נענו (לחיצה = `ACTION_ASK` עם שאלה) + 🎤 → `ACTION_LISTEN`,
-  💬 → `ACTION_ASK`, כפתור שלישי = המועדף הראשון ("שלח הודעה לX" → הכתבה). חניה לא חשובה למשתמש – לא בווידג'ט/הצעות. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
+  💬 → `ACTION_ASK`, כפתור שלישי = המועדף הראשון ("שלח הודעה לX" → הכתבה). חניה לא חשובה למשתמש – לא בווידג'ט/הצעות.
+  **מ-Issue #4:** פרטיות – רק מספרים (בלי שמות/תוכן), "דחוף בעבודה" = `urgent`/תקלות בלבד ("אין דחופות ✓"), שורה רביעית רק כשיש שיחות שלא נענו / טיוטת Muse לאישור.
+  גובה (`WidgetKit.heightDp`, `onAppWidgetOptionsChanged`): <160dp = 2 שורות, <230 = 3, אחרת 4. `ACTION_OPEN` + `section` (day/tasks) → MainActivity פותח את המסך. `WidgetKit.scheduleBlockTick` – התראה לא-מעירה אחת למעבר הבלוק הבא (`ACTION_TICK`).
+  `DayWidget` (`Widgets.kt`, `widget_day`, 4×2): עכשיו/הבא מיומן עוזי, `LeaveAlert.homeLine`, תאריך עברי מ-ICU, רצועת שבוע, "📆 חודש" → אפליקציית היומן. `MicWidget.refresh` (פעם ב-20 שניות, thread) – מה-listener כשמספר ההודעות משתנה, `Branch.refresh`,
   חניה, `MainActivity.onResume`; `onUpdate` (כל 30 דק') גם מרענן את פניות הסניף. פקודות: `LocalCommands.dailyCommand`.
   `Power`: `charging`, `level`, דקות הקשבה של "היי עוזי" ביום (`listen_yyyyMMdd`), `openAppBattery`. חיסכון: `track_parking`
   (ברירת מחדל כבוי – בלי מעקב מיקום ושמירת חניה), `wake_charging` ("היי עוזי" רק בטעינה). הגדרות: `DailyHelperSettings`.
@@ -212,7 +216,8 @@
   Views רגילים ב-WindowManager (TYPE_APPLICATION_OVERLAY, לא Compose): חץ (largeIcon צבוע זהב), מרחק, הוראה, הגעה/נותר (`NavText.parse`), 🎤 → `onMainButton`.
   גרירה (המיקום נזכר עד סגירה). פקודות: "תכבה/תפעיל חלונית ניווט" (`command`, ב-`LocalCommands` לפני הניווט).
   **עדיין בלי אישור קולי:** שגרות "יוצא לעבודה/הביתה" (`Routines`) וכפתורי בית/עבודה במסך (לחיצה) – קוראים ל-`NavigateTool.run` ישירות.
-- `Music.kt` – שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
+- `Music.kt` – **ניגון ברקע (Issue #2, `music_bg` ברירת מחדל כן):** `controller` = `MediaBrowser` (framework) ל-MediaBrowserService של האפליקציה (YMusic V4 חושף אותו דרך media3, מקבל כל controller; `playFromSearch` → `onAddMediaItems` עם searchQuery) → `MediaController.transportControls.play/playFromSearch`, `started` מחכה ל-STATE_PLAYING/isMusicActive. נכשל → פותחים את האפליקציה ("לא הצלחתי ברקע, פתחתי…") ובנהיגה `backToUzi`. ביומן "🎵 מוזיקה". **לא נבדק על מכשיר.**
+  שליטה באפליקציית המוזיקה שנבחרה (`music_app`), בלי חשבון: PLAY = MEDIA_BUTTON ישירות לחבילה
   (ואם לא מתנגן – פותח את האפליקציה ושולח שוב), next/prev/pause = `dispatchMediaKeyEvent` כשמשהו מתנגן,
   "נגן X" = `MEDIA_PLAY_FROM_SEARCH` (אם הנבחרת לא תומכת – אפליקציה אחרת מ-`KNOWN`, ואז `ACTION_SEARCH`), ווליום = `adjustStreamVolume`. `MusicTool` – אותו דבר ל-AI. `KNOWN` – חבילות מוכרות, YMusic V4 (`io.ymusic.android`, ריפו ציבורי ymusic-io/YMusicV4; מקבל MEDIA_PLAY_FROM_SEARCH ב-`VoiceSearchActivity` ומנגן בלי מסך) ראשונה, אחריה YMusic הישן (`com.kapp.youtube.final`). `autoSelect` בוחר לבד, ומעביר מהישן/מאפליקציה שהוסרה ל-V4 – המועדפת על המשתמש.
   לא לשלוח כפתור מדיה דרך AudioManager כשלא מתנגן כלום – הוא יגיע ל-MediaSession של נהג עצמו.

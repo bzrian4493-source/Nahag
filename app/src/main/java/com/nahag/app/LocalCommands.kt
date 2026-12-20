@@ -60,6 +60,8 @@ object LocalCommands {
 
         // השתקה ("אל תקריא הודעות") היא פקודה שלילית מכוונת – לפני שער השלילה
         Mute.command(t, context)?.let { return Result(it, Action.DONE) }
+        // שאלת יומן = מידע בלבד, גם "אל תוסיף כלום רק תגיד מה יש" (Issue #3) – לפני שער השלילה
+        DayPlanCommands.info(t, context)?.let { return Result(it) }
         // שלילה לפני כל כלל אחר: "אל תפעיל מוזיקה" לא מפעיל, "לא צריך לשלוח" לא שולח
         if (isNegated(t)) return Result("בסדר, לא עושה.", Action.DONE)
         // Muse: "שאל את מיוז…", "מה מיוז ענה"
